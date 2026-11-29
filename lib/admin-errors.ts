@@ -53,6 +53,8 @@ export const ADMIN_ERROR_MESSAGES: Record<string, string> = {
     "You no longer have permission to manage this committee. Refresh your session or contact the Technical Team.",
   SERVER_ERROR:
     "We couldn't complete this action because of an unexpected server error. Try again; if it continues, contact the platform maintenance authority.",
+  SCHEMA_OUTDATED:
+    "This feature needs a database update that has not been applied yet. Ask the Technical Team to apply the latest migrations; trying again will not help until then.",
 };
 
 export function adminErrorMessage(code: string | undefined) {

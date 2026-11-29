@@ -2,12 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { isUuid, requirePermission } from "@/lib/administration/access";
+import {
+  isUuid,
+  requireAnyPermission,
+  requirePermission,
+} from "@/lib/administration/access";
 import { logServerError } from "@/lib/api/log";
+import { can } from "@/lib/auth/permissions";
 import { dispatchEmailBatch, type BatchResult } from "@/lib/email/dispatch";
 import { renderMessage, type RenderedMessage } from "@/lib/email/format";
 import {
   EMAIL_MESSAGES,
+  EMAIL_PERMISSIONS,
   archiveTemplate,
   audiencePreview,
   cancelCampaign,
@@ -26,13 +32,22 @@ import {
 import { emailConfiguration } from "@/lib/email/transport";
 
 /**
- * Email Centre actions (ADR 0028). Each needs email.send for the signed-in person; the routines
- * check it again, and the worker rechecks the sender before every send.
+ * Email Centre actions (ADR 0028, permissions ADR 0035). Each needs its permission in some scope
+ * for the signed-in person: email.view to read, email.compose to write drafts and test them,
+ * email.send to queue and stop, and email.manage (society-wide) for templates. The routines check
+ * the permission again for the campaign's own scope, and the worker rechecks the sender before
+ * every send.
  */
 
 export type EmailActionState = { code: string; message: string };
 
-const actor = () => requirePermission("email.send");
+const reader = () => requireAnyPermission(...EMAIL_PERMISSIONS);
+const composer = () => requireAnyPermission("email.compose");
+const sender = () => requireAnyPermission("email.send");
+const templateManager = () => requirePermission("email.manage");
+/** null (the Society) or a committee id; anything else is refused. */
+const scopeOf = (value: unknown): string | null | undefined =>
+  value === null ? null : isUuid(value) ? value : undefined;
 const message = (code: string) =>
   EMAIL_MESSAGES[code] ?? EMAIL_MESSAGES.SERVER_ERROR;
 const UUID_LIST_KEYS = ["committees", "teams", "include", "exclude"] as const;
@@ -80,6 +95,9 @@ async function cleanContent(value: unknown): Promise<CampaignContent | null> {
         ? x
         : undefined;
   const audience = await cleanAudience(v.audience ?? {});
+  // The scope is sent only when the editor chose one; a missing key keeps the draft's.
+  const committeeId =
+    v.committeeId === undefined ? undefined : scopeOf(v.committeeId);
   const content = {
     language: v.language,
     subjectEn: text(v.subjectEn, 200),
@@ -87,6 +105,7 @@ async function cleanContent(value: unknown): Promise<CampaignContent | null> {
     bodyEn: text(v.bodyEn, 20000),
     bodyAr: text(v.bodyAr, 20000),
     audience,
+    ...(v.committeeId === undefined ? {} : { committeeId }),
   };
   if (
     (content.language !== "en" &&
@@ -95,15 +114,24 @@ async function cleanContent(value: unknown): Promise<CampaignContent | null> {
     [content.subjectEn, content.subjectAr, content.bodyEn, content.bodyAr].some(
       (x) => x === undefined
     ) ||
+    (v.committeeId !== undefined && committeeId === undefined) ||
     !audience
   )
     return null;
   return content as CampaignContent;
 }
 
+/** A new draft starts in the Society's scope, or in the composer's first committee. */
 export async function createDraftAction() {
-  const who = await actor();
+  const who = await composer();
   if (!who) redirect("/admin/communications/email");
+  const scope = who.access.permissions["email.compose"];
+  const committeeId = can(who, "email.compose")
+    ? null
+    : Array.isArray(scope) && scope.length
+      ? scope[0]
+      : undefined;
+  if (committeeId === undefined) redirect("/admin/communications/email");
   const result = await saveCampaign(who.userId, null, null, {
     language: "en",
     subjectEn: null,
@@ -111,6 +139,7 @@ export async function createDraftAction() {
     bodyEn: null,
     bodyAr: null,
     audience: {},
+    committeeId,
   });
   if (result.code !== "SUCCESS" || typeof result.id !== "string")
     redirect("/admin/communications/email?error=1");
@@ -122,7 +151,7 @@ export async function saveDraftAction(
   revision: number,
   value: unknown
 ): Promise<EmailActionState & { revision?: number }> {
-  const who = await actor();
+  const who = await composer();
   if (!who) return { code: "FORBIDDEN", message: message("FORBIDDEN") };
   const content = await cleanContent(value);
   if (!isUuid(id) || !Number.isSafeInteger(revision) || !content)
@@ -145,10 +174,12 @@ export async function saveDraftAction(
   }
 }
 
+/** The audience as it would be sent in a scope: the Society (null) or one committee. */
 export async function previewAudienceAction(
   value: unknown,
   search: string,
-  offset: number
+  offset: number,
+  committeeId: string | null = null
 ): Promise<
   EmailActionState & {
     count?: number;
@@ -156,11 +187,13 @@ export async function previewAudienceAction(
     recipients?: Recipient[];
   }
 > {
-  const who = await actor();
+  const who = await reader();
   if (!who) return { code: "FORBIDDEN", message: message("FORBIDDEN") };
   const audience = await cleanAudience(value);
+  const scope = scopeOf(committeeId);
   if (
     !audience ||
+    scope === undefined ||
     typeof search !== "string" ||
     search.length > 100 ||
     !Number.isSafeInteger(offset) ||
@@ -172,7 +205,8 @@ export async function previewAudienceAction(
       who.userId,
       audience,
       search.trim() || null,
-      offset
+      offset,
+      scope
     );
     return {
       code: result.code,
@@ -188,7 +222,7 @@ export async function previewAudienceAction(
 }
 
 export async function searchMembersAction(query: string) {
-  const who = await actor();
+  const who = await composer();
   if (!who || typeof query !== "string" || query.length > 100) return [];
   try {
     const result = await searchMembers(who.userId, query);
@@ -199,7 +233,7 @@ export async function searchMembersAction(query: string) {
 }
 
 export async function memberNamesAction(ids: string[]) {
-  const who = await actor();
+  const who = await reader();
   if (!who || !Array.isArray(ids) || ids.length > 1000 || !ids.every(isUuid))
     return [];
   if (ids.length === 0) return [];
@@ -214,7 +248,7 @@ export async function memberNamesAction(ids: string[]) {
 export async function renderPreviewAction(
   value: unknown
 ): Promise<RenderedMessage | null> {
-  const who = await actor();
+  const who = await reader();
   const content = await cleanContent(value);
   if (!who || !content) return null;
   return renderMessage(content, {
@@ -228,7 +262,7 @@ export async function sendTestAction(
   id: string,
   value: unknown
 ): Promise<EmailActionState> {
-  const who = await actor();
+  const who = await composer();
   if (!who) return { code: "FORBIDDEN", message: message("FORBIDDEN") };
   const content = await cleanContent(value);
   if (!isUuid(id) || !content)
@@ -246,6 +280,14 @@ export async function sendTestAction(
     unsubscribeUrl: null,
   });
   try {
+    // Only a composer of this campaign's scope may send its test: checked before anything is sent.
+    const campaign = await getCampaign(who.userId, id);
+    const abilities = (campaign as { abilities?: { edit?: boolean } })
+      .abilities;
+    if (campaign.code !== "SUCCESS" || !abilities?.edit)
+      return campaign.code === "NOT_FOUND"
+        ? { code: "NOT_FOUND", message: message("NOT_FOUND") }
+        : { code: "FORBIDDEN", message: message("FORBIDDEN") };
     const outcome = await config.transport.send({
       to: who.email,
       from: config.from,
@@ -281,7 +323,7 @@ export async function queueCampaignAction(
   revision: number,
   expected: number
 ): Promise<EmailActionState & { count?: number }> {
-  const who = await actor();
+  const who = await sender();
   if (!who) return { code: "FORBIDDEN", message: message("FORBIDDEN") };
   if (
     !isUuid(id) ||
@@ -315,7 +357,7 @@ export async function queueCampaignAction(
 export async function cancelCampaignAction(
   id: string
 ): Promise<EmailActionState> {
-  const who = await actor();
+  const who = await sender();
   if (!who) return { code: "FORBIDDEN", message: message("FORBIDDEN") };
   if (!isUuid(id))
     return { code: "VALIDATION_ERROR", message: message("VALIDATION_ERROR") };
@@ -342,10 +384,13 @@ export async function cancelCampaignAction(
 export async function runBatchAction(
   id: string
 ): Promise<{ batch: BatchResult | null; detail: CampaignDetail | null }> {
-  const who = await actor();
+  const who = await reader();
   if (!who || !isUuid(id)) return { batch: null, detail: null };
   let batch: BatchResult | null = null;
   try {
+    // Only someone who can see this campaign moves it on; the worker rechecks its sender.
+    const visible = await getCampaign(who.userId, id);
+    if (visible.code !== "SUCCESS") return { batch: null, detail: null };
     batch = await dispatchEmailBatch({ campaignId: id });
   } catch (error) {
     logServerError("email_batch_failed", error);
@@ -367,11 +412,16 @@ export async function runBatchAction(
 export async function saveTemplateAction(
   value: unknown
 ): Promise<EmailActionState> {
-  const who = await actor();
+  const who = await templateManager();
   if (!who) return { code: "FORBIDDEN", message: message("FORBIDDEN") };
   const v = (value ?? {}) as Record<string, unknown>;
   const name = typeof v.name === "string" ? v.name.trim() : "";
-  const content = await cleanContent({ ...v, language: "both", audience: {} });
+  const content = await cleanContent({
+    ...v,
+    language: "both",
+    audience: {},
+    committeeId: undefined,
+  });
   if (!name || name.length > 120 || !content)
     return {
       code: "VALIDATION_ERROR",
@@ -400,15 +450,20 @@ export async function saveTemplateAction(
 export async function archiveTemplateAction(
   id: string
 ): Promise<EmailActionState> {
-  const who = await actor();
+  const who = await templateManager();
   if (!who) return { code: "FORBIDDEN", message: message("FORBIDDEN") };
   if (!isUuid(id))
     return { code: "VALIDATION_ERROR", message: message("VALIDATION_ERROR") };
-  const result = await archiveTemplate(who.userId, id);
-  revalidatePath("/admin/communications/email");
-  return {
-    code: result.code,
-    message:
-      result.code === "SUCCESS" ? "Template removed." : message(result.code),
-  };
+  try {
+    const result = await archiveTemplate(who.userId, id);
+    revalidatePath("/admin/communications/email");
+    return {
+      code: result.code,
+      message:
+        result.code === "SUCCESS" ? "Template removed." : message(result.code),
+    };
+  } catch (error) {
+    logServerError("email_template_failed", error);
+    return { code: "SERVER_ERROR", message: message("SERVER_ERROR") };
+  }
 }

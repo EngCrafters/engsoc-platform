@@ -398,7 +398,9 @@ prevents subsequent operations. Public entry takes only the event lock.
 Multi-grant maintenance takes grants in stable (user_id, committee_id) order.
 
 Edit checks expectedRevision under lock. Capacity cannot drop below confirmed
-count; date cannot change once history exists. Hold/archive/start changes and
+count; a started event's date cannot change (ADR 0035 superseded "date cannot
+change once history exists": a future date may move with registrations, which
+are kept, and each participant is notified once). Hold/archive/start changes and
 registration races have one serialized order; no stale client count decides.
 Promotion additionally checks current first waitlisted row and capacity,
 updates one row and audits once. Return QUEUE_ORDER_CONFLICT if another manager

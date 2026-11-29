@@ -288,6 +288,41 @@
       "when": 1793491200000,
       "tag": "0040_permission_management_own_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1793577600000,
+      "tag": "0041_smart_qr_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1793664000000,
+      "tag": "0042_certificates",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794355200000,
+      "tag": "0043_member_audience_and_leadership",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1794441600000,
+      "tag": "0044_event_reschedule_and_email_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1794528000000,
+      "tag": "0045_committee_enrollment",
+      "breakpoints": true
     }
   ]
 }

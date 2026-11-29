@@ -570,7 +570,10 @@ describe("Email Centre (0036, real restricted roles)", () => {
       board,
       c,
       null,
-      [{ key: "email.send", scope: "all" }],
+      [
+        { key: "email.compose", scope: "all" },
+        { key: "email.send", scope: "all" },
+      ],
       [],
       false,
       null,
@@ -619,7 +622,10 @@ describe("Email Centre (0036, real restricted roles)", () => {
       board,
       c,
       null,
-      [{ key: "email.send", scope: "all" }],
+      [
+        { key: "email.compose", scope: "all" },
+        { key: "email.send", scope: "all" },
+      ],
       [],
       false,
       null,

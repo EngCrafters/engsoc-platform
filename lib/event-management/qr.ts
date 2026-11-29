@@ -2,7 +2,11 @@ import "server-only";
 import QRCode from "qrcode";
 import type { CheckinSession } from "./server";
 
-export function attendanceUrl(eventId: string, checkinCode?: string) {
+/**
+ * The public website's origin for links Core prints or sends (attendance QR codes, certificate
+ * verification QR codes and download links). Throws on a value that is not a bare origin.
+ */
+export function publicWebsiteOrigin() {
   const origin = new URL(
     process.env.PUBLIC_WEBSITE_ORIGIN ?? "https://essqu.com"
   );
@@ -22,7 +26,11 @@ export function attendanceUrl(eventId: string, checkinCode?: string) {
       ))
   )
     throw new Error("Invalid public website origin");
-  const url = new URL(`/events/${eventId}/attendance`, origin);
+  return origin.origin;
+}
+
+export function attendanceUrl(eventId: string, checkinCode?: string) {
+  const url = new URL(`/events/${eventId}/attendance`, publicWebsiteOrigin());
   if (checkinCode) url.hash = `checkin=${checkinCode}`;
   return url.href;
 }
@@ -31,6 +39,15 @@ export async function attendanceQr(url: string) {
     errorCorrectionLevel: "M",
     width: 720,
     margin: 4,
+  });
+}
+
+/** A member's pass (ADR 0032): the token as a QR an organizer's scanner reads at the door. */
+export async function memberPassQr(token: string) {
+  return QRCode.toDataURL(token, {
+    errorCorrectionLevel: "M",
+    width: 480,
+    margin: 2,
   });
 }
 

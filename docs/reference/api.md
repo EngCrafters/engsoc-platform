@@ -69,15 +69,15 @@ Public `reason` values:
 ([`lib/event-management/api.ts`](../../lib/event-management/api.ts) `memberResult`;
 [`lib/projects/api.ts`](../../lib/projects/api.ts) `projectResult`):
 
-| Domain code                                                                                                                                                                                                                                                                                                                                        | Status                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `SUCCESS`                                                                                                                                                                                                                                                                                                                                          | 200 (or the route's success status) |
-| `NOT_FOUND`, `EVENT_NOT_FOUND`                                                                                                                                                                                                                                                                                                                     | 404                                 |
-| `MEMBER_REQUIRED`, `EMAIL_UNCONFIRMED`; projects also `FORBIDDEN`, `SELF_REVIEW`                                                                                                                                                                                                                                                                   | 403                                 |
-| `PHONE_REQUIRED` (field `phone`), `VALIDATION_ERROR`                                                                                                                                                                                                                                                                                               | 422                                 |
-| `RATE_LIMITED`                                                                                                                                                                                                                                                                                                                                     | 429, `Retry-After: 600`             |
-| `NOT_REGISTERED`, `WAITLISTED`, `CHECKIN_CLOSED`, `CHALLENGE_EXPIRED`, `INVALID_CHALLENGE`, `ALREADY_REGISTERED`, `ALREADY_WAITLISTED`, `EVENT_FULL`, `REGISTRATION_CLOSED`, `REGISTRATION_AVAILABLE`, `ALREADY_PENDING`, `UNCHANGED`, `CONFLICT`; projects `STALE_REVISION`, `INVALID_TRANSITION`, `MEDIA_LIMIT`, `MEDIA_IN_USE`, `PROJECT_LIMIT` | 409                                 |
-| anything else                                                                                                                                                                                                                                                                                                                                      | 503                                 |
+| Domain code                                                                                                                                                                                                                                                                                                                                                                                 | Status                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `SUCCESS`                                                                                                                                                                                                                                                                                                                                                                                   | 200 (or the route's success status) |
+| `NOT_FOUND`, `EVENT_NOT_FOUND`                                                                                                                                                                                                                                                                                                                                                              | 404                                 |
+| `MEMBER_REQUIRED`, `EMAIL_UNCONFIRMED`; projects also `FORBIDDEN`, `SELF_REVIEW`                                                                                                                                                                                                                                                                                                            | 403                                 |
+| `PHONE_REQUIRED` (field `phone`), `VALIDATION_ERROR`                                                                                                                                                                                                                                                                                                                                        | 422                                 |
+| `RATE_LIMITED`                                                                                                                                                                                                                                                                                                                                                                              | 429, `Retry-After: 600`             |
+| `NOT_REGISTERED`, `WAITLISTED`, `CHECKIN_CLOSED`, `CHECKIN_PAUSED`, `CHECKIN_NOT_STARTED`, `CHALLENGE_EXPIRED`, `INVALID_CHALLENGE`, `ALREADY_REGISTERED`, `ALREADY_WAITLISTED`, `EVENT_FULL`, `REGISTRATION_CLOSED`, `REGISTRATION_AVAILABLE`, `ALREADY_PENDING`, `UNCHANGED`, `CONFLICT`; projects `STALE_REVISION`, `INVALID_TRANSITION`, `MEDIA_LIMIT`, `MEDIA_IN_USE`, `PROJECT_LIMIT` | 409                                 |
+| anything else                                                                                                                                                                                                                                                                                                                                                                               | 503                                 |
 
 ### Authentication types
 
@@ -122,50 +122,65 @@ Allowed methods and headers by route group:
 
 ## Endpoint summary
 
-| Method and path                                     | Auth                 | Purpose                                     |
-| --------------------------------------------------- | -------------------- | ------------------------------------------- |
-| `GET /v1/health`                                    | none                 | Database reachable and schema compatible    |
-| `GET /v1/events`                                    | API key              | Published events, paginated                 |
-| `GET /v1/events/{eventId}`                          | API key              | One published event                         |
-| `GET /v1/events/{eventId}/image`                    | none                 | Cover image of a public event               |
-| `POST /v1/events/{eventId}/registrations`           | none                 | Guest registration                          |
-| `GET /v1/membership-options`                        | none                 | Categories and institutions for the form    |
-| `POST /v1/membership-applications`                  | none                 | Membership application (no ID, no card)     |
-| `POST /v1/membership-applications/status`           | status token (body)  | Applicant's own status                      |
-| `GET /v1/me/membership`                             | member token         | Own membership and application              |
-| `GET /v1/me/profile`                                | member token         | Own profile and feature switches            |
-| `PATCH /v1/me/profile`                              | member token         | Save the phone, or the editable fields      |
-| `GET`, `PUT`, `DELETE /v1/me/profile/photo`         | member token         | Own photo                                   |
-| `POST /v1/me/profile/changes`                       | member token         | Request a name or student ID correction     |
-| `GET /v1/me/verification`                           | member token         | Own SQU student verification                |
-| `GET /v1/me/leadership`                             | member token         | Own appointments, requests and limits       |
-| `POST /v1/me/verification/squ`                      | member token         | Submit SQU student verification evidence    |
-| `GET /v1/me/leadership/options`                     | member token         | Committees, teams and requestable positions |
-| `POST /v1/me/leadership/requests`                   | member token         | Request a Chief or Assistant Chief position |
-| `GET`, `PATCH /v1/me/email-preferences`             | member token         | Own choice about email announcements        |
-| `GET`, `POST /v1/email/unsubscribe?token=`          | signed token (query) | One-click unsubscribe from announcements    |
-| `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | One bounded Email Centre delivery batch     |
-| `GET /v1/me/events`                                 | member token         | Own registrations                           |
-| `POST /v1/me/events/{eventId}/registrations`        | member token         | Member registration                         |
-| `GET /v1/me/events/{eventId}/attendance`            | member token         | Check-in state for one event                |
-| `POST /v1/me/events/{eventId}/attendance`           | member token         | Confirm attendance with the live code       |
-| `GET /v1/projects`                                  | none                 | Published projects, 30 per page             |
-| `GET /v1/projects/{id}`                             | none                 | One published project                       |
-| `GET /v1/projects/{id}/media/{media}`               | none or member token | Project image                               |
-| `GET`, `POST /v1/me/projects`                       | member token         | Own projects; create                        |
-| `GET`, `PATCH /v1/me/projects/{id}`                 | member token         | Own project; save or submit                 |
-| `POST /v1/me/projects/{id}/media`                   | member token         | Upload a project image                      |
-| `DELETE /v1/me/projects/{id}/media/{media}`         | member token         | Remove an unused image                      |
-| `GET /auth/callback`                                | Auth email link      | Verifies Auth links for the dashboard       |
-| `GET /admin/events/{id}/image`                      | dashboard session    | Cover preview for authorized administrators |
-| `POST /admin/events/{id}/registrations/export`      | dashboard session    | Registration CSV                            |
-| `POST /admin/events/{id}/attendance/export`         | dashboard session    | Attendance CSV                              |
-| `GET /admin/membership/{id}/document`               | dashboard session    | Legacy application ID card for a reviewer   |
-| `GET /admin/membership/verifications/{id}/document` | dashboard session    | SQU verification evidence for a reviewer    |
-| `GET /admin/projects/{id}/media/{media}`            | dashboard session    | Project image for reviewers                 |
+| Method and path                                     | Auth                 | Purpose                                                                   |
+| --------------------------------------------------- | -------------------- | ------------------------------------------------------------------------- |
+| `GET /v1/health`                                    | none                 | Database reachable and schema compatible                                  |
+| `GET /v1/events`                                    | API key              | Published events, paginated                                               |
+| `GET /v1/events/{eventId}`                          | API key              | One published event                                                       |
+| `GET /v1/events/{eventId}/image`                    | none                 | Cover image of a public event                                             |
+| `POST /v1/events/{eventId}/registrations`           | none                 | Guest registration                                                        |
+| `GET /v1/membership-options`                        | none                 | Categories, institutions, settings and committees for the form (no-store) |
+| `POST /v1/membership-applications`                  | none                 | Membership application (no ID, no card)                                   |
+| `POST /v1/membership-applications/status`           | status token (body)  | Applicant's own status                                                    |
+| `GET /v1/me/membership`                             | member token         | Own membership and application                                            |
+| `GET /v1/me/profile`                                | member token         | Own profile and feature switches                                          |
+| `PATCH /v1/me/profile`                              | member token         | Save the phone, or the editable fields                                    |
+| `GET`, `PUT`, `DELETE /v1/me/profile/photo`         | member token         | Own photo                                                                 |
+| `POST /v1/me/profile/changes`                       | member token         | Request a name or student ID correction                                   |
+| `GET /v1/me/verification`                           | member token         | Own SQU student verification                                              |
+| `GET /v1/me/leadership`                             | member token         | Own appointments, requests and limits                                     |
+| `POST /v1/me/verification/squ`                      | member token         | Submit SQU student verification evidence                                  |
+| `GET /v1/me/leadership/options`                     | member token         | Committees, teams and requestable positions                               |
+| `POST /v1/me/leadership/requests`                   | member token         | Request a Chief or Assistant Chief position                               |
+| `GET`, `PATCH /v1/me/email-preferences`             | member token         | Own choice about email announcements                                      |
+| `GET`, `POST /v1/email/unsubscribe?token=`          | signed token (query) | One-click unsubscribe from announcements                                  |
+| `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | One bounded Email Centre delivery batch, then one of event date notices   |
+| `GET /v1/me/events`                                 | member token         | Own registrations                                                         |
+| `POST /v1/me/events/{eventId}/registrations`        | member token         | Member registration                                                       |
+| `GET /v1/me/events/{eventId}/attendance`            | member token         | Check-in state for one event                                              |
+| `POST /v1/me/events/{eventId}/attendance`           | member token         | Confirm attendance with the live code                                     |
+| `GET /v1/me/attendance-pass`                        | member token         | Own check-in pass (token and QR)                                          |
+| `GET /v1/me/certificates`                           | member token         | Own certificates                                                          |
+| `GET /v1/me/certificates/{certificateId}/pdf`       | member token         | Own issued certificate as a PDF                                           |
+| `GET /v1/certificates/verify/{number}`              | none                 | Public verification of a certificate                                      |
+| `POST /v1/certificates/download`                    | link token (body)    | External recipient's certificate download                                 |
+| `GET`, `POST /v1/internal/certificates-dispatch`    | dispatch secret      | Finish pending certificates and emails                                    |
+| `GET /v1/leadership`                                | none                 | Public leadership tree                                                    |
+| `GET /v1/leadership/{memberId}/photo`               | none                 | A current leader's photo                                                  |
+| `GET /v1/projects`                                  | none                 | Published projects, 30 per page                                           |
+| `GET /v1/projects/{id}`                             | none                 | One published project                                                     |
+| `GET /v1/projects/{id}/media/{media}`               | none or member token | Project image                                                             |
+| `GET`, `POST /v1/me/projects`                       | member token         | Own projects; create                                                      |
+| `GET`, `PATCH /v1/me/projects/{id}`                 | member token         | Own project; save or submit                                               |
+| `POST /v1/me/projects/{id}/media`                   | member token         | Upload a project image                                                    |
+| `DELETE /v1/me/projects/{id}/media/{media}`         | member token         | Remove an unused image                                                    |
+| `GET /auth/callback`                                | Auth email link      | Verifies Auth links for the dashboard                                     |
+| `GET /admin/events/{id}/image`                      | dashboard session    | Cover preview for authorized administrators                               |
+| `POST /admin/events/{id}/registrations/export`      | dashboard session    | Registration CSV                                                          |
+| `POST /admin/events/{id}/attendance/export`         | dashboard session    | Attendance CSV or Excel                                                   |
+| `GET /admin/membership/{id}/document`               | dashboard session    | Legacy application ID card for a reviewer                                 |
+| `GET /admin/membership/verifications/{id}/document` | dashboard session    | SQU verification evidence for a reviewer                                  |
+| `GET /admin/projects/{id}/media/{media}`            | dashboard session    | Project image for reviewers                                               |
+| `POST /admin/certificates/templates/preview`        | dashboard session    | PDF of a design with sample values                                        |
+| `GET /admin/certificates/templates/{id}/thumbnail`  | dashboard session    | PNG thumbnail of a template draft                                         |
+| `GET /admin/certificates/backgrounds?key=`          | dashboard session    | A template background image                                               |
+| `GET /admin/certificates/issued/{id}/pdf`           | dashboard session    | An issued certificate (PDF or PNG)                                        |
 
 Every `/v1` route that a browser calls also answers `OPTIONS` (preflight). The public read routes
-(`/health`, `/events/{id}/image`, `/projects`, `/projects/{id}`) do not check `Origin`.
+(`/health`, `/events/{id}/image`, `/projects`, `/projects/{id}`, `/leadership` and leader photos) do
+not check `Origin`. The
+certificate verification and download routes accept a request without `Origin` or with an
+allowed one, and refuse any other.
 
 ---
 
@@ -311,7 +326,7 @@ and an unknown ID all return the same 404. Source:
 - **Auth:** none. A disallowed `Origin` gets 403.
 - **Body:** `multipart/form-data` with only text parts (ADR 0025):
   - `fullName`, `email`, `category`, `institution`, `institutionName`, `academicYear`,
-    `discipline`, `consent`, `consentVersion`: at most one value each;
+    `discipline`, `consent`, `consentVersion`, `committee`, `team`: at most one value each;
   - `interests`: zero to four repeated values.
 
   Unknown parts get 422 `unexpected-field`. A repeated scalar or a file in a text field gets 422
@@ -331,11 +346,13 @@ and an unknown ID all return the same 404. Source:
 | `discipline`      | `mechanical`, `electrical`, `civil`, `petroleum`, `chemical`, `mechatronics`, `industrial`                                                                                                         |
 | `interests`       | At most 4 distinct values from `cad`, `simulation`, `embedded`, `robotics`, `structures`, `process`, `data`, `programming`, `power`, `reservoir`, `quality`, `management`, `sustainability`, `hse` |
 | `consent`         | `true`; `consentVersion` is `2026-11-v2` (current) or `2026-10-v1` (the previous website)                                                                                                          |
+| `committee`       | Optional (ADR 0036): a committee id from the options; absent for the Society only                                                                                                                  |
+| `team`            | Optional, only with `committee`: one of its team ids                                                                                                                                               |
 
 - **Previous website, for one release.** A form with no `category` that has `universityId` or
   `idDocument` is treated as a University Student at SQU. Its student ID and file are read only to
   be discarded; nothing from them is stored.
-- **Rules** (`private.submit_membership_application_v2`):
+- **Rules** (`private.submit_membership_application_v3`; v2 stays for the previous release):
   - five submissions per client IP per hour (unchanged since 0025; the sixth gets 429);
   - 409 `already-member` when a member has the email;
   - 409 `already-applied` when an application in `pending_review`, `verified` or `approved` has
@@ -343,10 +360,14 @@ and an unknown ID all return the same 404. Source:
   - under the `automatic` approval policy (ADR 0029, migration 0037) a valid application is stored
     as `approved` at once, with no reviewer. The member record still waits for the applicant's
     confirmed sign-in (`GET /v1/me/membership`).
+  - a `committee` (ADR 0036, migration 0045) must be live; with no `team` it must be open for
+    registration; a `team` must be the committee's, active and open. A closed one answers 422
+    with `errors[0]` `{"field":"committee"|"team","code":"closed"}`, anything else `invalid`;
+    nothing is stored.
 - **Storage:** none. No ID card is collected at registration. SQU student verification is a
   separate signed-in flow (`POST /v1/me/verification/squ`).
 - **Response 201:**
-  `{"data":{"status":"pending_review|approved","statusToken":"<43-character base64url token>","accountActivation":"email_confirmation|immediate"}}`.
+  `{"data":{"status":"pending_review|approved","statusToken":"<43-character base64url token>","accountActivation":"email_confirmation|immediate","enrollment":{"committeeId","teamId","status":"pending"}|null}}`.
   `approved` only under the `automatic` policy. The token is shown once; Core stores only its
   SHA-256.
 - **Errors:** 409 with `reason`, 413, 415, 422, `429 Retry-After: 3600`, 503.
@@ -354,7 +375,9 @@ and an unknown ID all return the same 404. Source:
   - inserts `private.membership_applications`, with the category and institution;
   - inserts `private.membership_submission_attempts`;
   - writes an audit row identified by application ID only (two under `automatic`:
-    `membership.submitted` and `membership.approved`).
+    `membership.submitted` and `membership.approved`);
+  - with a committee: one `private.committee_join_requests` row (`pending`) and the audit
+    `committee.join_requested`, separate from the membership.
 
 ### `GET /v1/membership-options`
 
@@ -362,11 +385,14 @@ and an unknown ID all return the same 404. Source:
   → `lib/membership` `membershipOptions` → `private.get_membership_options`.
 - **Auth:** none. A disallowed `Origin` gets 403.
 - **Response 200:**
-  `{"data":{"categories":[{"id","label":{"en","ar"},"institution":"required|optional|none","academicYear":true|false}],"institutions":[{"id","name":{"en","ar"},"country"}],"consentVersion":"2026-11-v2","approval":"automatic|review"}}`.
+  `{"data":{"categories":[{"id","label":{"en","ar"},"institution":"required|optional|none","academicYear":true|false}],"institutions":[{"id","name":{"en","ar"},"country"}],"consentVersion":"2026-11-v2","approval":"automatic|review","accountActivation":"email_confirmation|immediate","committees":[{"id","slug","name":{"en","ar"},"description":{"en","ar"},"open","teams":[{"id","name":{"en","ar"},"description":{"en","ar"},"open"}]}]}}`.
   Only active rows, in display order. `approval` (since 0037) is `automatic` when valid
   registrations are approved at once, otherwise `review`; `accountActivation` (since 0038) is
-  `immediate` or `email_confirmation`. Both are for the form's wording only: the submission
-  decides. `public, max-age=300`; Core also caches it for five minutes.
+  `immediate` or `email_confirmation`. `committees` (since 0045, ADR 0036) lists every live
+  committee (Board Administration first) and its active teams, each open or closed for
+  registration; Arabic names and descriptions may be null. All of it is for the form; the
+  submission decides. **`no-store`**, and read fresh from the database: administrators change the
+  settings and committees at any time.
 - **Errors:** 403, 503.
 - **Side effects:** none.
 
@@ -395,8 +421,9 @@ and an unknown ID all return the same 404. Source:
 
 - **Body:** `{"statusToken":"<43-character token>"}` and nothing else.
 - **Response 200:**
-  `{"data":{"status":"pending_review|approved|rejected","submittedAt","decidedAt","activated"}}`.
-  The internal `verified` stage is reported as `pending_review`.
+  `{"data":{"status":"pending_review|approved|rejected","submittedAt","decidedAt","activated","accountActivation":"email_confirmation|immediate","enrollment":{"requestId","committeeId","committee":{"en","ar"},"teamId","team":{"en","ar"}|null,"status":"pending|approved|declined|cancelled","createdAt","decidedAt"}|null}}`.
+  The internal `verified` stage is reported as `pending_review`. A committee request whose
+  application was rejected is `cancelled`.
 - **Errors:** 404 unknown token, 422, 503.
 - **Side effects:** none.
 - **Location:** [`app/v1/membership-applications/status/route.ts`](../../app/v1/membership-applications/status/route.ts)
@@ -566,12 +593,15 @@ them as two cards, and either can fail without hiding the other.
 ### `GET` and `POST /v1/internal/email-dispatch`
 
 - **Location:** [`app/v1/internal/email-dispatch/route.ts`](../../app/v1/internal/email-dispatch/route.ts) →
-  [`dispatchEmailBatch`](../../lib/email/dispatch.ts).
+  [`dispatchEmailBatch`](../../lib/email/dispatch.ts), then
+  [`dispatchChangeNotices`](../../lib/event-management/change-notices.ts).
 - **Auth:** `Authorization: Bearer <secret>`, where the secret is `EMAIL_DISPATCH_SECRET` (or
   `CRON_SECRET`, which Vercel Cron sends), at least 32 characters. Without a configured secret
   every call is refused (401).
-- **200:** `{enabled, claimed, accepted, retrying, failed}` for one batch of at most 25 deliveries,
-  completed before the response. `enabled: false` while sending is not configured.
+- **200:** `{enabled, claimed, accepted, retrying, failed, eventNotices}` for one batch of at most
+  25 Email Centre deliveries, then (`eventNotices`: `{enabled, claimed, sent, retrying, failed}`)
+  one batch of at most 25 notices of a new event date (ADR 0035), both completed before the
+  response. `enabled: false` while sending is not configured.
 - **Failure:** 503; log line `email_dispatch_failed`. Not scheduled anywhere yet (the provider is
   deferred); see [Email Centre](../how-to/email-centre.md).
 
@@ -664,19 +694,126 @@ member first (`registration.member_linked`). Source:
 ### `GET` and `POST /v1/me/events/{eventId}/attendance`
 
 - **GET 200:**
-  `{"data":{"code":"SUCCESS","profile":{name,email,phone},"registration":{status,attended,checkedInAt}|null,"checkinOpen":bool,"closesAt":timestamp|null}}`.
-  It links a guest registration with the same confirmed email, as above.
+  `{"data":{"code":"SUCCESS","profile":{name,email,phone},"registration":{status,attended,checkedInAt,walkIn}|null,"checkinOpen":bool,"checkinState":"closed|scheduled|live|paused","mode":"registration_required|open","opensAt":timestamp|null,"closesAt":timestamp|null}}`.
+  `checkinOpen` is true only while live. It links a guest registration with the same confirmed
+  email, as above. `checkinState`, `mode`, `opensAt` and `walkIn` were added by migration 0041
+  (ADR 0032).
 - **POST:**
   - body `{"challenge":"<64 lowercase hex>"}`;
-  - succeeds only for a confirmed registration while check-in is open;
+  - succeeds while check-in is live, for a confirmed registration or, in open mode, for any
+    member (recorded as a walk-in when they had no seat);
   - accepts the code of the current minute or the two before it, so each code lives about three
     minutes;
-  - returns `{"data":{"code":"SUCCESS","checkedInAt","alreadyAttended"}}`;
+  - returns `{"data":{"code":"SUCCESS","checkedInAt","alreadyAttended","walkIn"}}`;
   - repeating it returns the original time without a second audit row;
-  - errors `NOT_REGISTERED`, `WAITLISTED`, `CHECKIN_CLOSED`, `CHALLENGE_EXPIRED`,
-    `INVALID_CHALLENGE` (409).
+  - errors `NOT_REGISTERED`, `WAITLISTED` (registration-required events), `CHECKIN_CLOSED`,
+    `CHECKIN_PAUSED`, `CHECKIN_NOT_STARTED`, `CHALLENGE_EXPIRED`, `INVALID_CHALLENGE` (409).
 - **Location:** [`app/v1/me/events/[eventId]/attendance/route.ts`](../../app/v1/me/events/[eventId]/attendance/route.ts)
   → `private.get_member_event`, `private.confirm_member_attendance`.
+
+### `GET /v1/me/attendance-pass`
+
+- **Auth:** member token (confirmed email and a member record).
+- **200:** `{"data":{"code":"SUCCESS","name","token":"ESSQU-P1.<member id>.<32 hex>","qr":"data:image/png;base64,…","refreshAt":timestamp,"validMinutes":3}}`.
+  The token changes every minute and is accepted for three; fetch a new one at `refreshAt`. The
+  QR encodes exactly the token. Nothing is stored or audited; `Cache-Control: no-store`.
+- **Errors:** `EMAIL_UNCONFIRMED` and `MEMBER_REQUIRED` (403), 401 without a valid token.
+- **Location:** [`app/v1/me/attendance-pass/route.ts`](../../app/v1/me/attendance-pass/route.ts)
+  → `private.issue_member_pass`. Organizers scan it with `private.scan_member_pass` from the
+  dashboard (ADR 0032).
+
+## Certificates
+
+Certificates are issued from the dashboard (ADR 0033). PDFs are rendered from the certificate's
+frozen record on every request; nothing is stored. JSON responses here are `Cache-Control:
+no-store`; PDFs are `private, no-store` with `content-disposition: attachment;
+filename="certificate-<number>.pdf"`.
+
+### `GET /v1/me/certificates`
+
+- **Auth:** member token (confirmed email and a member record).
+- **200:** `{"data":{"code":"SUCCESS","certificates":[{id,number,status,title,certificateType,category,role,activityName,activityDate,committee,eventId,kind,issuedAt,createdAt,revokedAt,replacedBy}]}}`,
+  newest first. `status` is `processing`, `issued` or `revoked`; `replacedBy` is the
+  replacement's number; `kind` is `event`, `project`, `individual`, `bulk` or `automatic`.
+- **Side effects (a GET that writes):** certificates issued to the member's confirmed sign-in email
+  without a member link are linked to the member (audited `certificate.member_linked`), and up to
+  10 certificates still `processing` are rendered first (8-second budget), so a certificate issued
+  at check-in appears at once.
+- **Errors:** `EMAIL_UNCONFIRMED`, `MEMBER_REQUIRED` (403); 401 without a valid token; 503.
+- **Location:** [`app/v1/me/certificates/route.ts`](../../app/v1/me/certificates/route.ts) →
+  `private.cert_member_list`.
+
+### `GET /v1/me/certificates/{certificateId}/pdf`
+
+- **Auth:** member token. Only the member's own certificate in status `issued`; anything else,
+  revoked certificates included, is 404.
+- **200:** `application/pdf`. **503** when rendering fails (log `member_certificate_pdf_failed`).
+- **Location:** [`app/v1/me/certificates/[certificateId]/pdf/route.ts`](../../app/v1/me/certificates/[certificateId]/pdf/route.ts)
+  → `private.cert_member_render`.
+
+### `GET /v1/certificates/verify/{number}`
+
+- **Auth:** none. The number is matched case-insensitively against the full format
+  `PREFIX-YY-SEQ-XXXXX`; anything longer than 40 characters is 404.
+- **200:** `{"data":{"code":"SUCCESS","number","status":"valid|revoked|replaced","recipientName","title","certificateType","activityName","activityDate","issuer","issuedAt","revokedAt","replacedBy"}}`.
+  Only what the certificate itself shows; never an email or a member id. A certificate that never
+  finished (processing, failed) is 404.
+- **Limits:** 60 look-ups per client address (`x-vercel-forwarded-for`, ADR 0021) per ten minutes,
+  then **429** with `Retry-After: 600`. Without a resolvable address outside development, 503.
+- **Location:** [`app/v1/certificates/verify/[number]/route.ts`](../../app/v1/certificates/verify/[number]/route.ts)
+  → `private.cert_verify`.
+
+### `POST /v1/certificates/download`
+
+- **Auth:** the 64-hex token from the emailed link, in the JSON body `{"token":"…"}`. The website
+  reads it from the link's fragment, so it never reaches a server log; Core looks up its SHA-256.
+- **Body:** with `"check":true` the response is
+  `{"data":{"code":"SUCCESS","number","title","recipientName","expiresAt"}}` and nothing is
+  rendered; without it the response is the PDF.
+- **Errors:** a malformed or unknown token is 404; an expired link or a revoked certificate is 409
+  with `errors[0].code` `EXPIRED` or `REVOKED`; 503.
+- **Location:** [`app/v1/certificates/download/route.ts`](../../app/v1/certificates/download/route.ts)
+  → `private.cert_link_resolve`.
+
+### `GET` and `POST /v1/internal/certificates-dispatch`
+
+- **Auth:** `Authorization: Bearer <secret>` with the Email Centre's secret
+  (`EMAIL_DISPATCH_SECRET`, or `CRON_SECRET`), at least 32 characters; otherwise 401.
+- **200:** `{processed,emailed}`: up to 25 pending certificates rendered (30-second budget) and up
+  to 25 queued certificate emails handed to the transport.
+- **Optional.** Certificates are also finished right after issuing and after attendance, on the
+  dashboard's certificate pages and in the member's list; this endpoint is a safety net for a
+  scheduler. Not scheduled anywhere yet.
+- **Location:** [`app/v1/internal/certificates-dispatch/route.ts`](../../app/v1/internal/certificates-dispatch/route.ts)
+  → [`lib/certificates/process.ts`](../../lib/certificates/process.ts).
+
+## Leadership
+
+The Society's current leaders, from the appointments the dashboard manages (ADR 0034).
+
+### `GET /v1/leadership`
+
+- **Auth:** none.
+- **200:** `{"data":{"code":"SUCCESS","positions":[{id,label:{en,ar}}],"committees":[{id,slug,name,board,leaders:[{memberId,name,position,photo}],teams:[{id,name:{en,ar},leaders:[…]}]}]}}`.
+  Live committees only (a slug, not archived), the Board Administration committee
+  (`board: true`, slug `board-administration`) first, then by name; active teams only; current
+  appointments only, by position rank. `photo` is the version of the leader's photo (a UUID) or
+  null. Never an email, a note or who appointed them.
+- **Caching:** `public, max-age=0, s-maxage=30, stale-while-revalidate=30`: changes show within
+  about a minute.
+- **Failure:** 503, log `public_leadership_failed`.
+- **Location:** [`app/v1/leadership/route.ts`](../../app/v1/leadership/route.ts) →
+  `private.public_leadership`.
+
+### `GET /v1/leadership/{memberId}/photo`
+
+- **Auth:** none. Only while the member holds an appointment shown on the tree; anyone else, a
+  leader without a photo, a stale `?v=` or a malformed id is 404.
+- **200:** `image/jpeg`, `content-security-policy: default-src 'none'`. With `?v=<version>`
+  (from the tree) `public, max-age=300, s-maxage=300`; without it `public, max-age=0,
+must-revalidate`. Storage failure 503 (log `leader_photo_failed`).
+- **Location:** [`app/v1/leadership/[memberId]/photo/route.ts`](../../app/v1/leadership/[memberId]/photo/route.ts)
+  → `private.public_leader_photo_key`, then the member-photo bucket.
 
 ## Projects
 
@@ -751,13 +888,17 @@ Contract details: [`docs/api/PROJECTS.md`](../api/PROJECTS.md) and the strict co
 All require a dashboard session cookie. They resolve the caller with `getManagerContext()` and
 let the database routine decide scope.
 
-| Method and path                                                             | Purpose and rules                                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/events/{id}/image`                                              | Cover of an event in the caller's scope (`private.get_admin_event`), any status. 404 when out of scope. `private, no-store`.                                                                                                                                                                                                                                                                             |
-| `POST /admin/events/{id}/registrations/export?status=confirmed\|waitlisted` | Requires `isSameOriginPost` (an `Origin` equal to `APP_ORIGIN`, or a loopback origin in development), or 403. Exactly one status. Refuses more than 10,000 rows or 10 MiB, and refuses an export whose row count disagrees with `private.count_admin_registrations`. Audits the export snapshot (`private.export_admin_registrations`). CSV attachment `registrations-<id>-<date>.csv`, formula-escaped. |
-| `POST /admin/events/{id}/attendance/export`                                 | Same-origin guard. Form body (≤ 4 KiB) with exactly one `filter` and one `search`. At most 10,000 rows (`private.list_event_attendance`). CSV `attendance-<id>.csv` with a Method column and no phone numbers.                                                                                                                                                                                           |
-| `GET /admin/membership/{id}/document`                                       | Membership reviewers only (`private.can_review_membership`), otherwise 403. Never the reviewer's own application. The view is audited (`private.get_membership_document`). Returns the original bytes with `private, no-store`, a restrictive CSP and `content-disposition: inline`. 404 after the decision deleted the card.                                                                            |
-| `GET /admin/projects/{id}/media/{media}`                                    | A project image the caller may see (`private.project_media_key`), `private, no-store`.                                                                                                                                                                                                                                                                                                                   |
+| Method and path                                                              | Purpose and rules                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/events/{id}/image`                                               | Cover of an event in the caller's scope (`private.get_admin_event`), any status. 404 when out of scope. `private, no-store`.                                                                                                                                                                                                                                                                             |
+| `POST /admin/events/{id}/registrations/export?status=confirmed\|waitlisted`  | Requires `isSameOriginPost` (an `Origin` equal to `APP_ORIGIN`, or a loopback origin in development), or 403. Exactly one status. Refuses more than 10,000 rows or 10 MiB, and refuses an export whose row count disagrees with `private.count_admin_registrations`. Audits the export snapshot (`private.export_admin_registrations`). CSV attachment `registrations-<id>-<date>.csv`, formula-escaped. |
+| `POST /admin/events/{id}/attendance/export`                                  | Same-origin guard. Form body (≤ 4 KiB) with exactly one `filter`, one `search` and at most one `format` (`csv`, the default, or `xlsx`). At most 10,000 rows (`private.list_event_attendance`, audited with the format). CSV `attendance-<id>.csv` with Method and Admission columns, or Excel `attendance-<id>.xlsx` of text cells in Oman time; no phone numbers.                                      |
+| `GET /admin/membership/{id}/document`                                        | Membership reviewers only (`private.can_review_membership`), otherwise 403. Never the reviewer's own application. The view is audited (`private.get_membership_document`). Returns the original bytes with `private, no-store`, a restrictive CSP and `content-disposition: inline`. 404 after the decision deleted the card.                                                                            |
+| `GET /admin/projects/{id}/media/{media}`                                     | A project image the caller may see (`private.project_media_key`), `private, no-store`.                                                                                                                                                                                                                                                                                                                   |
+| `POST /admin/certificates/templates/preview`                                 | Same-origin guard; any of `certificates.design`, `certificates.global` or `certificates.view`. JSON body `{design}` of at most 450,000 characters, validated by `parseDesign` (400 otherwise). The PDF with sample values; nothing is saved. `private, no-store`.                                                                                                                                        |
+| `GET /admin/certificates/templates/{id}/thumbnail`                           | A template's draft as a 480-pixel-wide PNG with sample values, when `private.cert_template_get` allows the caller. `private, max-age=300`.                                                                                                                                                                                                                                                               |
+| `GET /admin/certificates/backgrounds?key=certificate-backgrounds/<uuid>.png` | A template background from the event bucket, for holders of a certificate view, design or issue permission; any other key is 404. `private, max-age=3600, immutable`.                                                                                                                                                                                                                                    |
+| `GET /admin/certificates/issued/{id}/pdf`                                    | An issued certificate the caller may see (`private.cert_get`): the PDF or, with `?format=png`, the image the dashboard shows (Core's CSP forbids framing). A revoked certificate that was issued stays viewable.                                                                                                                                                                                         |
 
 ## OpenAPI inconsistencies
 

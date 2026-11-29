@@ -111,8 +111,8 @@ export function CampaignProgress({
         <Alert variant="destructive">
           <AlertTitle>Sending halted</AlertTitle>
           <AlertDescription>
-            The person who queued this message no longer has the Email Centre
-            permission, so the remaining messages were not sent.
+            The person who queued this message no longer has the Send email
+            permission for its scope, so the remaining messages were not sent.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -160,7 +160,7 @@ export function CampaignProgress({
               </div>
             ))}
           </dl>
-          {active ? (
+          {active && detail.abilities?.cancel ? (
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button

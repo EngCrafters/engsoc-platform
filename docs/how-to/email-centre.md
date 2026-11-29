@@ -2,9 +2,11 @@
 
 The Email Centre ([ADR 0028](../adr/0028-email-centre.md)) is built and tested, but **sending is
 off**: the owner deferred the choice of email provider, the sender address and the Cloudflare
-(DNS) configuration. Until then the page at `/admin/communications/email` lets holders of
-`email.send` build audiences, write and preview messages, and keep drafts and templates; the send
-and test buttons stay disabled and the page says why.
+(DNS) configuration. Until then the page at `/admin/communications/email` lets holders of the
+Email Centre's permissions (`email.view`, `email.compose`, `email.send`, `email.manage`; ADR 0035)
+build audiences, write and preview messages, and keep drafts and templates; the send and test
+buttons stay disabled and the page says why. The same transport sends certificate emails and the
+notices of a new event date (ADR 0035), which wait in the database until sending is on.
 
 ## What exists
 

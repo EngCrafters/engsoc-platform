@@ -297,6 +297,18 @@ paths:
                       mechatronics,
                       industrial,
                     ]
+                committee:
+                  type: string
+                  format: uuid
+                  description: |
+                    Since migration 0045 (ADR 0036). A committee id from GET
+                    /membership-options to ask to join; absent for the Society
+                    only. Refused with 422 code `closed` when it no longer
+                    accepts registrations.
+                team:
+                  type: string
+                  format: uuid
+                  description: Only with `committee`, one of its open, active teams.
                 interests:
                   type: array
                   maxItems: 4
@@ -351,6 +363,13 @@ paths:
                           account instead of using Supabase sign-up.
                       statusToken:
                         { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                      enrollment:
+                        type: [object, "null"]
+                        description: Since migration 0045. The committee request this registration made.
+                        properties:
+                          committeeId: { type: string, format: uuid }
+                          teamId: { type: [string, "null"], format: uuid }
+                          status: { type: string, enum: [pending] }
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
@@ -473,6 +492,35 @@ paths:
                       submittedAt: { type: string, format: date-time }
                       decidedAt: { type: [string, "null"], format: date-time }
                       activated: { type: boolean }
+                      accountActivation:
+                        type: string
+                        enum: [email_confirmation, immediate]
+                        description: Since migration 0045. How the account was activated.
+                      enrollment:
+                        type: [object, "null"]
+                        description: |
+                          Since migration 0045 (ADR 0036). The committee request,
+                          `cancelled` when the application was rejected.
+                        properties:
+                          requestId: { type: string, format: uuid }
+                          committeeId: { type: string, format: uuid }
+                          committee:
+                            { $ref: "#/components/schemas/OptionalLocalized" }
+                          teamId: { type: [string, "null"], format: uuid }
+                          team:
+                            oneOf:
+                              - {
+                                  $ref: "#/components/schemas/OptionalLocalized",
+                                }
+                              - { type: "null" }
+                          status:
+                            {
+                              type: string,
+                              enum: [pending, approved, declined, cancelled],
+                            }
+                          createdAt: { type: string, format: date-time }
+                          decidedAt:
+                            { type: [string, "null"], format: date-time }
         "404":
           $ref: "#/components/responses/NotFound"
         "422":
@@ -492,12 +540,14 @@ paths:
     get:
       tags: [Membership]
       operationId: getMembershipOptions
-      summary: The membership form's categories and institutions (ADR 0025)
+      summary: The membership form's choices (ADRs 0025, 0029, 0030, 0036)
       description: |
-        Public reference data from the database: the active categories with
-        whether each asks for an institution (required, optional or none) and
-        an academic year, the listed institutions, and the current consent
-        version. No key; exact-origin CORS; cached for five minutes.
+        Public data from the database: the active categories with whether
+        each asks for an institution (required, optional or none) and an
+        academic year, the listed institutions, the current consent version,
+        the approval and account activation settings, and the committees with
+        their teams. No key; exact-origin CORS. Never cached (`no-store`):
+        administrators change the settings and committees at any time.
       responses:
         "200":
           description: Active categories and institutions, in display order
@@ -532,6 +582,40 @@ paths:
                             name: { $ref: "#/components/schemas/Localized" }
                             country: { type: string, pattern: "^[A-Z]{2}$" }
                       consentVersion: { type: string }
+                      committees:
+                        type: array
+                        description: |
+                          Since migration 0045 (ADR 0036). Live committees,
+                          Board Administration first, each with its active teams.
+                          `open`: accepts registrants; a closed committee may
+                          still have open teams.
+                        items:
+                          type: object
+                          required: [id, slug, name, description, open, teams]
+                          properties:
+                            id: { type: string, format: uuid }
+                            slug: { type: string }
+                            name:
+                              { $ref: "#/components/schemas/OptionalLocalized" }
+                            description:
+                              { $ref: "#/components/schemas/OptionalLocalized" }
+                            open: { type: boolean }
+                            teams:
+                              type: array
+                              items:
+                                type: object
+                                required: [id, name, description, open]
+                                properties:
+                                  id: { type: string, format: uuid }
+                                  name:
+                                    {
+                                      $ref: "#/components/schemas/OptionalLocalized",
+                                    }
+                                  description:
+                                    {
+                                      $ref: "#/components/schemas/OptionalLocalized",
+                                    }
+                                  open: { type: boolean }
                       approval:
                         type: string
                         enum: [automatic, review]
@@ -1230,7 +1314,20 @@ paths:
                           attended: { type: boolean }
                           checkedInAt:
                             { type: [string, "null"], format: date-time }
-                      checkinOpen: { type: boolean }
+                          walkIn: { type: boolean }
+                      checkinOpen:
+                        {
+                          type: boolean,
+                          description: "True only while the session is live",
+                        }
+                      checkinState:
+                        {
+                          type: string,
+                          enum: [closed, scheduled, live, paused],
+                        }
+                      mode:
+                        { type: string, enum: [registration_required, open] }
+                      opensAt: { type: [string, "null"], format: date-time }
                       closesAt: { type: [string, "null"], format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1264,13 +1361,330 @@ paths:
                       code: { const: SUCCESS }
                       checkedInAt: { type: string, format: date-time }
                       alreadyAttended: { type: boolean }
+                      walkIn:
+                        {
+                          type: boolean,
+                          description: "Admitted under open attendance without a seat (ADR 0032)",
+                        }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           {
-            description: "RFC 9457 errors code NOT_REGISTERED, WAITLISTED, CHECKIN_CLOSED, CHALLENGE_EXPIRED or INVALID_CHALLENGE.",
+            description: "RFC 9457 errors code NOT_REGISTERED, WAITLISTED, CHECKIN_CLOSED, CHECKIN_PAUSED, CHECKIN_NOT_STARTED, CHALLENGE_EXPIRED or INVALID_CHALLENGE.",
           }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /me/attendance-pass:
+    get:
+      operationId: getOwnAttendancePass
+      summary: The member's own check-in pass for this minute (ADR 0032)
+      description: The token changes every minute and is accepted for three; fetch a new one at refreshAt. Organizers scan it from the dashboard. Nothing is stored or audited.
+      security: [{ memberSession: [] }]
+      responses:
+        "200":
+          description: The pass token and a PNG QR of exactly that token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { const: SUCCESS }
+                      name: { type: string }
+                      token:
+                        {
+                          type: string,
+                          pattern: "^ESSQU-P1\\.[0-9a-f-]{36}\\.[0-9a-f]{32}$",
+                        }
+                      qr:
+                        {
+                          type: string,
+                          description: "data:image/png;base64 URL",
+                        }
+                      refreshAt: { type: string, format: date-time }
+                      validMinutes: { const: 3 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /me/certificates:
+    get:
+      operationId: listOwnCertificates
+      summary: The member's certificates, newest first (ADR 0033)
+      description: Issued, being prepared and revoked. Links certificates issued to the member's confirmed sign-in email (audited) and renders up to ten pending ones first, so this GET can write.
+      security: [{ memberSession: [] }]
+      responses:
+        "200":
+          description: The member's certificates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { const: SUCCESS }
+                      certificates:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, format: uuid }
+                            number: { type: string }
+                            status: { enum: [processing, issued, revoked] }
+                            title: { type: string }
+                            certificateType: { type: string }
+                            category: { type: string }
+                            role: { type: string }
+                            activityName: { type: [string, "null"] }
+                            activityDate: { type: [string, "null"] }
+                            committee: { type: [string, "null"] }
+                            eventId: { type: [string, "null"], format: uuid }
+                            kind:
+                              {
+                                enum:
+                                  [event, project, individual, bulk, automatic],
+                              }
+                            issuedAt:
+                              { type: [string, "null"], format: date-time }
+                            createdAt: { type: string, format: date-time }
+                            revokedAt:
+                              { type: [string, "null"], format: date-time }
+                            replacedBy: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /me/certificates/{certificateId}/pdf:
+    parameters:
+      - {
+          name: certificateId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: downloadOwnCertificate
+      summary: One of the member's issued certificates as a PDF (ADR 0033)
+      security: [{ memberSession: [] }]
+      responses:
+        "200":
+          description: The PDF, rendered from the certificate's frozen record
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /certificates/verify/{number}:
+    parameters:
+      - {
+          name: number,
+          in: path,
+          required: true,
+          schema: { type: string, maxLength: 40 },
+          example: ES-26-0142-K7QDX,
+        }
+    get:
+      operationId: verifyCertificate
+      summary: Public verification of a certificate by its number (ADR 0033)
+      description: No key. Only what the certificate shows; never an email. Sixty look-ups per client address per ten minutes.
+      security: []
+      responses:
+        "200":
+          description: The certificate's public facts and status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { const: SUCCESS }
+                      number: { type: string }
+                      status: { enum: [valid, revoked, replaced] }
+                      recipientName: { type: string }
+                      title: { type: string }
+                      certificateType: { type: string }
+                      activityName: { type: [string, "null"] }
+                      activityDate: { type: [string, "null"] }
+                      issuer: { type: [string, "null"] }
+                      issuedAt: { type: [string, "null"], format: date-time }
+                      revokedAt: { type: [string, "null"], format: date-time }
+                      replacedBy: { type: [string, "null"] }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /certificates/download:
+    post:
+      operationId: downloadCertificateWithLink
+      summary: An external recipient's certificate, with the token from the emailed link (ADR 0033)
+      description: The token travels in the link's fragment and this body, never in a URL. With check true the response describes the link instead of returning the PDF.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, pattern: "^[0-9a-f]{64}$" }
+                check: { type: boolean }
+      responses:
+        "200":
+          description: The PDF, or with check the link's certificate
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { const: SUCCESS }
+                      number: { type: string }
+                      title: { type: string }
+                      recipientName: { type: string }
+                      expiresAt: { type: string, format: date-time }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          {
+            description: "The link expired (EXPIRED) or the certificate was revoked (REVOKED)",
+          }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /leadership:
+    get:
+      operationId: getPublicLeadership
+      summary: The Society's current leaders by committee and team (ADR 0034)
+      description: Live committees (the Board Administration first) and active teams with their current appointments. Names, positions and a photo version only. Shared at the edge for 30 seconds.
+      security: []
+      responses:
+        "200":
+          description: The leadership tree
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { const: SUCCESS }
+                      positions:
+                        type: array
+                        items:
+                          {
+                            type: object,
+                            properties:
+                              {
+                                id: { type: string },
+                                label:
+                                  {
+                                    type: object,
+                                    properties:
+                                      {
+                                        en: { type: string },
+                                        ar: { type: string },
+                                      },
+                                  },
+                              },
+                          }
+                      committees:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, format: uuid }
+                            slug: { type: string }
+                            name: { type: string }
+                            board: { type: boolean }
+                            leaders:
+                              {
+                                type: array,
+                                items:
+                                  {
+                                    type: object,
+                                    properties:
+                                      {
+                                        memberId:
+                                          { type: string, format: uuid },
+                                        name: { type: string },
+                                        position: { type: string },
+                                        photo:
+                                          {
+                                            type: [string, "null"],
+                                            format: uuid,
+                                          },
+                                      },
+                                  },
+                              }
+                            teams:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  id: { type: string, format: uuid }
+                                  name:
+                                    {
+                                      type: object,
+                                      properties:
+                                        {
+                                          en: { type: string },
+                                          ar: { type: [string, "null"] },
+                                        },
+                                    }
+                                  leaders:
+                                    {
+                                      type: array,
+                                      items:
+                                        {
+                                          type: object,
+                                          properties:
+                                            {
+                                              memberId:
+                                                { type: string, format: uuid },
+                                              name: { type: string },
+                                              position: { type: string },
+                                              photo:
+                                                {
+                                                  type: [string, "null"],
+                                                  format: uuid,
+                                                },
+                                            },
+                                        },
+                                    }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /leadership/{memberId}/photo:
+    parameters:
+      - {
+          name: memberId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: v,
+          in: query,
+          required: false,
+          schema: { type: string, format: uuid },
+          description: The photo version the tree gives,
+        }
+    get:
+      operationId: getLeaderPhoto
+      summary: A current leader's photo (ADR 0034)
+      description: Only while the member holds an appointment shown on the tree. A versioned answer may be cached for five minutes.
+      security: []
+      responses:
+        "200":
+          description: The JPEG photo
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+        "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /events/{eventId}/image:
     parameters:
@@ -1313,6 +1727,12 @@ components:
       description: Correlation id, echoed from a valid caller value or generated.
       schema: { type: string }
   schemas:
+    OptionalLocalized:
+      type: object
+      description: Text in English and Arabic; either may be null (ADR 0036).
+      properties:
+        en: { type: [string, "null"] }
+        ar: { type: [string, "null"] }
     Localized:
       type: object
       required: [en, ar]

@@ -36,8 +36,11 @@ async function register(page: Page, email: string, password: string) {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByLabel(/I confirm that these details are mine/).check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("combobox", { name: "Committee" }).click();
+  await page.getByRole("option", { name: /Join the Society only/ }).click();
   await page
-    .getByRole("button", { name: "Submit application", exact: true })
+    .getByRole("button", { name: "Submit registration", exact: true })
     .click();
 }
 
@@ -120,13 +123,15 @@ test("switch to immediate activation → register → signed in at once with no 
       page.getByRole("heading", { name: "Welcome to the society" })
     ).toBeVisible();
     await expect(
-      page.getByText(
-        "Your membership is approved. No confirmation email is needed."
-      )
+      page.getByText("Your Society membership is approved.")
     ).toBeVisible();
     await expect(
-      page.getByText("You’re signed in, and your member profile is ready.")
+      page.getByText(
+        "Your account is active and you’re signed in: no confirmation email is needed. Your member profile is ready."
+      )
     ).toBeVisible();
+    // The page never also asks for a confirmation email (ADR 0036 fix).
+    await expect(page.getByText(/Confirm your email/)).toHaveCount(0);
     const inbox = (await (
       await page.request.get(`${AUTH}/__test__/inbox`)
     ).json()) as { to: string }[];

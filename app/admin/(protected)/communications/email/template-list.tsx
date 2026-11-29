@@ -17,13 +17,22 @@ export type TemplateRow = {
   updatedAt: string;
 };
 
-export function TemplateList({ templates }: { templates: TemplateRow[] }) {
+/** The shared template library; only holders of email.manage change it. */
+export function TemplateList({
+  templates,
+  canManage,
+}: {
+  templates: TemplateRow[];
+  canManage: boolean;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   if (templates.length === 0)
     return (
       <p className="text-sm text-muted-foreground">
-        No templates yet. Save one from the message editor.
+        {canManage
+          ? "No templates yet. Save one from the message editor."
+          : "No templates yet."}
       </p>
     );
   return (
@@ -42,22 +51,24 @@ export function TemplateList({ templates }: { templates: TemplateRow[] }) {
               {t.subjectEn || t.subjectAr || "No subject"}
             </span>
           </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={pending}
-            onClick={() =>
-              start(async () => {
-                const result = await archiveTemplateAction(t.id);
-                if (result.code === "SUCCESS") toast.success(result.message);
-                else toast.error(result.message);
-                router.refresh();
-              })
-            }
-          >
-            Remove
-          </Button>
+          {canManage ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const result = await archiveTemplateAction(t.id);
+                  if (result.code === "SUCCESS") toast.success(result.message);
+                  else toast.error(result.message);
+                  router.refresh();
+                })
+              }
+            >
+              Remove
+            </Button>
+          ) : null}
         </li>
       ))}
     </ul>

@@ -7,8 +7,8 @@ against production** without explicit owner approval.
 
 ## Files and ordering
 
-- [`db/migrations/`](../../db/migrations/) holds 41 SQL files, `0000_initial_schema.sql` to
-  `0040_permission_management_own_groups.sql`, applied strictly in numeric order.
+- [`db/migrations/`](../../db/migrations/) holds 42 SQL files, `0000_initial_schema.sql` to
+  `0041_smart_qr_attendance.sql`, applied strictly in numeric order.
 - [`db/migrations/meta/_journal.json`](../../db/migrations/meta/_journal.json) lists each one
   (`idx`, `tag`, `when`). The highest `idx` (40) is the schema version the code requires
   (`REQUIRED_SCHEMA_VERSION`).
@@ -42,6 +42,11 @@ against production** without explicit owner approval.
 | 0038      | Account activation setting (ADR 0030): email confirmation or immediate accounts created by Core; applied to staging on 2026-11-23                                                          |
 | 0039      | Board Administration holds `settings.membership_policy` (ADR 0030, owner decision); applied to staging on 2026-11-23                                                                       |
 | 0040      | Permission management covers the groups you lead (ADR 0031); applied to staging on 2026-11-24                                                                                              |
+| 0041      | Smart QR attendance (ADR 0032): settings, schedule and pause, walk-ins, member passes, statistics, history; applied to staging on 2026-11-28                                               |
+| 0042      | Certificate management (ADR 0033): templates, issuing, automatic attendance certificates, delivery, verification; applied to staging on 2026-11-28                                         |
+| 0043      | Member filters for certificates and the public leadership tree (ADR 0034); applied to staging on 2026-11-29                                                                                |
+| 0044      | Rescheduling events with registrations (notices, audit) and the Email Centre's four scoped permissions (ADR 0035); applied to staging on 2026-11-29                                        |
+| 0045      | Committee and team enrollment at registration: settings, Arabic texts, join requests (ADR 0036); not applied to any hosted project                                                         |
 
 ## Commands in the repository
 
@@ -78,11 +83,11 @@ Hosted databases therefore track applied migrations in `supabase_migrations.sche
 
 ## What is applied where
 
-| Environment | Recorded in the repository                                                                                                                                                                                                                                                                    | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local tests | Every run replays 0000–0040                                                                                                                                                                                                                                                                   | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
-| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
-| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
+| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                      | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local tests | Every run replays 0000–0045                                                                                                                                                                                                                                                                                                                                     | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
+| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
+| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                  | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
 
 Never assume production matches `main`. Check `GET /v1/health` on the deployment. With database
 access, `SELECT private.core_schema_version();` and the latest rows of
@@ -275,6 +280,117 @@ Restoring from a logical dump is the only rollback path for most migrations. Thi
   with the same owner and grants, configuration rows unchanged, and in a rolled-back transaction the
   Board Administration Chief changed their own committee, audited `ownGroup`, while an account
   without Manage permissions was refused). Production is untouched.
+
+### Migration 0041 (smart QR attendance)
+
+[ADR 0032](../adr/0032-smart-qr-attendance.md).
+
+- **Changes:** `private.event_checkin_sessions` gains `mode`, `opens_at` and `paused_at`;
+  `public.registrations` gains `walk_in` and the check-in method `pass`; new table
+  `private.member_pass_keys` (one random row, forced RLS, no grants); three audit actions.
+  Routines: new `manage_attendance_session`, `issue_member_pass`, `scan_member_pass`,
+  `list_attendance_history` and internal helpers; `confirm_member_attendance`,
+  `get_member_event` and `manage_event_checkin` replaced with the same signatures;
+  `list_event_attendance` recreated with an optional `p_format`. Existing rows keep their
+  meaning (every event starts as `registration_required`). The previous Core release keeps
+  working against it.
+- **Applied to staging** on 2026-11-28 with the owner's authorization, before 0042: pre-flight 9 of
+  9 (schema 40, no drift in the four replaced routines), a full logical backup (44 tables, 436
+  rows, checksums verified), a local rehearsal of the same apply script, the migration in one
+  transaction (6.3 s), and post-flight 12 of 12 (grants, forced RLS on the pass key table, every
+  existing session still registration-required, and a rolled-back walk-in and pass scan). Production
+  is untouched.
+
+### Migration 0042 (certificate management)
+
+[ADR 0033](../adr/0033-certificate-management.md). Requires 0041.
+
+- **Changes:** the `certificates` permission area with nine permissions and their level mapping
+  (Technical and Board society-wide; Committee Manager `view`, `issue_linked` and `automation`
+  for their committee); nine private tables (settings, sequences, templates, template versions,
+  batches, issued certificates, download links, event automation, verification attempts) under
+  forced RLS with no grants; 49 `cert_*` routines, 35 of them granted to `app_runtime`; the
+  trigger `registrations_certificate_after_attendance`; `purge_member_data`,
+  `event_deletion_summary` and `project_deletion_summary` replaced with the same signatures; 17
+  audit actions. `core_schema_version` becomes 42.
+- **Compatibility:** purely additive for existing data. The previous Core release keeps working
+  (it never calls the new routines; the trigger does nothing until an event's automation is on).
+  This Core release needs 0042 for the certificate pages and routes; health reports the schema.
+- **Applied to staging** on 2026-11-28 with the owner's authorization, right after 0041: pre-flight
+  9 of 9 (schema 41, no drift in the three replaced routines, none of 0042's objects present), the
+  migration in one transaction (6.7 s), and post-flight 16 of 16 (35 runtime entry points only,
+  forced RLS on the nine tables, the level mapping, the trigger, existing rows unchanged, and in a
+  rolled-back transaction a Society template published, a certificate issued to a synthetic
+  external recipient, verified, revoked and audited). Rehearsed first on a local replay (pre-flight
+  8 of 8, post-flight 15 of 15). Production is untouched.
+
+### Migration 0043 (member filters for certificates, public leadership)
+
+[ADR 0034](../adr/0034-member-recipients-and-public-leadership.md). Requires 0042.
+
+- **Changes:** no table or row changes. New internal routines `audience_member_ids` and
+  `audience_filter_options`; `email_audience_members` and `email_filter_options` replaced on top of
+  them with the same signatures and output (the Email Centre's database tests pass unchanged); new
+  runtime routines `cert_member_filter_options`, `cert_member_audience`, `public_leadership` and
+  `public_leader_photo_key`. `core_schema_version` becomes 43.
+- **Compatibility:** the previous Core release keeps working (it calls none of the new routines,
+  and the replaced ones behave identically). This release needs 0043 for the Members method and
+  `/v1/leadership`.
+- **Status:** applied to staging on 2026-11-29 with the owner's authorization, after a full
+  read-only backup (54 tables, 510 rows, schema 42): pre-flight 5 of 5 (no drift in the two
+  replaced routines), one transaction with its history row (10.4 s), post-flight 11 of 11 (the
+  Email Centre's audiences unchanged, the tree shows every current appointment and nothing
+  private, a rolled-back member search by a Board administrator). Before it, the certificate
+  issue page's Members method failed on staging with PostgreSQL 42883 (the routines did not
+  exist). Production is untouched.
+
+### Migration 0044 (rescheduling, Email Centre permissions)
+
+[ADR 0035](../adr/0035-rescheduling-and-email-centre-permissions.md). Requires 0043.
+
+- **Changes:** new table `private.event_change_notices` (forced RLS, no grants); new column
+  `email_campaigns.committee_id` (NULL for every existing message, which stays a Society message);
+  catalog entries `email.view`, `email.compose`, `email.manage`, and `email.send` made scopable;
+  every holder of `email.send` (Board Administration and any group) also receives the other three
+  with the same scope; audit action `event.rescheduled`. `edit_event`, `save_event_details` and
+  every runtime `email_*` routine are replaced with their signatures; new runtime routines
+  `event_change_notice_claim`, `event_change_notice_complete`, `event_change_notice_summary` and a
+  five-argument `email_audience_preview`. `core_schema_version` becomes 44.
+- **Compatibility:** the previous Core release mostly keeps working: every routine it calls keeps
+  its signature, answers with the same fields plus new ones, and everyone keeps the Email Centre
+  access they had. Moving a date with registrations then succeeds instead of `INVALID_TRANSITION`,
+  and the notices wait until a Core release that sends them. One exception: its Permissions editor
+  does not know the three new keys, so it refuses (`VALIDATION_ERROR`) to save a group that holds
+  them. Run this Core release with 0044.
+- **Rehearsal:** applied in one transaction to a local replay of 0000–0043 with synthetic fixtures
+  (a group and the Board holding `email.send`, a draft, a template, an event with a registration):
+  pre-flight 4 of 4, post-flight 9 of 9; its self-check passed.
+- **Status:** applied to staging on 2026-11-29, right after 0043, with the owner's authorization:
+  pre-flight 5 of 5 (schema 43, no drift in the 16 replaced routines), one transaction with its
+  history row (20.6 s), post-flight 10 of 10 (grants, forced RLS, both former `email.send` holders
+  keep every ability, existing rows unchanged and every message the Society's, and in a
+  rolled-back transaction a synthetic event moved with one notice and a committee message saved).
+  Nothing was sent. Production is untouched.
+
+### Migration 0045 (committee enrollment at registration)
+
+[ADR 0036](../adr/0036-registration-steps-and-committee-enrollment.md). Requires 0044.
+
+- **Changes:** new columns `committees.registration_open`, `name_ar`, `description_ar`,
+  `committee_teams.registration_open` and `committee_members.team_id`; new table
+  `private.committee_join_requests`; Board Administration closed (and a trigger keeping it so on
+  insert); the Arabic names migration 0016 listed for the original committees filled in where
+  empty; five audit actions; `submit_membership_application_v3`, the six-argument
+  `admin_update_committee`, `admin_set_registration_open`, `admin_committee_enrollment` and
+  `decide_committee_join_request` (runtime); `get_membership_options`,
+  `get_membership_application_status` and `get_membership_application` replaced with extra
+  fields. No existing row is removed or changed except those names and the Board's setting.
+  `core_schema_version` becomes 45.
+- **Compatibility:** the previous Core release keeps working: `submit_membership_application_v2`
+  and the four-argument `admin_update_committee` are unchanged, and the replaced readers only add
+  fields. The previous website ignores the committees; this website needs 0045 for the second
+  step's committees (without them it offers the Society only).
+- **Status:** replayed and tested locally only. Applying it to staging needs the owner's approval.
 
 ## Adding a migration
 

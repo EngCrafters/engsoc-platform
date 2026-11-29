@@ -60,7 +60,12 @@ export type RawApplication = {
   interests: string[];
   consent: string | null;
   consentVersion: string | null;
+  /** ADR 0036: a committee id (or nothing for the Society only), and optionally one of its teams. */
+  committee?: string | null;
+  team?: string | null;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ValidationResult =
   | { ok: true; value: MembershipApplicationInput }
@@ -149,6 +154,14 @@ export function validateApplication(
   )
     errors.push({ field: "consent", code: "invalid" });
 
+  // ADR 0036: the shape only; the routine decides whether the committee and team accept it now.
+  const committeeId = (raw.committee ?? "").trim() || null;
+  const teamId = (raw.team ?? "").trim() || null;
+  if (committeeId && !UUID.test(committeeId))
+    errors.push({ field: "committee", code: "invalid" });
+  if (teamId && (!UUID.test(teamId) || !committeeId))
+    errors.push({ field: "team", code: "invalid" });
+
   if (errors.length > 0 || !category) return { ok: false, errors };
   return {
     ok: true,
@@ -162,6 +175,8 @@ export function validateApplication(
       discipline: discipline as MembershipDiscipline,
       interests: interests as MembershipInterest[],
       consentVersion: raw.consentVersion!,
+      committeeId,
+      teamId,
     },
   };
 }
@@ -170,12 +185,20 @@ const OPTIONS_TTL_MS = 5 * 60_000;
 let cachedOptions: { value: MembershipOptions; at: number } | null = null;
 
 /**
- * The categories and institutions the database currently offers. Read
- * through a short per-process cache: they change only by migration, and the
- * routine re-validates every submission anyway.
+ * What the registration form offers. A submission validates its categories and institutions
+ * against a short per-process copy (they change only by migration, and the routine re-validates
+ * everything anyway). The settings and committees an administrator can change at any time are
+ * read fresh for the form itself (`fresh`), so its wording never trails the setting in force
+ * (ADRs 0029, 0030, 0036).
  */
-export async function membershipOptions(): Promise<MembershipOptions> {
-  if (cachedOptions && Date.now() - cachedOptions.at < OPTIONS_TTL_MS)
+export async function membershipOptions(
+  options: { fresh?: boolean } = {}
+): Promise<MembershipOptions> {
+  if (
+    !options.fresh &&
+    cachedOptions &&
+    Date.now() - cachedOptions.at < OPTIONS_TTL_MS
+  )
     return cachedOptions.value;
   const result = await optionsThroughRoutine();
   if (result.code !== "SUCCESS")
@@ -186,6 +209,7 @@ export async function membershipOptions(): Promise<MembershipOptions> {
     consentVersion: result.consentVersion ?? "",
     approval: result.approval === "automatic" ? "automatic" : "review",
     accountActivation: accountActivationOf(result.accountActivation),
+    committees: result.committees ?? [],
   };
   cachedOptions = { value, at: Date.now() };
   return value;
@@ -223,6 +247,8 @@ const ROUTINE_FIELDS: Record<string, ApplicationField> = {
   discipline: "discipline",
   interests: "interests",
   consent: "consent",
+  committee: "committee",
+  team: "team",
 };
 
 export async function submitMembershipApplication(
@@ -247,12 +273,22 @@ export async function submitMembershipApplication(
           status: result.status === "approved" ? "approved" : "pending_review",
           // Before 0038, accounts always need email confirmation.
           accountActivation: accountActivationOf(result.accountActivation),
+          enrollment:
+            result.enrollment &&
+            typeof result.enrollment.committeeId === "string"
+              ? {
+                  committeeId: result.enrollment.committeeId,
+                  teamId: result.enrollment.teamId ?? null,
+                  status: "pending",
+                }
+              : null,
         };
       case "VALIDATION_ERROR":
         return {
           ok: false,
           error: "invalid_field",
           field: ROUTINE_FIELDS[result.field ?? ""],
+          ...(result.reason === "closed" ? { code: "closed" as const } : {}),
         };
       case "ALREADY_APPLIED":
         return { ok: false, error: "already_applied" };
@@ -376,6 +412,8 @@ export async function getApplicationStatus(
         ? new Date(result.decidedAt).toISOString()
         : null,
       activated: result.activated === true,
+      accountActivation: accountActivationOf(result.accountActivation),
+      enrollment: result.enrollment ?? null,
     };
   } catch {
     return { ok: false, error: "server_error" };

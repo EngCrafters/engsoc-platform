@@ -64,6 +64,9 @@ export function memberResult(
                   "NOT_REGISTERED",
                   "WAITLISTED",
                   "CHECKIN_CLOSED",
+                  // ADR 0032: a paused or not yet started session.
+                  "CHECKIN_PAUSED",
+                  "CHECKIN_NOT_STARTED",
                   "CHALLENGE_EXPIRED",
                   "INVALID_CHALLENGE",
                   "ALREADY_REGISTERED",

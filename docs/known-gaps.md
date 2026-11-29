@@ -60,8 +60,9 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
 ## Missing features and incomplete flows
 
 - `public.certificates`, `public.archive_items` and `public.mentorship_connections` exist from the
-  original model, but no code issues certificates, manages the archive or handles mentorship. The
-  website's certificate and network pages are Coming Soon prototypes.
+  original model, but nothing writes them: certificates are `private.issued_certificates` since
+  0042, and no code manages the archive or handles mentorship. The website's network page is a
+  Coming Soon prototype.
 - No transition into or out of `graduate`.
 - No membership suspension (ADR 0024: no approved policy).
 - No automatic expiry or deletion of applications, members or records: intentionally excluded by
@@ -80,6 +81,49 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   `/v1/internal/email-dispatch` yet, so a campaign sends only while someone has its page open.
 - **What each personal level includes is fixed** by migration 0035. Changing it needs a new
   migration; Administration → Permissions edits committees and teams only.
+- **Attendance (ADR 0032).** Organizers cannot check in an unregistered member by email under
+  open attendance (they scan the member's pass instead); the pass key has no rotation procedure;
+  camera scanning needs a secure origin and a browser camera permission, so the handheld-scanner
+  field is the fallback. The dashboard's attendance page is English only, like the rest of the
+  dashboard; the member-facing pages are English and Arabic.
+- **Certificates (ADR 0033), migration 0042 applied to staging only** (2026-11-28; production and
+  deployment wait for the owner).
+  - A template background must be a PNG or JPEG; a PDF background is refused (export it to an
+    image first).
+  - PDF text is drawn as glyph outlines (for exact Arabic shaping), so it cannot be selected or
+    searched in a PDF viewer.
+  - Certificate emails share the Email Centre's transport, so they are off until a provider is
+    configured; certificates still reach profiles, and external recipients' emails wait in the
+    queue (`email_status = 'queued'`).
+  - No scheduler calls `/v1/internal/certificates-dispatch`: a certificate whose render failed in
+    its request waits for the next dashboard visit, member list, issue progress poll or retry.
+  - The College of Engineering emblem in `src/logos` is 200 px wide; the studio warns when it is
+    placed larger than about 120 points.
+  - Backgrounds are never deleted (a published version may use them) and there is no shared asset
+    library; the Asset Library and Vercel Blob stay inactive.
+  - The dashboard's certificate pages are English only; the website's are English and Arabic.
+- **Leadership on the website (ADR 0034), migration 0043 on staging only (2026-11-29).** The
+  homepage and About page still show the earlier hand-written senior leadership. Committee names are
+  stored in English only; the website translates the committees seeded by migration 0016 and
+  shows any other committee's English name in Arabic. A leader's public profile shows their
+  positions only, because no public member profile exists.
+- **Certificate member filters need 0043 on every hosted database.** Without it
+  `cert_member_filter_options` does not exist (PostgreSQL 42883, logged as
+  `certificate_member_filters_failed` with `schemaMismatch`); the finder then says so
+  (`SCHEMA_OUTDATED`) and keeps the name search. Fixed on staging on 2026-11-29 by applying 0043;
+  production is not at 0043.
+- **Committee enrollment (ADR 0036), migration 0045 not applied to any hosted project.** Committee
+  and team descriptions start empty (only English committee descriptions existed), so the
+  registration page shows "No description yet" until administrators write them; the old Google
+  Form's descriptions are not imported. A registrant cannot change the committee choice after
+  submitting, and existing members cannot ask to join a committee from their profile. Decisions
+  need `committees.manage` (society-wide); a committee's own Chiefs cannot decide them yet.
+- **Rescheduling and Email Centre scopes (ADR 0035), migration 0044 on staging only
+  (2026-11-29).** Date-change notices share the Email Centre's transport, so they wait until a provider
+  is configured; delivery is tested with the recording adapter only. Participants cannot cancel
+  their own registration (D05), so the notice offers no way to withdraw. Templates are one shared
+  library (`email.manage` is society-wide); a committee cannot keep its own templates. A
+  scheduled check-in session moves with its event only while its shifted start is still ahead.
 - **The browser harness runs `next dev`.** First visits to a route compile it and can reload the
   page under a test; specs retry such aborted navigations once. Production builds do not do this.
 

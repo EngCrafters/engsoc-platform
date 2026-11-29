@@ -343,6 +343,18 @@ export function AdminSidebar({
             </SidebarGroupContent>
           </SidebarGroup>
         ) : null}
+        {adminNavigation.certificates.some(show) ? (
+          <SidebarGroup>
+            <SidebarGroupLabel>Certificates</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu aria-label="Certificates">
+                {adminNavigation.certificates.filter(show).map((link) => (
+                  <NavLink key={link.href} {...link} />
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
         {adminNavigation.communications.some(show) ? (
           <SidebarGroup>
             <SidebarGroupLabel>Communications</SidebarGroupLabel>

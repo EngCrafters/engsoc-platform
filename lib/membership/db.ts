@@ -4,14 +4,17 @@
 
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import type { MembershipOptions } from "./types";
+import type { Enrollment, MembershipOptions } from "./types";
 
 type RoutineResult = {
   code: string;
   field?: string;
+  /** ADR 0036: for a committee or team, `closed` or `invalid`. */
+  reason?: string;
   applicationId?: string;
   status?: string;
   accountActivation?: string;
+  enrollment?: { committeeId: string; teamId: string | null } | null;
 };
 
 type ImmediateAccountRoutine = {
@@ -57,16 +60,18 @@ export async function submitThroughRoutine(input: {
   discipline: string;
   interests: string[];
   consentVersion: string;
+  committeeId: string | null;
+  teamId: string | null;
   statusTokenHash: string;
   ipAddress: string;
 }): Promise<RoutineResult> {
   const interests = `{${input.interests.join(",")}}`;
   const rows = await db.execute<{ result: RoutineResult }>(sql`
-    SELECT private.submit_membership_application_v2(
+    SELECT private.submit_membership_application_v3(
       ${input.fullName}, ${input.email}, ${input.category}, ${input.institutionId},
       ${input.institutionName}, ${input.academicYear}::integer, ${input.discipline},
       ${interests}::text[], ${input.consentVersion}, ${input.statusTokenHash},
-      ${input.ipAddress}::inet
+      ${input.ipAddress}::inet, ${input.committeeId}::uuid, ${input.teamId}::uuid
     ) AS result
   `);
   return rows[0]?.result ?? { code: "SERVER_ERROR" };
@@ -79,6 +84,7 @@ export async function optionsThroughRoutine(): Promise<{
   consentVersion?: string;
   approval?: string;
   accountActivation?: string;
+  committees?: MembershipOptions["committees"];
 }> {
   const rows = await db.execute<{ result: { code: string } }>(
     sql`SELECT private.get_membership_options() AS result`
@@ -135,6 +141,8 @@ export async function statusThroughRoutine(statusTokenHash: string): Promise<{
   submittedAt?: string;
   decidedAt?: string | null;
   activated?: boolean;
+  accountActivation?: string;
+  enrollment?: Enrollment | null;
 }> {
   const rows = await db.execute<{ result: { code: string } }>(sql`
     SELECT private.get_membership_application_status(${statusTokenHash}) AS result

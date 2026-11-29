@@ -1,8 +1,13 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getManagerContext } from "@/lib/auth/manager";
+import { can } from "@/lib/auth/permissions";
 import { getAdminEvent } from "@/lib/admin-events/server";
-import { listAttendance, manageCheckin } from "@/lib/event-management/server";
+import {
+  attendanceHistory,
+  listAttendance,
+  manageAttendance,
+} from "@/lib/event-management/server";
 import {
   attendanceQr,
   attendanceUrl,
@@ -11,6 +16,13 @@ import {
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { AttendanceManager } from "./view";
 export const metadata = { referrer: "same-origin" as const };
+
+/**
+ * An event's attendance (ADRs 0020, 0022, 0032): settings and the session, the live QR, member
+ * pass scanning, statistics, the participant list and the history. registrations.view reads it;
+ * registrations.manage runs it, over the event's committee or society-wide. The database checks
+ * both again on every call.
+ */
 export default async function AttendancePage({
   params,
 }: {
@@ -20,10 +32,15 @@ export default async function AttendancePage({
   if (manager.kind !== "manager") return null;
   const event = await getAdminEvent(manager.userId, id);
   if (!event) notFound();
-  const [session, list] = await Promise.all([
-    manageCheckin(manager.userId, id, "read"),
+  const canView = can(manager, "registrations.view", event.committeeId);
+  const canManage = can(manager, "registrations.manage", event.committeeId);
+  if (!canView && !canManage) notFound();
+  const [session, list, history] = await Promise.all([
+    manageAttendance(manager.userId, id, "read"),
     listAttendance(manager.userId, id),
+    attendanceHistory(manager.userId, id),
   ]);
+  if (session.code !== "SUCCESS") notFound();
   const [display, printQr] = await Promise.all([
     checkinDisplay(id, session),
     attendanceQr(attendanceUrl(id)),
@@ -32,7 +49,7 @@ export default async function AttendancePage({
     <section className="flex flex-col gap-6">
       <AdminPageHeader
         title={`Attendance · ${event.title}`}
-        description="Display the live QR, control check-in and follow attendance."
+        description="Set how members check in, run the session, scan member passes and follow attendance."
         actions={
           <Link href={`/admin/events/${id}`} className="text-sm underline">
             Back to event
@@ -42,9 +59,11 @@ export default async function AttendancePage({
       <AttendanceManager
         eventId={id}
         title={event.title}
+        canManage={session.canManage}
         initialSession={display}
         printQr={printQr}
-        initialList={list}
+        initialList={list.code === "SUCCESS" ? list : null}
+        initialHistory={history.code === "SUCCESS" ? history : null}
       />
     </section>
   );

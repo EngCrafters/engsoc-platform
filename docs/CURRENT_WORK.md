@@ -1,5 +1,73 @@
 # Current work - handoff state
 
+**CURRENT — registration in two steps with committee enrollment (November 29, 2026, Muscat):**
+ADR 0036, migration `0045_committee_enrollment` (requires 0044). The registration page's note
+and result could contradict each other (the note read settings cached up to three times; the
+result followed the actual submission): the note is now read fresh and steps aside once the
+result screen speaks, and the result states the membership, the account and the committee
+request separately. `/register` has two steps: the unchanged form, then the committees and teams
+as cards with a searchable choice, a dependent team choice and "Join the Society only". Every
+committee and team is open or closed for registration (Board Administration closed by default),
+with Arabic names and descriptions editable on the dashboard; the choice is checked at
+submission and stored as a join request that committee managers approve onto the roster. Tested
+locally (database, unit, route, website and browser). **0045 is not applied to any hosted
+project**; that needs the owner's approval. Nothing is committed, pushed or deployed.
+
+**CURRENT — event rescheduling, certificate member filters and Email Centre permissions
+(November 29, 2026, Muscat):** ADR 0035, migration `0044_event_reschedule_and_email_permissions`
+(requires 0043). An event with registrations can now move to a new future date: registrations and
+attendance are kept, a scheduled check-in session moves with it, every confirmed or waitlisted
+participant gets one bilingual notice through the Email Centre's transport (replaced if the date
+moves again before sending, skipped if the date returns to what they know), and each move is
+audited as `event.rescheduled` and summarised on the event page. The certificate Members filters
+failed on staging because 0043 was not applied there (42883); the finder now reports
+`SCHEMA_OUTDATED` with Try again, empty and loading states, and caches the filter options. The
+Email Centre's `email.send` is split into `email.view`, `email.compose`, `email.send` and
+`email.manage`; a message belongs to the Society or one committee and a committee's message
+reaches only its members; everyone who held `email.send` keeps every ability. Tested locally
+(database, unit, route and browser). **0043 and 0044 were applied to staging on 2026-11-29**
+with the owner's authorization, after a full backup (0043: pre-flight 5 of 5, 10.4 s,
+post-flight 11 of 11; 0044: pre-flight 5 of 5, 20.6 s, post-flight 10 of 10). Production, and
+deploying, need the owner's approval. The code and migration were committed to branch `salim`
+as `ae18a0b` and pushed (2026-11-29 09:33, not by the assistant); the later documentation and
+browser-spec updates are uncommitted.
+
+**CURRENT — members for certificates, page states and the live leadership tree (November 28–29,
+2026, Muscat):** ADR 0034, migration `0043_member_audience_and_leadership` (requires 0042). The
+certificate issue page's "One person" method is now "Members": the Email Centre's filters (shared
+component and one shared database definition), a name or email search, and adding one member or
+every match. The website's `config/site-features.json` sets every page to enabled, Coming Soon or
+disabled (disabled pages leave the navigation and show the Not Found page); Disciplines is Coming Soon.
+`/leadership` draws the real tree from `GET /v1/leadership` (current appointments; the Board
+first), with leaders' photos served only while they lead and a public profile per leader at
+`/leadership/{id}`. Tested locally (database, unit, route and browser). **0043 was applied to
+staging on 2026-11-29** with the owner's authorization (see the entry above).
+
+**CURRENT — certificate management (Development Cycle 3, November 24–28, 2026, Muscat):** ADR
+0033, migration `0042_certificates` (requires 0041). An independent, society-wide module:
+`/admin/certificates` (overview, React Konva Template Studio, issuing for events, projects,
+individuals and CSV/Excel lists, issued certificates with revoke, reissue, retry and resend,
+settings, history), automatic attendance certificates per event, PDFs rendered on demand from
+each certificate's frozen record (nothing stored), delivery to the profile or profile and email
+(external recipients get a time-limited link; email stays off until a provider is chosen), the
+website's Certificates Center, profile card, public verification by number or QR and link
+download. Nine `certificates.*` permissions in the existing system. Backgrounds use the existing
+event bucket; the Asset Library and Vercel Blob stay inactive. Tested locally (database, unit,
+route and browser). **0041 and 0042 were applied to staging on November 28** with the owner's
+authorization (0041: pre-flight 9 of 9, post-flight 12 of 12; 0042: pre-flight 9 of 9,
+post-flight 16 of 16; full logical backup first, `docs/how-to/migrations.md`). Production is
+untouched. Nothing is committed, pushed or deployed.
+
+**CURRENT — smart QR attendance (Development Cycle 3.1, November 24, 2026, Muscat):** ADR 0032,
+migration `0041_smart_qr_attendance`. Per-event attendance settings (registration required or
+open; scheduled start and end; pause, resume, close), walk-ins recorded as registrations, members'
+own short-lived pass (`GET /v1/me/attendance-pass`, shown on the website's profile and attendance
+page) scanned by organizers from the dashboard (camera or handheld scanner), live statistics,
+walk-in filters, CSV and Excel export, and the attendance history. Permissions are unchanged
+(`registrations.view` reads, `registrations.manage` acts, per committee or society-wide). Tested
+locally (database, unit and browser). **0041 was applied to staging on November 28** with the
+owner's authorization, together with 0042. Nothing is committed, pushed or deployed.
+
 **CURRENT — permission management covers the groups you lead (November 24, 2026, Muscat):**
 ADR 0031, migration `0040_permission_management_own_groups`. The owner's Board Administration
 Chief could change every committee and team except the three they lead, because ADR 0027 refused

@@ -23,9 +23,9 @@ sequenceDiagram
   participant DB as PostgreSQL
   participant A as Supabase Auth
   participant R as Reviewer (dashboard)
-  V->>C: GET /membership-options (categories, institutions)
-  V->>C: POST /membership-applications (category fields, no ID, no card)
-  C->>DB: submit_membership_application_v2 (rate limit, duplicates) → approved or pending_review
+  V->>C: GET /membership-options (categories, institutions, settings, committees; no-store)
+  V->>C: POST /membership-applications (step 1 fields, optional committee and team)
+  C->>DB: submit_membership_application_v3 (eligibility, rate limit, duplicates) → approved or pending_review, and a join request
   C-->>V: 201 status + statusToken
   V->>A: signUp(email, password) → confirmation email
   V->>A: confirm via email link
@@ -45,6 +45,16 @@ sequenceDiagram
     end
   end
 ```
+
+**Two steps and the committee choice** (ADR 0036, migration 0045). The website's `/register`
+asks for the details first (the form as before; Continue sends nothing), then shows every live
+committee and its active teams, with descriptions and whether each accepts applications, and a
+searchable choice: a committee, optionally one of its teams, or the Society only. The
+registration is sent once. The database checks the choice in the same transaction and stores it as
+a join request, separate from the membership; committee managers approve it on the committee's
+page once the registrant is a member, which adds them to the roster with the team. The page note
+describes the approval and activation settings in force (read fresh), and the result screen says
+separately where the membership, the account and the committee request stand.
 
 **Automatic approval** (ADR 0029, migration 0037; the active policy). The submit routine stores a
 valid application as `approved` with `auto_approved = true` and no reviewer, after the same
@@ -122,6 +132,14 @@ scope (the committee itself or one team) cannot both succeed. Closing requests s
 pending requests can still be decided and appointments stay visible. **No step writes `administrative_access`.** A Chief or Assistant Chief has no
 dashboard access unless `/admin/access` grants it separately.
 
+### On the public website (0043, ADR 0034)
+
+`/leadership` on the website draws the tree from `GET /v1/leadership`: the Board Administration's
+leaders in the first two rows, then every live committee with its Chief and Assistant Chief and its
+active teams' leaders, with vacant seats shown. An appointment, a change or a revocation appears
+within about a minute. Each leader links to `/leadership/{memberId}`, their current positions; a
+leader's photo is public only while they lead.
+
 ## Committee and team permissions (0035, ADR 0027)
 
 ```mermaid
@@ -174,7 +192,9 @@ sequenceDiagram
 3. Sending asks them to confirm the exact count; queuing recounts and refuses a changed audience.
 4. Batches of 25 run while the page is open, or whenever a scheduler calls
    `/v1/internal/email-dispatch`. Before each send the sender's permission and the recipient's
-   eligibility are rechecked: a sender who lost `email.send` halts the rest of the campaign.
+   eligibility are rechecked: a sender who lost `email.send` for the message's scope halts the
+   rest of the campaign, and a recipient who left the committee of a committee's message is
+   skipped.
 5. Temporary failures retry with back-off up to five attempts; permanent ones are listed with
    their reason, and invalid addresses are suppressed. "Accepted" is not "delivered" until the
    provider reports delivery. Members unsubscribe from the link in every message or on their
@@ -182,6 +202,46 @@ sequenceDiagram
 
 Sending is off until a provider, sender address and secrets are configured; see
 [Email Centre](../how-to/email-centre.md).
+
+### Who may do what (0044, ADR 0035)
+
+`email.view` reads messages and results, `email.compose` writes drafts and tests them,
+`email.send` queues and stops them, and `email.manage` keeps the shared templates. A message is
+sent as the Society (society-wide permissions) or as one committee (that committee's permissions):
+a committee's message reaches only its roster and current Chiefs and Assistant Chiefs, and each
+committee sees only its own messages. Chiefs and Assistant Chiefs of a group receive the same
+permissions. A composer without `email.send` saves the draft for someone who has it.
+
+## Moving an event's date (0044, ADR 0035)
+
+```mermaid
+sequenceDiagram
+  participant O as Organizer (events.edit)
+  participant C as Core
+  participant DB as PostgreSQL
+  participant T as Transport (deferred provider)
+  O->>C: Save changes with a new date
+  C->>DB: save_event_details → edit_event (one transaction)
+  DB->>DB: new date; scheduled check-in moved; one notice per confirmed or waitlisted registration; audit event.rescheduled
+  C-->>O: saved (notices N)
+  C->>DB: after the response: event_change_notice_claim (lease)
+  C->>T: one message per participant, key event-change-<id>
+  C->>DB: event_change_notice_complete: sent / retry / failed
+```
+
+1. On `/admin/events/[id]` the date of an event that has not started can change even with
+   registrations; the form says how many participants will be emailed. A started event keeps its
+   date, and the new date must be in the future.
+2. Every registration, its waitlist place and its attendance stay as they were. The website, the
+   dashboard and attendance read the one event date, so they show the new one (the website within
+   30 seconds).
+3. Each confirmed or waitlisted participant gets one bilingual email with the old and new dates and
+   the event link. A second move before sending replaces the waiting notice; moving back to the
+   date people already know sends nothing; ended registrations, archived events and suppressed
+   addresses are skipped.
+4. The event page shows how often the date changed and the latest notices (sent, waiting, failed,
+   skipped). Waiting notices are also sent from that page and by `/v1/internal/email-dispatch`.
+   With sending off they wait.
 
 ## Sign-in, sessions, sign-out and recovery
 
@@ -264,20 +324,91 @@ returns `APPROVAL_REQUIRED`.
 
 ### Attendance
 
-1. An organizer opens check-in for a window of at most 12 hours (`manage_event_checkin`
-   `open`). A random secret is stored, and each minute's code is
-   `sha256(secret:minute)`.
-2. Every organizer screen shows the same code. "Rotate" replaces the secret, which revokes all
-   outstanding codes; "close" ends the session.
-3. A member scans a QR code that opens `PUBLIC_WEBSITE_ORIGIN/events/{id}/attendance#checkin=…`,
-   signs in, and presses confirm (`POST /v1/me/events/{id}/attendance`). The code is accepted for
-   the current minute and the two before it.
-4. `confirm_member_attendance` sets `attended`, `checked_in_at` and `checkin_method = 'qr'`, and
-   writes `attendance.confirmed`. Repeats return the original time.
-5. Organizers can record or undo attendance manually for confirmed registrations, never their
-   own, with fixed reasons (`record_manual_attendance`; audit `attendance.manual_*`).
-6. The attendance CSV is limited to 10,000 rows, includes a method column and excludes phone
-   numbers.
+ADRs 0020, 0022 and [0032](../adr/0032-smart-qr-attendance.md); routines in migration 0041.
+
+1. **Settings.** Each event has an attendance mode (`manage_attendance_session` `set_mode`,
+   audited `attendance.settings_changed`): `registration_required` (the default) admits only
+   confirmed registrations; `open` admits any signed-in Society member (confirmed email and a
+   member record).
+2. **Session.** An organizer opens check-in now or schedules it up to 30 days ahead, for at most
+   12 hours (`open` with an opening and closing time; an empty closing time is one hour after
+   opening). A session is closed, scheduled, live or paused; it can be paused, resumed (which
+   issues a new secret) and closed. Each minute's code is `sha256(secret:minute)`, shown only
+   while live; every organizer screen shows the same code, and "Issue new code" replaces the
+   secret, revoking outstanding codes. Changes are audited `attendance.session_changed`.
+3. **Event QR.** A member scans the QR, which opens
+   `PUBLIC_WEBSITE_ORIGIN/events/{id}/attendance#checkin=…`. Signed out, the website keeps the
+   code in `sessionStorage` for at most 3 minutes, sends them to sign in and brings them back.
+   They press confirm (`POST /v1/me/events/{id}/attendance`); the code is accepted for the current
+   minute and the two before it.
+4. **Recording.** `confirm_member_attendance` sets `attended`, `checked_in_at` and
+   `checkin_method = 'qr'` (audit `attendance.confirmed`). In open mode a member without a seat
+   becomes a **walk-in**: a confirmed registration with `walk_in = true`, or their waitlisted row
+   converted (audit `attendance.walk_in`). Registration-required events refuse `NOT_REGISTERED`
+   and `WAITLISTED`. Repeats return the original time and write nothing.
+5. **Member pass.** A member's pass (`GET /v1/me/attendance-pass`, shown on the profile and the
+   attendance page) is `ESSQU-P1.<member id>.<code>`, the code derived per minute from a private
+   key and accepted for three minutes. An organizer scans it in the dashboard (camera or handheld
+   scanner; `scan_member_pass`), recorded with method `pass` and the organizer as the actor
+   (audit `attendance.pass_scanned`, or `attendance.walk_in`). Nobody scans themselves in.
+6. **Corrections.** Organizers record or undo attendance manually for confirmed registrations
+   (walk-ins included), never their own, with fixed reasons (`record_manual_attendance`; audit
+   `attendance.manual_*`).
+7. **Following it.** The dashboard shows registered, attended, absent, walk-ins and waitlisted,
+   the split by method, and refreshes every 5 seconds while live. Exports (CSV or Excel, at most
+   10,000 rows, no phone numbers) are audited with their format; the history lists the event's
+   `attendance.*` audit rows (`list_attendance_history`).
+8. **Certificates.** When the event's automatic attendance certificates are on, recording
+   attendance (any method) also issues an attendance certificate; see below.
+
+## Certificates
+
+[ADR 0033](../adr/0033-certificate-management.md); routines in migration 0042. Independent of
+events: a template or certificate belongs to a committee (or team) or to the Society.
+
+```mermaid
+flowchart LR
+  studio["Template Studio: draft"] -->|publish| version["Template version (immutable)"]
+  version --> issue["Issue: event, project, individual, list"]
+  attendance["Attendance recorded (automation on)"] --> issue
+  issue --> processing["Certificate: processing (number, frozen fields)"]
+  processing -->|render succeeds| issued["Issued: profile, verification"]
+  processing -->|three failures| failed["Failed (retry)"]
+  issued -->|delivery includes email| email["Email queued, sent or failed"]
+  issued -->|revoke| revoked["Revoked"]
+  issued -->|reissue| replaced["Revoked, replaced by a new number"]
+```
+
+1. **Design.** Holders of `certificates.design` (or `certificates.global` for Society templates)
+   create a template from a starter, edit it in the studio and save the draft
+   (`cert_template_save`, revision-guarded). `certificates.publish` publishes it as a new
+   immutable version; later edits change only the draft. Templates can be duplicated, archived and
+   restored, and a version loaded back into the draft.
+2. **Issue.** `cert_issue` creates one batch and one certificate per recipient, each with its
+   number and a frozen copy of every field. Events and projects need `certificates.issue_linked`;
+   individuals and lists (members, external recipients, CSV or Excel) need `certificates.issue`.
+   The Members method finds members with the Email Centre's filters and a search
+   (`cert_member_audience`, ADR 0034) and adds them one by one or all at once.
+   Duplicates of a processing or issued certificate for the same person, activity and role are
+   skipped and reported. The dashboard warns first about fields the template prints that would be
+   empty.
+3. **Produce.** Core renders each certificate once (`cert_process_claim` and
+   `cert_process_complete`): success marks it `issued`; three failures mark it `failed`, which
+   can be retried. PDFs are never stored; every download renders the frozen record again.
+4. **Deliver.** Issued certificates appear on the member's profile and in `/certificates`. With
+   _Profile and email_ (and always for external recipients, who get a link valid for 30 days by
+   default) the email is queued and sent through the Email Centre transport; a failed email never
+   changes the certificate. Certificates sent to an email address that later signs in as a member
+   are linked to that member (`cert_member_list`, audited `certificate.member_linked`).
+5. **Automatic.** With `certificates.automation`, an organizer turns on automatic attendance
+   certificates for an event (template, title, delivery). The registrations trigger issues one in
+   the attendance transaction; Core renders it right after answering.
+6. **Verify.** Anyone opens `/certificates/verify/{number}` (the QR printed on every certificate)
+   and sees whether it is valid, revoked or replaced, with what the certificate shows and never an
+   email.
+7. **Correct.** `certificates.revoke` revokes with a reason, reissues (a new number replaces the
+   old one, optionally on the template's current version) or queues the email again. Every step is
+   audited `certificate.*` and listed in the History tab.
 
 ## Projects
 

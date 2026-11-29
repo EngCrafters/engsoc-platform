@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   writeLifecycleEvent: vi.fn(),
   redirect: vi.fn(),
   revalidatePath: vi.fn(),
+  scheduleChangeNotices: vi.fn(),
 }));
 
 vi.mock("../lib/auth/manager", async () => {
@@ -23,6 +24,9 @@ vi.mock("../lib/admin-events/server", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: state.redirect }));
 vi.mock("next/cache", () => ({ revalidatePath: state.revalidatePath }));
+vi.mock("../lib/event-management/change-notices", () => ({
+  scheduleChangeNotices: state.scheduleChangeNotices,
+}));
 
 import {
   lifecycleEventAction,
@@ -61,6 +65,23 @@ describe("admin event actions", () => {
       throw new Error("redirect");
     });
     state.revalidatePath.mockReset();
+    state.scheduleChangeNotices.mockReset();
+  });
+
+  it("sends date change notices after the response only when a move queued some (ADR 0035)", async () => {
+    await expect(saveEventAction(createForm())).rejects.toThrow("redirect");
+    expect(state.scheduleChangeNotices).not.toHaveBeenCalled();
+    state.writeAdminEvent.mockResolvedValue({
+      code: "SUCCESS",
+      eventId: "33333333-3333-4333-8333-333333333333",
+      revision: 4,
+      notices: 3,
+    });
+    await expect(saveEventAction(createForm())).rejects.toThrow("redirect");
+    expect(state.scheduleChangeNotices).toHaveBeenCalledTimes(1);
+    state.writeAdminEvent.mockResolvedValue({ code: "CONFLICT", notices: 3 });
+    await saveEventAction(createForm());
+    expect(state.scheduleChangeNotices).toHaveBeenCalledTimes(1);
   });
 
   it("denies a still-authenticated identity after its access is revoked", async () => {

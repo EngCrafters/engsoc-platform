@@ -14,7 +14,11 @@ const NOT_TECHNICAL: PermissionKey[] = [
   "leadership.view",
   "leadership.review",
   "leadership.assign",
+  // The Email Centre is assigned explicitly; Technical never held it (0044 split it in four).
+  "email.view",
+  "email.compose",
   "email.send",
+  "email.manage",
 ];
 // Migration 0039 (ADR 0030): Board Administration holds settings.membership_policy too.
 const NOT_BOARD: PermissionKey[] = [
@@ -29,6 +33,10 @@ const MANAGER: PermissionKey[] = [
   "events.publish",
   "registrations.view",
   "registrations.manage",
+  // 0042 (ADR 0033): their committee's certificates, event/project issuance and automation.
+  "certificates.view",
+  "certificates.issue_linked",
+  "certificates.automation",
 ];
 const SOCIETY_AFFAIRS: PermissionKey[] = [
   "membership.view",

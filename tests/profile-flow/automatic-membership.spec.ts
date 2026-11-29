@@ -49,8 +49,17 @@ async function fillRegistration(page: Page) {
     .fill(person.password);
   await page.getByLabel(/I confirm that these details are mine/).check();
 }
+/** The first step's Continue: checks the details, sends nothing. */
 const submit = (page: Page) =>
-  page.getByRole("button", { name: "Submit application", exact: true }).click();
+  page.getByRole("button", { name: "Continue", exact: true }).click();
+/** The second step (ADR 0036): the Society only, then the one submission. */
+async function finish(page: Page) {
+  await page.getByRole("combobox", { name: "Committee" }).click();
+  await page.getByRole("option", { name: /Join the Society only/ }).click();
+  await page
+    .getByRole("button", { name: "Submit registration", exact: true })
+    .click();
+}
 
 test("register → approved at once → confirm email → member with a profile, on the dashboard, no reviewer", async ({
   browser,
@@ -91,13 +100,22 @@ test("register → approved at once → confirm email → member with a profile,
     // A valid registration is approved at once.
     await fillRegistration(page);
     await submit(page);
+    await finish(page);
     await expect(
       page.getByRole("heading", { name: "Welcome to the society" })
     ).toBeVisible();
-    await expect(page.getByText("Your membership is approved.")).toBeVisible();
+    await expect(
+      page.getByText("Your Society membership is approved.")
+    ).toBeVisible();
     await expect(
       page.getByText(
-        `We sent a confirmation link to ${person.email}. Confirm your email to activate your membership, then sign in.`
+        `Confirm your email to activate your sign-in account: we sent a link to ${person.email}. Then sign in.`,
+        { exact: false }
+      )
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "You registered for the Society only, without a committee."
       )
     ).toBeVisible();
     const [application] = await db`
@@ -194,6 +212,7 @@ test("register → approved at once → confirm email → member with a profile,
     await again.goto(`${WEB}/register`);
     await fillRegistration(again);
     await submit(again);
+    await finish(again);
     await expect(again.getByText("You’re already a member")).toBeVisible();
     expect(
       await db`SELECT 1 FROM private.membership_applications WHERE email=${person.email}`

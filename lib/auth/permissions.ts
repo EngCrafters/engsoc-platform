@@ -37,7 +37,21 @@ export const PERMISSION_KEYS = [
   "accounts.credentials",
   "accounts.erase",
   "permissions.manage",
+  // ADR 0035: the Email Centre's four permissions (email.send alone until 0044).
+  "email.view",
+  "email.compose",
   "email.send",
+  "email.manage",
+  // ADR 0033: the certificate module.
+  "certificates.view",
+  "certificates.design",
+  "certificates.publish",
+  "certificates.global",
+  "certificates.issue",
+  "certificates.issue_linked",
+  "certificates.automation",
+  "certificates.revoke",
+  "certificates.settings",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -203,6 +217,7 @@ export const PERMISSION_AREAS = [
   ["settings", "Settings"],
   ["accounts", "Accounts and access"],
   ["communications", "Communications"],
+  ["certificates", "Certificates"],
 ] as const;
 
 /** The catalog's labels (migration 0035); a database test keeps them identical. */
@@ -259,7 +274,28 @@ export const PERMISSION_INFO: Record<
   "accounts.credentials": { area: "accounts", label: "Account credentials" },
   "accounts.erase": { area: "accounts", label: "Delete sign-in accounts" },
   "permissions.manage": { area: "accounts", label: "Manage permissions" },
-  "email.send": { area: "communications", label: "Email Centre" },
+  "email.view": { area: "communications", label: "View emails" },
+  "email.compose": { area: "communications", label: "Compose emails" },
+  "email.send": { area: "communications", label: "Send email" },
+  "email.manage": { area: "communications", label: "Manage email templates" },
+  "certificates.view": { area: "certificates", label: "View certificates" },
+  "certificates.design": { area: "certificates", label: "Design templates" },
+  "certificates.publish": { area: "certificates", label: "Publish templates" },
+  "certificates.global": { area: "certificates", label: "Society templates" },
+  "certificates.issue": { area: "certificates", label: "Issue certificates" },
+  "certificates.issue_linked": {
+    area: "certificates",
+    label: "Issue event and project certificates",
+  },
+  "certificates.automation": {
+    area: "certificates",
+    label: "Automatic certificates",
+  },
+  "certificates.revoke": { area: "certificates", label: "Revoke and reissue" },
+  "certificates.settings": {
+    area: "certificates",
+    label: "Certificate settings",
+  },
 };
 
 /** What the account page shows: plain data, safe to pass to client components. */

@@ -73,11 +73,22 @@ export type ApplicationField =
   | "academicYear"
   | "discipline"
   | "interests"
-  | "consent";
+  | "consent"
+  // ADR 0036: the committee (and team) chosen at registration, or neither for the Society only.
+  | "committee"
+  | "team";
 
-/** A field problem the public API reports in `errors[]`. */
+/**
+ * A field problem the public API reports in `errors[]`. `closed`: the committee or team stopped
+ * accepting registrations (ADR 0036).
+ */
 export type FieldCode =
-  "required" | "invalid" | "too-long" | "too-large" | "unsupported-type";
+  | "required"
+  | "invalid"
+  | "too-long"
+  | "too-large"
+  | "unsupported-type"
+  | "closed";
 
 /**
  * A validated application (ADR 0025). Details a category does not collect are already dropped:
@@ -94,6 +105,9 @@ export type MembershipApplicationInput = {
   discipline: MembershipDiscipline;
   interests: MembershipInterest[];
   consentVersion: string;
+  /** ADR 0036: the committee to ask to join (null: the Society only) and optionally its team. */
+  committeeId: string | null;
+  teamId: string | null;
 };
 
 /** The registration form's choices, read from the database (`private.get_membership_options`). */
@@ -120,6 +134,38 @@ export type MembershipOptions = {
   approval: "automatic" | "review";
   /** How a registrant's account is created (ADR 0030); the submission decides, this is wording. */
   accountActivation: AccountActivation;
+  /** ADR 0036: every live committee and its active teams, each open or closed for registration. */
+  committees: RegistrationCommittee[];
+};
+
+/** Text that may exist in either language (an admin may have written only one). */
+export type OptionalText = { en: string | null; ar: string | null };
+export type RegistrationTeam = {
+  id: string;
+  name: { en: string; ar: string | null };
+  description: OptionalText;
+  open: boolean;
+};
+export type RegistrationCommittee = {
+  id: string;
+  slug: string;
+  name: { en: string; ar: string | null };
+  description: OptionalText;
+  /** Open for a request to join the committee itself; each team decides for itself. */
+  open: boolean;
+  teams: RegistrationTeam[];
+};
+
+/** A registration's committee request, as the applicant sees it (ADR 0036). */
+export type Enrollment = {
+  requestId: string;
+  committeeId: string;
+  committee: { en: string; ar: string | null } | null;
+  teamId: string | null;
+  team: { en: string; ar: string | null } | null;
+  status: "pending" | "approved" | "declined" | "cancelled";
+  createdAt: string;
+  decidedAt: string | null;
 };
 
 /**
@@ -144,6 +190,12 @@ export type SubmitMembershipResult =
       status: "pending_review" | "approved";
       /** The account activation mode recorded with the application (ADR 0030). */
       accountActivation: AccountActivation;
+      /** ADR 0036: the committee request it created, if a committee was chosen. */
+      enrollment: {
+        committeeId: string;
+        teamId: string | null;
+        status: "pending";
+      } | null;
     }
   | {
       ok: false;
@@ -155,6 +207,8 @@ export type SubmitMembershipResult =
         | "invalid_ip"
         | "server_error";
       field?: ApplicationField;
+      /** For a committee or team: `closed` when it stopped accepting registrations. */
+      code?: FieldCode;
     };
 
 export type ApplicationStatusResult =
@@ -164,6 +218,9 @@ export type ApplicationStatusResult =
       submittedAt: string;
       decidedAt: string | null;
       activated: boolean;
+      /** How the account was activated (ADR 0030), so the page never says otherwise. */
+      accountActivation: AccountActivation;
+      enrollment: Enrollment | null;
     }
   | { ok: false; error: "not_found" | "server_error" };
 

@@ -146,7 +146,31 @@ describe("application validation", () => {
         discipline: "civil",
         interests: ["cad", "data"],
         consentVersion: "2026-11-v2",
+        // ADR 0036: no committee chosen, the Society only.
+        committeeId: null,
+        teamId: null,
       },
+    });
+  });
+
+  it("accepts a committee id with an optional team id, never a team alone (ADR 0036)", () => {
+    const committee = "11111111-1111-4111-8111-111111111111";
+    const team = "22222222-2222-4222-8222-222222222222";
+    expect(check({ committee, team })).toMatchObject({
+      ok: true,
+      value: { committeeId: committee, teamId: team },
+    });
+    expect(check({ committee, team: "" })).toMatchObject({
+      ok: true,
+      value: { committeeId: committee, teamId: null },
+    });
+    expect(check({ committee: "media" })).toMatchObject({
+      ok: false,
+      errors: [{ field: "committee", code: "invalid" }],
+    });
+    expect(check({ team })).toMatchObject({
+      ok: false,
+      errors: [{ field: "team", code: "invalid" }],
     });
   });
 
