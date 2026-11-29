@@ -150,10 +150,15 @@ test("a committee given full access: its Chief changes other committees, teams, 
   } finally {
     for (const context of contexts) await context.close();
     // Leave the shared database as the other specs expect it.
-    await db`UPDATE private.leadership_appointments SET ended_at = now()
-      WHERE member_id = ${CHIEF} AND ended_at IS NULL`.catch(() => undefined);
-    await db`UPDATE public.administrative_access SET revoked_at = now(), revoked_by = ${BOARD}
-      WHERE user_id = ${CHIEF} AND revoked_at IS NULL`.catch(() => undefined);
+    // Remove the test's own appointment entirely: the profile lists ended appointments too, and
+    // later specs expect this member to hold none (it was made directly, so no request refers to it).
+    if (delegating)
+      await db`DELETE FROM private.leadership_appointments
+        WHERE member_id = ${CHIEF} AND committee_id = ${delegating}`;
+    // Likewise the access row it inserted: later specs expect this member never to have had any.
+    if (delegating)
+      await db`DELETE FROM public.administrative_access
+        WHERE user_id = ${CHIEF} AND committee_id = ${delegating}`;
     for (const id of [delegating, target, other].filter(Boolean))
       await db`DELETE FROM private.group_permissions WHERE committee_id = ${id!}`.catch(
         () => undefined

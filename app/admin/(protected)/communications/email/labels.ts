@@ -12,8 +12,8 @@ export const STATUS_LABELS: Record<CampaignStatus, string> = {
 export const SKIP_LABELS: Record<string, string> = {
   unsubscribed: "Unsubscribed before sending",
   suppressed: "Address suppressed",
-  not_eligible: "No longer an eligible member",
-  sender_not_authorized: "Sender lost the Email Centre permission",
+  not_eligible: "No longer an eligible member (or no longer in the committee)",
+  sender_not_authorized: "Sender lost the Send email permission",
   cancelled: "Sending was stopped",
 };
 

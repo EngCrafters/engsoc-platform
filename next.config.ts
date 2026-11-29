@@ -5,6 +5,12 @@ const nextConfig: NextConfig = {
   distDir:
     process.env.ESSQU_EVENT_FLOW === "true" ? ".next-event-flow" : ".next",
   poweredByHeader: false,
+  // ADR 0033: the certificate renderer reads its bundled fonts and logos from disk; ship them with
+  // the server functions that render (public files are otherwise served only by the CDN).
+  outputFileTracingIncludes: {
+    "/admin/**/*": ["./public/certificates/**/*"],
+    "/v1/**/*": ["./public/certificates/**/*"],
+  },
   async headers() {
     return [
       {
@@ -20,6 +26,17 @@ const nextConfig: NextConfig = {
           {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
+          },
+        ],
+      },
+      {
+        // ADR 0032: organizers scan member passes with the device camera, on this page only and
+        // only for the dashboard's own origin. A later rule replaces the same header key.
+        source: "/admin/events/:id/attendance",
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(), geolocation=()",
           },
         ],
       },

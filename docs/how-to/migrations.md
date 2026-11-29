@@ -7,8 +7,8 @@ against production** without explicit owner approval.
 
 ## Files and ordering
 
-- [`db/migrations/`](../../db/migrations/) holds 41 SQL files, `0000_initial_schema.sql` to
-  `0040_permission_management_own_groups.sql`, applied strictly in numeric order.
+- [`db/migrations/`](../../db/migrations/) holds 42 SQL files, `0000_initial_schema.sql` to
+  `0041_smart_qr_attendance.sql`, applied strictly in numeric order.
 - [`db/migrations/meta/_journal.json`](../../db/migrations/meta/_journal.json) lists each one
   (`idx`, `tag`, `when`). The highest `idx` (40) is the schema version the code requires
   (`REQUIRED_SCHEMA_VERSION`).
@@ -42,6 +42,9 @@ against production** without explicit owner approval.
 | 0038      | Account activation setting (ADR 0030): email confirmation or immediate accounts created by Core; applied to staging on 2026-11-23                                                          |
 | 0039      | Board Administration holds `settings.membership_policy` (ADR 0030, owner decision); applied to staging on 2026-11-23                                                                       |
 | 0040      | Permission management covers the groups you lead (ADR 0031); applied to staging on 2026-11-24                                                                                              |
+| 0041      | Smart QR attendance (ADR 0032): settings, schedule and pause, walk-ins, member passes, statistics, history; applied to staging on 2026-11-28                                               |
+| 0042      | Certificate management (ADR 0033): templates, issuing, automatic attendance certificates, delivery, verification; applied to staging on 2026-11-28                                         |
+| 0043      | Member filters for certificates and the public leadership tree (ADR 0034); not applied to any hosted project                                                                               |
 
 ## Commands in the repository
 
@@ -78,11 +81,11 @@ Hosted databases therefore track applied migrations in `supabase_migrations.sche
 
 ## What is applied where
 
-| Environment | Recorded in the repository                                                                                                                                                                                                                                                                    | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local tests | Every run replays 0000–0040                                                                                                                                                                                                                                                                   | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
-| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
-| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
+| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                     | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local tests | Every run replays 0000–0043                                                                                                                                                                                                                                                                                                    | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
+| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
+| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                 | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
 
 Never assume production matches `main`. Check `GET /v1/health` on the deployment. With database
 access, `SELECT private.core_schema_version();` and the latest rows of
@@ -275,6 +278,63 @@ Restoring from a logical dump is the only rollback path for most migrations. Thi
   with the same owner and grants, configuration rows unchanged, and in a rolled-back transaction the
   Board Administration Chief changed their own committee, audited `ownGroup`, while an account
   without Manage permissions was refused). Production is untouched.
+
+### Migration 0041 (smart QR attendance)
+
+[ADR 0032](../adr/0032-smart-qr-attendance.md).
+
+- **Changes:** `private.event_checkin_sessions` gains `mode`, `opens_at` and `paused_at`;
+  `public.registrations` gains `walk_in` and the check-in method `pass`; new table
+  `private.member_pass_keys` (one random row, forced RLS, no grants); three audit actions.
+  Routines: new `manage_attendance_session`, `issue_member_pass`, `scan_member_pass`,
+  `list_attendance_history` and internal helpers; `confirm_member_attendance`,
+  `get_member_event` and `manage_event_checkin` replaced with the same signatures;
+  `list_event_attendance` recreated with an optional `p_format`. Existing rows keep their
+  meaning (every event starts as `registration_required`). The previous Core release keeps
+  working against it.
+- **Applied to staging** on 2026-11-28 with the owner's authorization, before 0042: pre-flight 9 of
+  9 (schema 40, no drift in the four replaced routines), a full logical backup (44 tables, 436
+  rows, checksums verified), a local rehearsal of the same apply script, the migration in one
+  transaction (6.3 s), and post-flight 12 of 12 (grants, forced RLS on the pass key table, every
+  existing session still registration-required, and a rolled-back walk-in and pass scan). Production
+  is untouched.
+
+### Migration 0042 (certificate management)
+
+[ADR 0033](../adr/0033-certificate-management.md). Requires 0041.
+
+- **Changes:** the `certificates` permission area with nine permissions and their level mapping
+  (Technical and Board society-wide; Committee Manager `view`, `issue_linked` and `automation`
+  for their committee); nine private tables (settings, sequences, templates, template versions,
+  batches, issued certificates, download links, event automation, verification attempts) under
+  forced RLS with no grants; 49 `cert_*` routines, 35 of them granted to `app_runtime`; the
+  trigger `registrations_certificate_after_attendance`; `purge_member_data`,
+  `event_deletion_summary` and `project_deletion_summary` replaced with the same signatures; 17
+  audit actions. `core_schema_version` becomes 42.
+- **Compatibility:** purely additive for existing data. The previous Core release keeps working
+  (it never calls the new routines; the trigger does nothing until an event's automation is on).
+  This Core release needs 0042 for the certificate pages and routes; health reports the schema.
+- **Applied to staging** on 2026-11-28 with the owner's authorization, right after 0041: pre-flight
+  9 of 9 (schema 41, no drift in the three replaced routines, none of 0042's objects present), the
+  migration in one transaction (6.7 s), and post-flight 16 of 16 (35 runtime entry points only,
+  forced RLS on the nine tables, the level mapping, the trigger, existing rows unchanged, and in a
+  rolled-back transaction a Society template published, a certificate issued to a synthetic
+  external recipient, verified, revoked and audited). Rehearsed first on a local replay (pre-flight
+  8 of 8, post-flight 15 of 15). Production is untouched.
+
+### Migration 0043 (member filters for certificates, public leadership)
+
+[ADR 0034](../adr/0034-member-recipients-and-public-leadership.md). Requires 0042.
+
+- **Changes:** no table or row changes. New internal routines `audience_member_ids` and
+  `audience_filter_options`; `email_audience_members` and `email_filter_options` replaced on top of
+  them with the same signatures and output (the Email Centre's database tests pass unchanged); new
+  runtime routines `cert_member_filter_options`, `cert_member_audience`, `public_leadership` and
+  `public_leader_photo_key`. `core_schema_version` becomes 43.
+- **Compatibility:** the previous Core release keeps working (it calls none of the new routines,
+  and the replaced ones behave identically). This release needs 0043 for the Members method and
+  `/v1/leadership`.
+- **Status:** replayed and tested locally only. Applying it to staging needs the owner's approval.
 
 ## Adding a migration
 

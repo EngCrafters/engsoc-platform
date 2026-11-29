@@ -14,6 +14,8 @@ export type MemberProfile = {
   email: string;
   phone: string | null;
 };
+export type AttendanceMode = "registration_required" | "open";
+export type SessionState = "closed" | "scheduled" | "live" | "paused";
 export type MemberEvent = {
   code: string;
   profile: MemberProfile;
@@ -21,8 +23,13 @@ export type MemberEvent = {
     status: "confirmed" | "waitlisted";
     attended: boolean;
     checkedInAt: string | null;
+    walkIn: boolean;
   } | null;
+  /** True only while the session is live (not scheduled, paused or closed). */
   checkinOpen: boolean;
+  checkinState: SessionState;
+  mode: AttendanceMode;
+  opensAt: string | null;
   closesAt: string | null;
 };
 export type AttendanceRow = {
@@ -33,26 +40,87 @@ export type AttendanceRow = {
   attended: boolean;
   checkedInAt: string | null;
   registeredAt: string;
-  method: "qr" | "manual" | null;
+  method: "qr" | "manual" | "pass" | null;
   hasAccount: boolean;
+  /** Admitted at the door under open attendance (ADR 0032), not registered beforehand. */
+  walkIn: boolean;
 };
 export type AttendanceList = {
   code: string;
   rows: AttendanceRow[];
   total: number;
+  /** Registered beforehand (confirmed, not walk-ins). */
   confirmed: number;
+  /** Everyone present: registered attendees and walk-ins. */
   attended: number;
+  registeredAttended: number;
+  absent: number;
+  walkIns: number;
   waitlisted: number;
+  methods: { qr: number; pass: number; manual: number };
+  lastCheckInAt: string | null;
+};
+export const ATTENDANCE_FILTERS = [
+  "all",
+  "registered",
+  "attended",
+  "absent",
+  "walk_in",
+  "waitlisted",
+] as const;
+export type AttendanceHistoryRow = {
+  id: string;
+  occurredAt: string;
+  action: string;
+  details: Record<string, unknown>;
+  actor: string | null;
+  selfService: boolean;
+  participant: string | null;
+};
+export type AttendanceHistory = {
+  code: string;
+  rows: AttendanceHistoryRow[];
+  total: number;
+};
+export type MemberPass = {
+  code: string;
+  name?: string;
+  token?: string;
+  refreshAt?: string;
+  validMinutes?: number;
+};
+export type PassScan = {
+  code: string;
+  name?: string | null;
+  checkedInAt?: string;
+  alreadyAttended?: boolean;
+  walkIn?: boolean;
 };
 /** The live code is derived in the database from the session secret and the current minute. */
 export type CheckinSession = {
   code: string;
+  state: SessionState;
   isOpen: boolean;
+  mode: AttendanceMode;
+  opensAt: string | null;
   closesAt: string | null;
+  pausedAt: string | null;
+  /** Only for registrations.manage while live. */
   checkinCode: string | null;
   refreshAt: string | null;
   codeMinutes: number;
+  canManage: boolean;
 };
+export const SESSION_OPERATIONS = [
+  "read",
+  "open",
+  "rotate",
+  "pause",
+  "resume",
+  "close",
+  "set_mode",
+] as const;
+export type SessionOperation = (typeof SESSION_OPERATIONS)[number];
 export const MANUAL_CHECKIN_REASONS = [
   "qr_unavailable",
   "no_account",
@@ -100,11 +168,13 @@ export function coverImageUrl(
   return key ? `/v1/events/${eventId}/image?v=${key.split("/").at(-1)}` : null;
 }
 
+/** Creates or edits an event. `notices`: participants told of a new date (ADR 0035). */
 export function saveEventDetails(values: (string | number | boolean | null)[]) {
   return result<{
     code: string;
     eventId?: string;
     revision?: number;
+    notices?: number;
   }>(sql`SELECT private.save_event_details(
     ${values[0]}::uuid,${values[1]}::uuid,${values[2]}::uuid,${values[3]}::integer,
     ${values[4]}::text,${values[5]}::text,${values[6]}::timestamptz,${values[7]}::text,
@@ -141,23 +211,32 @@ export function confirmAttendance(
     code: string;
     checkedInAt?: string;
     alreadyAttended?: boolean;
+    walkIn?: boolean;
+    opensAt?: string;
   }>(
     sql`SELECT private.confirm_member_attendance(${actor}::uuid,${event}::uuid,${checkinCode}) AS result`
   );
 }
-export function manageCheckin(
+/**
+ * Reads or changes an event's attendance session and settings (ADR 0032). The database checks the
+ * permission (registrations.view to read, .manage to act), the event state and the window.
+ */
+export function manageAttendance(
   actor: string,
   event: string,
-  operation: string,
-  closesAt: string | null = null
+  operation: SessionOperation,
+  options: {
+    opensAt?: string | null;
+    closesAt?: string | null;
+    mode?: AttendanceMode | null;
+  } = {}
 ) {
-  // A fresh secret for open/rotate; the database keeps an open session's secret on re-open.
-  const secret =
-    operation === "open" || operation === "rotate"
-      ? randomBytes(32).toString("hex")
-      : null;
+  // A fresh secret for open/rotate/resume; the database keeps a running session's secret on re-open.
+  const secret = ["open", "rotate", "resume"].includes(operation)
+    ? randomBytes(32).toString("hex")
+    : null;
   return result<CheckinSession>(
-    sql`SELECT private.manage_event_checkin(${actor}::uuid,${event}::uuid,${operation},${secret},${closesAt}::timestamptz) AS result`
+    sql`SELECT private.manage_attendance_session(${actor}::uuid,${event}::uuid,${operation},${secret},${options.opensAt ?? null}::timestamptz,${options.closesAt ?? null}::timestamptz,${options.mode ?? null}) AS result`
   );
 }
 export function listAttendance(
@@ -167,10 +246,33 @@ export function listAttendance(
   search = "",
   offset = 0,
   limit = 51,
-  exporting = false
+  exporting = false,
+  format: "csv" | "xlsx" = "csv"
 ) {
   return result<AttendanceList>(
-    sql`SELECT private.list_event_attendance(${actor}::uuid,${event}::uuid,${filter},${search},${offset}::integer,${limit}::integer,${exporting}) AS result`
+    sql`SELECT private.list_event_attendance(${actor}::uuid,${event}::uuid,${filter},${search},${offset}::integer,${limit}::integer,${exporting},${format}) AS result`
+  );
+}
+export function attendanceHistory(
+  actor: string,
+  event: string,
+  offset = 0,
+  limit = 26
+) {
+  return result<AttendanceHistory>(
+    sql`SELECT private.list_attendance_history(${actor}::uuid,${event}::uuid,${offset}::integer,${limit}::integer) AS result`
+  );
+}
+/** The signed-in member's pass for this minute; derived in the database, never stored. */
+export function issueMemberPass(actor: string) {
+  return result<MemberPass>(
+    sql`SELECT private.issue_member_pass(${actor}::uuid) AS result`
+  );
+}
+/** An organizer scans a member's pass at the door (registrations.manage over the event). */
+export function scanMemberPass(actor: string, event: string, token: string) {
+  return result<PassScan>(
+    sql`SELECT private.scan_member_pass(${actor}::uuid,${event}::uuid,${token}) AS result`
   );
 }
 export function recordManualAttendance(

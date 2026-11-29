@@ -11,6 +11,7 @@ import {
   type LifecycleOperation,
 } from "@/lib/admin-events/server";
 import { isUuid } from "@/lib/admin-events/types";
+import { scheduleChangeNotices } from "@/lib/event-management/change-notices";
 import {
   prepareCover,
   uploadCover,
@@ -160,6 +161,13 @@ export async function saveEventAction(form: FormData) {
   if (result.code !== "SUCCESS" && uploadedKey) await removeCover(uploadedKey);
   if (result.code === "SUCCESS" && oldKey && oldKey !== key)
     await removeCover(oldKey);
+  // A new date queued notices for its participants (ADR 0035): send them after this response.
+  if (
+    result.code === "SUCCESS" &&
+    "notices" in result &&
+    Number(result.notices) > 0
+  )
+    scheduleChangeNotices();
   if (result.code === "SUCCESS" && result.eventId)
     redirect(`/admin/events/${result.eventId}`);
   if (result.code === "SUCCESS" && id) revalidatePath(`/admin/events/${id}`);

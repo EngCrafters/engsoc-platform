@@ -4,9 +4,18 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 
 /**
- * The Email Centre's routines (ADR 0028, migration 0036). Each checks email.send for the live
- * actor; the dispatch routines run without an actor, after Core authorized the worker.
+ * The Email Centre's routines (ADR 0028, migration 0036; permissions split by ADR 0035, migration
+ * 0044). Each checks the live actor's email.view, email.compose, email.send or email.manage for the
+ * campaign's scope (the Society, or one committee); the dispatch routines run without an actor,
+ * after Core authorized the worker.
  */
+
+export const EMAIL_PERMISSIONS = [
+  "email.view",
+  "email.compose",
+  "email.send",
+  "email.manage",
+] as const;
 
 export type Audience = Partial<{
   categories: string[];
@@ -30,6 +39,8 @@ export type CampaignContent = {
   bodyEn: string | null;
   bodyAr: string | null;
   audience: Audience;
+  /** The campaign's scope: null for the Society, or a committee (its members only). */
+  committeeId?: string | null;
 };
 
 export type CampaignStatus =
@@ -60,10 +71,21 @@ export type Campaign = CampaignContent & {
   cancelledAt: string | null;
   haltedAt: string | null;
   haltReason: string | null;
+  committeeId: string | null;
+  committee: string | null;
+};
+
+/** What the signed-in person may do with one campaign (the routines check again). */
+export type CampaignAbilities = {
+  edit: boolean;
+  send: boolean;
+  cancel: boolean;
+  templates: boolean;
 };
 
 export type CampaignDetail = {
   campaign: Campaign;
+  abilities: CampaignAbilities;
   counts: DeliveryCounts;
   problems: {
     email: string;
@@ -115,16 +137,18 @@ const json = (value: unknown) => sql`${JSON.stringify(value)}::text::jsonb`;
 export const filterOptions = (actor: string) =>
   call(sql`SELECT private.email_filter_options(${actor}::uuid) AS result`);
 
+/** The audience in a scope: the Society (null) or one committee's members. */
 export const audiencePreview = (
   actor: string,
   audience: Audience,
   search: string | null,
-  offset: number
+  offset: number,
+  committee: string | null
 ) =>
   call<
     Result & { count?: number; matching?: number; recipients?: Recipient[] }
   >(
-    sql`SELECT private.email_audience_preview(${actor}::uuid, ${json(audience)}, ${search}::text, ${offset}::integer) AS result`
+    sql`SELECT private.email_audience_preview(${actor}::uuid, ${json(audience)}, ${search}::text, ${offset}::integer, ${committee}::uuid) AS result`
   );
 
 export const searchMembers = (actor: string, query: string) =>
@@ -244,7 +268,8 @@ export const setOwnEmailPreferences = (actor: string, announcements: boolean) =>
 
 export const EMAIL_MESSAGES: Record<string, string> = {
   SUCCESS: "Saved.",
-  FORBIDDEN: "You need the Email Centre permission for this.",
+  FORBIDDEN:
+    "You don't have the Email Centre permission this needs, for this message's scope.",
   NOT_FOUND: "This message no longer exists.",
   VALIDATION_ERROR: "Check the message and the audience, then try again.",
   STALE_REVISION:

@@ -57,6 +57,26 @@ Every member, event, and project is a permanent record. Full explanation:
   restriction for holders of `permissions.manage`. Applied to staging on
   2026-11-24 with the owner's authorization; production, and deploying, need
   the owner's approval.
+- **Smart QR attendance** (Development Cycle 3.1, owner request, 2026-11-24):
+  ADR 0032, migration 0041. Per-event attendance mode (registration required
+  or open, with walk-ins), scheduled and pausable sessions, member passes that
+  organizers scan, live statistics, Excel export and the attendance history,
+  under the existing registrations permissions. Applied to staging on
+  2026-11-28 with the owner's authorization; production, and deploying, need
+  the owner's approval.
+- **Certificate management** (Development Cycle 3, owner request,
+  2026-11-24): ADR 0033, migration 0042. Templates designed in the
+  dashboard's studio, issuing for events, projects, individuals and lists,
+  automatic attendance certificates, PDFs rendered on demand, profile and
+  email delivery, public verification, nine `certificates.*` permissions.
+  `public.certificates` stays as the unused placeholder. Applied to staging
+  on 2026-11-28 with the owner's authorization; production, and deploying,
+  need the owner's approval.
+- **Members for certificates and the public leadership tree** (owner request,
+  2026-11-28): ADR 0034, migration 0043. The Email Centre's member filters,
+  shared with certificate issuing; `GET /v1/leadership` and leaders' photos
+  for the website's `/leadership`, public only while a leader holds an
+  appointment (amends ADR 0023). Not applied to any hosted project yet.
 
 ## Current build decision: event registration without member accounts
 

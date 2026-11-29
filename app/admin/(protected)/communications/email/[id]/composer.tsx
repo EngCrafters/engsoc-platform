@@ -28,8 +28,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  AudienceFilterFields,
+  Chips,
+  DISCIPLINE_LABELS,
+  INTEREST_LABELS,
+  applyAudienceFilter,
+  type AudienceFilterKey,
+  type AudienceFilterOptions,
+  type AudienceFilterValue,
+} from "@/components/admin/audience-filters";
 import type { RenderedMessage } from "@/lib/email/format";
-import type { Audience, Campaign, Recipient } from "@/lib/email/server";
+import type {
+  Audience,
+  Campaign,
+  CampaignAbilities,
+  Recipient,
+} from "@/lib/email/server";
 import type { TemplateRow } from "../template-list";
 import {
   memberNamesAction,
@@ -42,23 +57,14 @@ import {
   sendTestAction,
 } from "../actions";
 
-export type FilterOptions = {
-  categories: {
-    id: string;
-    label: { en: string; ar: string };
-    academicYear: boolean;
-  }[];
-  institutions: { id: string; name: { en: string; ar: string } }[];
-  disciplines: string[];
-  interests: string[];
-  committees: {
-    id: string;
-    name: string;
-    teams: { id: string; name: string }[];
-  }[];
-  positions: { id: string; label: { en: string; ar: string } }[];
+export type FilterOptions = AudienceFilterOptions & {
   unsubscribed: number;
   suppressed: number;
+  /** Where the person may compose (ADR 0035): the Society, and committees in their scope. */
+  composeSociety: boolean;
+  composeCommittees: { id: string; name: string }[];
+  sendSociety: boolean;
+  sendCommittees: string[];
 };
 
 type Content = {
@@ -69,77 +75,7 @@ type Content = {
   bodyAr: string;
 };
 
-const DISCIPLINES: Record<string, string> = {
-  mechanical: "Mechanical",
-  electrical: "Electrical",
-  civil: "Civil",
-  petroleum: "Petroleum",
-  chemical: "Chemical",
-  mechatronics: "Mechatronics",
-  industrial: "Industrial",
-};
-const INTERESTS: Record<string, string> = {
-  cad: "CAD",
-  simulation: "Simulation",
-  embedded: "Embedded systems",
-  robotics: "Robotics",
-  structures: "Structures",
-  process: "Process engineering",
-  data: "Data",
-  programming: "Programming",
-  power: "Power",
-  reservoir: "Reservoir",
-  quality: "Quality",
-  management: "Management",
-  sustainability: "Sustainability",
-  hse: "Health, safety and environment",
-};
 const PAGE = 25;
-
-/** A labelled group of toggle chips: several values in one filter match any of them. */
-function Chips<T extends string | number>({
-  label,
-  hint,
-  options,
-  selected,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  options: { value: T; label: string }[];
-  selected: T[];
-  onChange: (next: T[]) => void;
-}) {
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-medium">{label}</legend>
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((option) => {
-          const on = selected.includes(option.value);
-          return (
-            <Button
-              key={String(option.value)}
-              type="button"
-              size="sm"
-              variant={on ? "default" : "outline"}
-              aria-pressed={on}
-              onClick={() =>
-                onChange(
-                  on
-                    ? selected.filter((v) => v !== option.value)
-                    : [...selected, option.value]
-                )
-              }
-            >
-              {option.label}
-            </Button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
 
 /** Pick members by name or email, to include or exclude them individually. */
 function MemberPicker({
@@ -230,7 +166,8 @@ function MemberPicker({
 /**
  * The draft editor (ADR 0028). The audience is computed on the server: the browser only ever holds
  * one page of recipients. Sending is two steps: the sender reviews the exact count, and the
- * database recounts when queuing.
+ * database recounts when queuing. A message is sent as the Society or as one committee (ADR 0035):
+ * a committee's message reaches only that committee's members.
  */
 export function Composer({
   campaign,
@@ -238,6 +175,7 @@ export function Composer({
   templates,
   initialNames,
   sending,
+  abilities,
   actorEmail,
 }: {
   campaign: Campaign;
@@ -245,9 +183,36 @@ export function Composer({
   templates: TemplateRow[];
   initialNames: { id: string; name: string; email: string }[];
   sending: { enabled: boolean; reason: string | null };
+  abilities: CampaignAbilities;
   actorEmail: string | null;
 }) {
   const router = useRouter();
+  const [committeeId, setCommitteeId] = useState<string | null>(
+    campaign.committeeId ?? null
+  );
+  // The scopes offered: the Society and each committee the person composes for, and always the
+  // draft's own scope.
+  const scopes = useMemo(() => {
+    const list: { id: string | null; name: string }[] = [];
+    if (options.composeSociety || campaign.committeeId === null)
+      list.push({ id: null, name: "The Society (all eligible members)" });
+    for (const c of options.composeCommittees ?? []) list.push(c);
+    if (
+      campaign.committeeId &&
+      !list.some((s) => s.id === campaign.committeeId)
+    )
+      list.push({
+        id: campaign.committeeId,
+        name: campaign.committee ?? "This committee",
+      });
+    return list;
+  }, [options, campaign.committeeId, campaign.committee]);
+  const scopeName =
+    scopes.find((s) => s.id === committeeId)?.name ?? "this scope";
+  // Whether the chosen scope can be sent from here; the database checks again when queuing.
+  const canSend = committeeId
+    ? (options.sendCommittees ?? []).includes(committeeId)
+    : Boolean(options.sendSociety);
   const [revision, setRevision] = useState(campaign.revision);
   const [content, setContent] = useState<Content>({
     language: campaign.language,
@@ -284,35 +249,38 @@ export function Composer({
     setRendered(null);
   };
   const setFilter = <K extends keyof Audience>(key: K, value: Audience[K]) => {
-    setAudience((a) => {
-      const next = { ...a, [key]: value };
-      if (Array.isArray(value) && value.length === 0) delete next[key];
-      // Teams belong to the chosen committees.
-      if (key === "committees") {
-        const allowed = new Set(
-          options.committees
-            .filter((c) => (value as string[]).includes(c.id))
-            .flatMap((c) => c.teams.map((t) => t.id))
-        );
-        const teams = (next.teams ?? []).filter((t) => allowed.has(t));
-        if (teams.length) next.teams = teams;
-        else delete next.teams;
-      }
-      return next;
-    });
+    setAudience((a) =>
+      key === "include" || key === "exclude"
+        ? (() => {
+            const next = { ...a, [key]: value };
+            if (Array.isArray(value) && value.length === 0) delete next[key];
+            return next;
+          })()
+        : applyAudienceFilter(
+            a,
+            key as AudienceFilterKey,
+            value as AudienceFilterValue[AudienceFilterKey],
+            options
+          )
+    );
     setDirty(true);
     setOffset(0);
   };
 
   // The server computes the audience; one request at a time, debounced.
-  const previewKey = JSON.stringify([audience, search, offset]);
+  const previewKey = JSON.stringify([audience, search, offset, committeeId]);
   const loading = loadedKey !== previewKey;
   useEffect(() => {
     const ticket = ++request.current;
     const timer = setTimeout(async () => {
-      const result = await previewAudienceAction(audience, search, offset);
+      const result = await previewAudienceAction(
+        audience,
+        search,
+        offset,
+        committeeId
+      );
       if (ticket !== request.current) return;
-      setLoadedKey(JSON.stringify([audience, search, offset]));
+      setLoadedKey(JSON.stringify([audience, search, offset, committeeId]));
       if (result.code === "SUCCESS") {
         setPreview({
           count: result.count ?? 0,
@@ -323,9 +291,9 @@ export function Composer({
       } else setPreviewError(result.message);
     }, 350);
     return () => clearTimeout(timer);
-  }, [audience, search, offset]);
+  }, [audience, search, offset, committeeId]);
 
-  const payload = { ...content, audience };
+  const payload = { ...content, audience, committeeId };
   const needsEn = content.language !== "ar";
   const needsAr = content.language !== "en";
   const complete =
@@ -348,9 +316,12 @@ export function Composer({
     if (institutions) parts.push(`at ${institutions} (self-reported)`);
     if (audience.years?.length)
       parts.push(`academic year ${audience.years.join(", ")}`);
-    const disciplines = label(audience.disciplines, (v) => DISCIPLINES[v] ?? v);
+    const disciplines = label(
+      audience.disciplines,
+      (v) => DISCIPLINE_LABELS[v] ?? v
+    );
     if (disciplines) parts.push(disciplines);
-    const interests = label(audience.interests, (v) => INTERESTS[v] ?? v);
+    const interests = label(audience.interests, (v) => INTEREST_LABELS[v] ?? v);
     if (interests) parts.push(`interested in ${interests}`);
     if (audience.squ?.length)
       parts.push(
@@ -381,14 +352,19 @@ export function Composer({
     const status = audience.statuses?.length
       ? audience.statuses.join(" or ")
       : "member";
-    let text = parts.length ? parts.join(", ") : "Every eligible member";
+    let text = parts.length
+      ? parts.join(", ")
+      : committeeId
+        ? `Every eligible member of ${scopeName}`
+        : "Every eligible member";
+    if (parts.length && committeeId) text += ` (members of ${scopeName} only)`;
     text += ` · status: ${status}`;
     if (audience.include?.length)
       text += ` · plus ${audience.include.length} chosen`;
     if (audience.exclude?.length)
       text += ` · minus ${audience.exclude.length} excluded`;
     return text;
-  }, [audience, options]);
+  }, [audience, options, committeeId, scopeName]);
 
   async function save(): Promise<number | null> {
     const result = await saveDraftAction(campaign.id, revision, payload);
@@ -441,113 +417,41 @@ export function Composer({
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
-            <Chips
-              label="Membership status"
-              hint="None selected: active members only (status Member)."
-              options={[
-                { value: "member" as const, label: "Member" },
-                { value: "graduate" as const, label: "Graduate" },
-              ]}
-              selected={audience.statuses ?? []}
-              onChange={(v) => setFilter("statuses", v)}
-            />
-            <Chips
-              label="Member category"
-              options={options.categories.map((c) => ({
-                value: c.id,
-                label: c.label.en,
-              }))}
-              selected={audience.categories ?? []}
-              onChange={(v) => setFilter("categories", v)}
-            />
-            <Chips
-              label="University or institution"
-              hint="What members reported when applying. It is not SQU verification."
-              options={options.institutions.map((i) => ({
-                value: i.id,
-                label: i.name.en,
-              }))}
-              selected={audience.institutions ?? []}
-              onChange={(v) => setFilter("institutions", v)}
-            />
-            <Chips
-              label="Academic year"
-              hint="Only University Students have an academic year: choosing a year leaves out every other category."
-              options={[1, 2, 3, 4, 5, 6, 7].map((y) => ({
-                value: y,
-                label: `Year ${y}`,
-              }))}
-              selected={audience.years ?? []}
-              onChange={(v) => setFilter("years", v)}
-            />
-            <Chips
-              label="Discipline"
-              options={options.disciplines.map((d) => ({
-                value: d,
-                label: DISCIPLINES[d] ?? d,
-              }))}
-              selected={audience.disciplines ?? []}
-              onChange={(v) => setFilter("disciplines", v)}
-            />
-            <Chips
-              label="Interests"
-              options={options.interests.map((i) => ({
-                value: i,
-                label: INTERESTS[i] ?? i,
-              }))}
-              selected={audience.interests ?? []}
-              onChange={(v) => setFilter("interests", v)}
-            />
-            <Chips
-              label="SQU verification"
-              hint="Verified by a reviewer, separate from the self-reported institution."
-              options={[
-                { value: "verified" as const, label: "Verified" },
-                { value: "pending" as const, label: "Pending review" },
-                { value: "not_verified" as const, label: "Not verified" },
-              ]}
-              selected={audience.squ ?? []}
-              onChange={(v) => setFilter("squ", v)}
-            />
-            <Chips
-              label="Committee"
-              hint="Roster members and leaders of the committee (committee level or any of its teams)."
-              options={options.committees.map((c) => ({
-                value: c.id,
-                label: c.name,
-              }))}
-              selected={audience.committees ?? []}
-              onChange={(v) => setFilter("committees", v)}
-            />
-            {(audience.committees ?? []).length ? (
-              <Chips
-                label="Team (optional)"
-                hint="Leaders of these teams."
-                options={options.committees
-                  .filter((c) => audience.committees!.includes(c.id))
-                  .flatMap((c) =>
-                    c.teams.map((t) => ({
-                      value: t.id,
-                      label: `${t.name} (${c.name})`,
-                    }))
-                  )}
-                selected={audience.teams ?? []}
-                onChange={(v) => setFilter("teams", v)}
-              />
-            ) : null}
-            <Chips
-              label="Leadership"
-              hint="Active appointments; with a committee or team chosen, in that committee or team."
-              options={[
-                ...options.positions.map((p) => ({
-                  value: p.id as "chief" | "assistant_chief",
-                  label: p.label.en,
-                })),
-                { value: "any" as const, label: "All active leaders" },
-              ]}
-              selected={audience.leadership ?? []}
-              onChange={(v) =>
-                setFilter("leadership", v as Audience["leadership"])
+            <div className="grid gap-1.5">
+              <Label htmlFor="email-scope">Send as</Label>
+              {scopes.length > 1 ? (
+                <select
+                  id="email-scope"
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                  value={committeeId ?? ""}
+                  onChange={(event) => {
+                    setCommitteeId(event.target.value || null);
+                    setDirty(true);
+                    setOffset(0);
+                  }}
+                >
+                  {scopes.map((s) => (
+                    <option key={s.id ?? "society"} value={s.id ?? ""}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p id="email-scope" className="text-sm">
+                  {scopeName}
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {committeeId
+                  ? "A committee's message reaches only that committee's members: its roster and its current Chiefs and Assistant Chiefs."
+                  : "A Society message can reach any eligible member."}
+              </p>
+            </div>
+            <AudienceFilterFields
+              options={options}
+              value={audience}
+              onChange={(key, value) =>
+                setFilter(key, value as Audience[typeof key])
               }
             />
             <MemberPicker
@@ -777,38 +681,40 @@ export function Composer({
               <Eye aria-hidden="true" data-icon="inline-start" />
               Preview message
             </Button>
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="template-name">Template name</Label>
-                <Input
-                  id="template-name"
-                  value={templateName}
-                  maxLength={120}
-                  onChange={(e) => setTemplateName(e.target.value)}
-                  className="w-56"
-                />
+            {abilities.templates ? (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="template-name">Template name</Label>
+                  <Input
+                    id="template-name"
+                    value={templateName}
+                    maxLength={120}
+                    onChange={(e) => setTemplateName(e.target.value)}
+                    className="w-56"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || !templateName.trim()}
+                  onClick={() =>
+                    start(async () => {
+                      const result = await saveTemplateAction({
+                        ...content,
+                        name: templateName,
+                      });
+                      if (result.code === "SUCCESS") {
+                        toast.success(result.message);
+                        setTemplateName("");
+                        router.refresh();
+                      } else toast.error(result.message);
+                    })
+                  }
+                >
+                  Save as template
+                </Button>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !templateName.trim()}
-                onClick={() =>
-                  start(async () => {
-                    const result = await saveTemplateAction({
-                      ...content,
-                      name: templateName,
-                    });
-                    if (result.code === "SUCCESS") {
-                      toast.success(result.message);
-                      setTemplateName("");
-                      router.refresh();
-                    } else toast.error(result.message);
-                  })
-                }
-              >
-                Save as template
-              </Button>
-            </div>
+            ) : null}
           </div>
           {rendered ? (
             <div className="flex flex-col gap-2">
@@ -883,6 +789,7 @@ export function Composer({
             disabled={
               busy ||
               !sending.enabled ||
+              !canSend ||
               !complete ||
               !preview ||
               preview.count === 0
@@ -892,6 +799,12 @@ export function Composer({
             <Send aria-hidden="true" data-icon="inline-start" />
             Send to {preview?.count ?? "…"} members
           </Button>
+          {!canSend ? (
+            <p className="w-full text-sm text-muted-foreground">
+              Sending as {scopeName} needs the Send email permission for it. You
+              can still write, test and save this draft for someone who has it.
+            </p>
+          ) : null}
           {!complete ? (
             <p className="w-full text-sm text-muted-foreground">
               Add a subject and a message for{" "}

@@ -1,4 +1,5 @@
 import {
+  Award,
   Building2,
   CalendarDays,
   CalendarPlus,
@@ -46,7 +47,11 @@ export const adminNavigation = {
     },
     { href: "/admin/membership/leadership", label: "Leadership", icon: Crown },
   ],
-  /** Email Centre access is assigned explicitly (email.send, ADR 0028). */
+  /** The certificate module (ADR 0033): holders of any certificate permission. */
+  certificates: [
+    { href: "/admin/certificates", label: "Certificates", icon: Award },
+  ],
+  /** Email Centre access is assigned explicitly (email.view, compose, send, manage; ADR 0035). */
   communications: [
     { href: "/admin/communications/email", label: "Email Centre", icon: Mail },
   ],
@@ -78,7 +83,8 @@ export function isAdminNavActive(pathname: string, href: string) {
     href === "/admin/administration/committees" ||
     href === "/admin/administration/members" ||
     href === "/admin/administration/permissions" ||
-    href === "/admin/communications/email"
+    href === "/admin/communications/email" ||
+    href === "/admin/certificates"
   )
     return pathname === href || pathname.startsWith(`${href}/`);
   if (href === "/admin/projects")
@@ -182,6 +188,33 @@ export function adminBreadcrumbs(pathname: string): AdminBreadcrumb[] {
       { label: "Application" },
     ];
   }
+  if (pathname === "/admin/certificates") return [{ label: "Certificates" }];
+  if (pathname.startsWith("/admin/certificates/")) {
+    const section = pathname.split("/")[3];
+    const label = (
+      {
+        templates: "Template Studio",
+        issue: "Issue certificates",
+        issued: "Issued certificates",
+        settings: "Settings",
+        history: "History",
+      } as Record<string, string>
+    )[section];
+    const trail: AdminBreadcrumb[] = [
+      { label: "Certificates", href: "/admin/certificates" },
+    ];
+    if (label)
+      trail.push(
+        pathname.split("/").length > 4
+          ? { label, href: `/admin/certificates/${section}` }
+          : { label }
+      );
+    if (pathname.split("/").length > 4)
+      trail.push({
+        label: section === "templates" ? "Template" : "Certificate",
+      });
+    return trail;
+  }
   if (pathname === "/admin/account") return [{ label: "Account" }];
   if (pathname === "/admin/events/new") {
     return [{ label: "Events", href: "/admin/events" }, { label: "New event" }];
@@ -221,7 +254,21 @@ const NAV_PERMISSION: Record<string, PermissionKey[]> = {
   "/admin/membership": ["membership.view"],
   "/admin/membership/verifications": ["squ.view", "settings.verification"],
   "/admin/membership/leadership": ["leadership.view", "settings.verification"],
-  "/admin/communications/email": ["email.send"],
+  "/admin/communications/email": [
+    "email.view",
+    "email.compose",
+    "email.send",
+    "email.manage",
+  ],
+  "/admin/certificates": [
+    "certificates.view",
+    "certificates.design",
+    "certificates.global",
+    "certificates.issue",
+    "certificates.issue_linked",
+    "certificates.automation",
+    "certificates.settings",
+  ],
   "/admin/account": [],
   "/admin/administration": ["committees.view"],
   "/admin/administration/committees": [

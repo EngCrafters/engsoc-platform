@@ -5,9 +5,10 @@ import { AdminPageHeader } from "@/components/admin/page-header";
 import { ErrorState } from "@/components/admin/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { isUuid, requirePermission } from "@/lib/administration/access";
+import { isUuid, requireAnyPermission } from "@/lib/administration/access";
 import { logServerError } from "@/lib/api/log";
 import {
+  EMAIL_PERMISSIONS,
   filterOptions,
   getCampaign,
   listTemplates,
@@ -19,9 +20,15 @@ import { STATUS_LABELS } from "../labels";
 import type { TemplateRow } from "../template-list";
 import { Composer, type FilterOptions } from "./composer";
 import { CampaignProgress } from "./campaign-progress";
+import { DraftView } from "./draft-view";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * One message (ADR 0028). A draft opens in the editor for composers of its scope and read-only for
+ * everyone else who can see it; a queued or sent message shows its progress, with Stop sending for
+ * senders of its scope.
+ */
 export default async function EmailMessagePage({
   params,
 }: {
@@ -29,13 +36,13 @@ export default async function EmailMessagePage({
 }) {
   const [{ id }, actor] = await Promise.all([
     params,
-    requirePermission("email.send"),
+    requireAnyPermission(...EMAIL_PERMISSIONS),
   ]);
   if (!actor)
     return (
       <ErrorState
-        title="The Email Centre needs the Email Centre permission"
-        description="It is assigned explicitly under Administration → Permissions."
+        title="The Email Centre needs an Email Centre permission"
+        description="Viewing, composing, sending and templates are assigned under Administration → Permissions."
       />
     );
   if (!isUuid(id)) notFound();
@@ -48,7 +55,7 @@ export default async function EmailMessagePage({
     const result = await getCampaign(actor.userId, id);
     if (result.code === "NOT_FOUND") notFound();
     if (result.code === "SUCCESS") detail = result as unknown as CampaignDetail;
-    if (detail?.campaign.status === "draft") {
+    if (detail?.campaign.status === "draft" && detail.abilities.edit) {
       const audience = detail.campaign.audience;
       const ids = [...(audience.include ?? []), ...(audience.exclude ?? [])];
       const [opts, saved, named] = await Promise.all([
@@ -65,16 +72,18 @@ export default async function EmailMessagePage({
     if (error && typeof error === "object" && "digest" in error) throw error;
     logServerError("email_message_failed", error);
   }
-  if (!detail || (detail.campaign.status === "draft" && !options))
+  const editing = detail?.campaign.status === "draft" && detail.abilities.edit;
+  if (!detail || (editing && !options))
     return (
       <ErrorState
         title="This message is unavailable"
         description="It could not be loaded. Try again shortly."
       />
     );
-  const { campaign } = detail;
+  const { campaign, abilities } = detail;
   const subject =
     campaign.subjectEn || campaign.subjectAr || "Untitled message";
+  const scope = campaign.committee ?? "the Society";
 
   return (
     <section
@@ -91,17 +100,19 @@ export default async function EmailMessagePage({
       </div>
       <AdminPageHeader
         headingId="email-message-title"
-        title={campaign.status === "draft" ? "Write a message" : subject}
+        title={editing ? "Write a message" : subject}
         description={
-          campaign.status === "draft"
+          editing
             ? "Choose who receives it, write it in English, Arabic or both, preview it, send yourself a test, then confirm the exact recipient count."
-            : `Queued ${campaign.queuedAt ? new Date(campaign.queuedAt).toLocaleString("en-GB", { timeZone: "Asia/Muscat" }) : ""}${campaign.queuedByEmail ? ` by ${campaign.queuedByEmail}` : ""}.`
+            : campaign.status === "draft"
+              ? `A draft from ${scope}. Only composers of its scope can change it.`
+              : `From ${scope}. Queued ${campaign.queuedAt ? new Date(campaign.queuedAt).toLocaleString("en-GB", { timeZone: "Asia/Muscat" }) : ""}${campaign.queuedByEmail ? ` by ${campaign.queuedByEmail}` : ""}.`
         }
         context={
           <Badge variant="outline">{STATUS_LABELS[campaign.status]}</Badge>
         }
       />
-      {campaign.status === "draft" ? (
+      {editing ? (
         <Composer
           campaign={campaign}
           options={options!}
@@ -112,8 +123,11 @@ export default async function EmailMessagePage({
               ? { enabled: true, reason: null }
               : { enabled: false, reason: config.reason }
           }
+          abilities={abilities}
           actorEmail={actor.email}
         />
+      ) : campaign.status === "draft" ? (
+        <DraftView campaign={campaign} />
       ) : (
         <CampaignProgress
           initial={detail}

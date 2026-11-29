@@ -98,13 +98,14 @@ to `anon` and `authenticated`.
 
 ## Triggers
 
-| Trigger                                    | Table                                               | Function                                    | Effect                                                                              |
-| ------------------------------------------ | --------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `events_committee_not_archived`            | `public.events` (insert, update of `committee_id`)  | `private.reject_archived_committee`         | Refuses events in an archived committee                                             |
-| `administrative_access_revocation_kind`    | `public.administrative_access` (update)             | `private.keep_revocation_kind`              | Keeps `revocation_kind` consistent with `revoked_at`                                |
-| `membership_document_removed`              | `private.membership_documents` (after delete)       | `private.queue_removed_membership_document` | Queues the Storage object in `membership_storage_deletions` in the same transaction |
-| `squ_verification_document_removed` (0033) | `private.squ_verification_documents` (after delete) | `private.queue_removed_membership_document` | The same, for SQU verification evidence                                             |
-| `uc02_audit_update_guard`                  | `private.uc02_audit` (update)                       | `private.guard_audit_update`                | Allows only the erasure pseudonymization; refuses every other update                |
+| Trigger                                             | Table                                                       | Function                                    | Effect                                                                                                                                                    |
+| --------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events_committee_not_archived`                     | `public.events` (insert, update of `committee_id`)          | `private.reject_archived_committee`         | Refuses events in an archived committee                                                                                                                   |
+| `administrative_access_revocation_kind`             | `public.administrative_access` (update)                     | `private.keep_revocation_kind`              | Keeps `revocation_kind` consistent with `revoked_at`                                                                                                      |
+| `membership_document_removed`                       | `private.membership_documents` (after delete)               | `private.queue_removed_membership_document` | Queues the Storage object in `membership_storage_deletions` in the same transaction                                                                       |
+| `squ_verification_document_removed` (0033)          | `private.squ_verification_documents` (after delete)         | `private.queue_removed_membership_document` | The same, for SQU verification evidence                                                                                                                   |
+| `registrations_certificate_after_attendance` (0042) | `public.registrations` (after insert, update of `attended`) | `private.cert_after_attendance`             | When attendance becomes true for an event with automatic certificates on, creates a `processing` certificate; errors are caught and audited, never raised |
+| `uc02_audit_update_guard`                           | `private.uc02_audit` (update)                               | `private.guard_audit_update`                | Allows only the erasure pseudonymization; refuses every other update                                                                                      |
 
 ## Supabase Auth relationships
 
@@ -192,15 +193,26 @@ longer called by the application, which uses `register_event_guest`.
 
 ### Attendance
 
-| Routine                     | Security definer | `app_runtime` may execute | Called from                          |
-| --------------------------- | ---------------- | ------------------------- | ------------------------------------ |
-| `checkin_code`              | no               | no (internal)             | other routines, triggers or policies |
-| `checkin_window`            | no               | no (internal)             | other routines, triggers or policies |
-| `confirm_member_attendance` | yes              | yes                       | `lib/event-management/server.ts`     |
-| `get_member_event`          | yes              | yes                       | `lib/event-management/server.ts`     |
-| `list_event_attendance`     | yes              | yes                       | `lib/event-management/server.ts`     |
-| `manage_event_checkin`      | yes              | yes                       | `lib/event-management/server.ts`     |
-| `record_manual_attendance`  | yes              | yes                       | `lib/event-management/server.ts`     |
+| Routine                     | Security definer | `app_runtime` may execute | Called from                           |
+| --------------------------- | ---------------- | ------------------------- | ------------------------------------- |
+| `attendance_row_matches`    | no               | no (internal)             | other routines, triggers or policies  |
+| `attendance_state`          | no               | no (internal)             | other routines, triggers or policies  |
+| `checkin_code`              | no               | no (internal)             | other routines, triggers or policies  |
+| `checkin_window`            | no               | no (internal)             | other routines, triggers or policies  |
+| `confirm_member_attendance` | yes              | yes                       | `lib/event-management/server.ts`      |
+| `get_member_event`          | yes              | yes                       | `lib/event-management/server.ts`      |
+| `issue_member_pass`         | yes              | yes                       | `lib/event-management/server.ts`      |
+| `list_attendance_history`   | yes              | yes                       | `lib/event-management/server.ts`      |
+| `list_event_attendance`     | yes              | yes                       | `lib/event-management/server.ts`      |
+| `manage_attendance_session` | yes              | yes                       | `lib/event-management/server.ts`      |
+| `manage_event_checkin`      | yes              | yes                       | previous Core release (0030 contract) |
+| `member_pass_code`          | yes              | no (internal)             | other routines, triggers or policies  |
+| `record_manual_attendance`  | yes              | yes                       | `lib/event-management/server.ts`      |
+| `record_member_checkin`     | yes              | no (internal)             | other routines, triggers or policies  |
+| `scan_member_pass`          | yes              | yes                       | `lib/event-management/server.ts`      |
+
+Since 0041 (ADR 0032), `private.member_pass_keys` holds the pass key: forced RLS, owner policy
+only, no grants to any API role.
 
 ### Member profile
 
@@ -359,6 +371,49 @@ called only after Core authorized the caller: `email_claim_deliveries` (rechecks
 `email.send` and each recipient's eligibility, leases with `FOR UPDATE SKIP LOCKED`),
 `email_complete_delivery`, `email_record_event`, `email_unsubscribe`. The member's own:
 `get_own_email_preferences`, `set_own_email_preferences`.
+
+### Certificates (0042, ADR 0033)
+
+Every `cert_*` routine is owned by `uc02_routine_owner`, and `EXECUTE` is revoked from `PUBLIC`,
+`anon`, `authenticated`, `app_runtime`, `app_maintenance` and `service_role` before the runtime
+entry points are granted to `app_runtime` again. The tables have forced RLS, an owner-only policy
+and no grants; the migration's self-check fails if `app_runtime` can read
+`private.issued_certificates`, if `anon` or `authenticated` can execute a certificate routine, or
+if the attendance trigger is missing.
+
+Internal: `cert_can`, `cert_template_can`, `cert_visible` (permission predicates),
+`cert_category_label`, `cert_random_suffix`, `cert_next_number`, `cert_build_fields`,
+`cert_create`, `cert_template_json`, `cert_row_json`, `cert_render_json`, `cert_audit`,
+`cert_design_valid` (also a check constraint), and the trigger function `cert_after_attendance`.
+
+Runtime with an actor, each checking its `certificates.*` permission for the committee concerned:
+`cert_settings_get`, `cert_settings_save`, `cert_overview`, `cert_history`,
+`cert_templates_list`, `cert_template_get`, `cert_template_version_design`,
+`cert_template_create`, `cert_template_save`, `cert_template_publish`, `cert_template_archive`,
+`cert_template_duplicate`, `cert_template_load_version`, `cert_issue_options`,
+`cert_event_recipients`, `cert_project_recipients`, `cert_member_search`, `cert_issue`,
+`cert_batch_progress`, `cert_list`, `cert_get`, `cert_revoke`, `cert_reissue`, `cert_retry`,
+`cert_resend`, `cert_event_settings_save` (all from [`lib/certificates/server.ts`](../../lib/certificates/server.ts)).
+The member's own: `cert_member_list` (also links certificates sent to the confirmed sign-in
+email), `cert_member_render`. Without an actor, called only after Core authorized the request:
+`cert_process_claim` and `cert_process_complete` (rendering leases, `FOR UPDATE SKIP LOCKED`),
+`cert_email_claim` and `cert_email_complete`, `cert_link_create` and `cert_link_resolve` (a
+token's SHA-256 only), and the public `cert_verify` (number and client address; 60 per address per
+ten minutes, serialized per address with an advisory lock).
+
+Replaced: `purge_member_data` (also revokes and anonymizes certificates and deletes their links),
+`event_deletion_summary` and `project_deletion_summary` (`CERTIFICATES_EXIST`).
+
+### Member filters and public leadership (0043, ADR 0034)
+
+Internal: `audience_member_ids` (the members an audience's filters select, before email
+eligibility) and `audience_filter_options` (the filters' values), used by
+`email_audience_members` and `email_filter_options` (replaced with the same output) and by the new
+routines. Runtime: `cert_member_filter_options` and `cert_member_audience` (each checking
+`certificates.issue` in any scope), and, without an actor, `public_leadership` (names, positions
+and photo versions of current leaders in live committees and active teams) and
+`public_leader_photo_key` (a photo key only while the member leads). The migration's self-check fails
+if the runtime can call the internal ones or `anon`/`authenticated` can call the public ones.
 
 ### Projects
 

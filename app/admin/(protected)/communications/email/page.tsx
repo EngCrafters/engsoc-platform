@@ -21,9 +21,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requirePermission } from "@/lib/administration/access";
+import { requireAnyPermission } from "@/lib/administration/access";
 import { logServerError } from "@/lib/api/log";
+import { can, canAny } from "@/lib/auth/permissions";
 import {
+  EMAIL_PERMISSIONS,
   listCampaigns,
   listTemplates,
   type CampaignStatus,
@@ -46,21 +48,25 @@ type CampaignRow = {
   recipientCount: number | null;
   counts: DeliveryCounts | null;
   haltReason: string | null;
+  committee: string | null;
 };
 
 /**
- * Communications → Email Centre (ADR 0028): messages to eligible members across all committees and
- * teams, for holders of the Email Centre permission.
+ * Communications → Email Centre (ADR 0028, permissions ADR 0035): messages to eligible members of
+ * the Society or of one committee, for holders of an Email Centre permission. Each person sees the
+ * messages of their scope, and the actions their permissions allow.
  */
 export default async function EmailCentrePage() {
-  const actor = await requirePermission("email.send");
+  const actor = await requireAnyPermission(...EMAIL_PERMISSIONS);
   if (!actor)
     return (
       <ErrorState
-        title="The Email Centre needs the Email Centre permission"
-        description="It is assigned explicitly under Administration → Permissions."
+        title="The Email Centre needs an Email Centre permission"
+        description="Viewing, composing, sending and templates are assigned under Administration → Permissions."
       />
     );
+  const canCompose = canAny(actor, "email.compose");
+  const canManage = can(actor, "email.manage");
   const config = emailConfiguration();
   let campaigns: CampaignRow[] | null = null;
   let templates: TemplateRow[] = [];
@@ -87,14 +93,16 @@ export default async function EmailCentrePage() {
       <AdminPageHeader
         headingId="email-title"
         title="Email Centre"
-        description="Write to eligible members across all committees and teams. Each member receives an individual message; unsubscribed and suppressed addresses are always left out."
+        description="Write to eligible members of the Society or of your committee. Each member receives an individual message; unsubscribed and suppressed addresses are always left out."
         actions={
-          <form action={createDraftAction}>
-            <Button type="submit">
-              <MailPlus aria-hidden="true" data-icon="inline-start" />
-              New message
-            </Button>
-          </form>
+          canCompose ? (
+            <form action={createDraftAction}>
+              <Button type="submit">
+                <MailPlus aria-hidden="true" data-icon="inline-start" />
+                New message
+              </Button>
+            </form>
+          ) : null
         }
       />
       {config.sending ? null : (
@@ -120,14 +128,19 @@ export default async function EmailCentrePage() {
             <EmptyState
               icon={Mail}
               title="No messages yet"
-              description="Start a new message to choose an audience and write it in English, Arabic or both."
+              description={
+                canCompose
+                  ? "Start a new message to choose an audience and write it in English, Arabic or both."
+                  : "Messages in your scope appear here once someone writes one."
+              }
             />
           ) : (
             <div className="overflow-x-auto rounded-lg border">
-              <Table className="min-w-[44rem]">
+              <Table className="min-w-[50rem]">
                 <TableHeader className="bg-muted/50">
                   <TableRow>
                     <TableHead>Subject</TableHead>
+                    <TableHead>From</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Recipients</TableHead>
                     <TableHead className="text-right">Accepted</TableHead>
@@ -146,6 +159,9 @@ export default async function EmailCentrePage() {
                         >
                           {c.subject || "Untitled message"}
                         </Link>
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {c.committee ?? "Society"}
                       </TableCell>
                       <TableCell>
                         <Badge
@@ -190,10 +206,13 @@ export default async function EmailCentrePage() {
           <CardDescription>
             Reusable subjects and messages. Load one into a draft from the
             message editor.
+            {canManage
+              ? ""
+              : " Managing templates needs the Manage email templates permission."}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <TemplateList templates={templates} />
+          <TemplateList templates={templates} canManage={canManage} />
         </CardContent>
       </Card>
     </section>

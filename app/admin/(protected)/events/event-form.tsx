@@ -228,12 +228,7 @@ export function EventForm({
                 name="eventDate"
                 type="datetime-local"
                 disabled={archived}
-                readOnly={
-                  past ||
-                  Boolean(
-                    event && event.confirmedCount + event.waitlistedCount > 0
-                  )
-                }
+                readOnly={past}
                 required
                 defaultValue={event ? muscatDateTimeValue(event.eventDate) : ""}
                 className="h-10 w-full sm:w-72"
@@ -245,7 +240,9 @@ export function EventForm({
                 </p>
               ) : eventStatus === "published" || eventStatus === "full" ? (
                 <p className="text-xs text-muted-foreground">
-                  While registrations exist, the event date cannot be moved.
+                  {event && event.confirmedCount + event.waitlistedCount > 0
+                    ? `Moving the date keeps every registration and attendance record. The ${event.confirmedCount + event.waitlistedCount} confirmed and waitlisted participant${event.confirmedCount + event.waitlistedCount === 1 ? " is" : "s are"} emailed the new date. `
+                    : ""}
                   Capacity cannot be reduced below confirmed registrations.
                 </p>
               ) : eventStatus === "past" ? (

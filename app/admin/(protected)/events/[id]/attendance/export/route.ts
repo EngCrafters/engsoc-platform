@@ -2,6 +2,16 @@ import { getManagerContext } from "@/lib/auth/manager";
 import { isUuid } from "@/lib/admin-events/types";
 import { isSameOriginPost } from "@/lib/security/request-origin";
 import { listAttendance } from "@/lib/event-management/server";
+import { workbook } from "@/lib/event-management/xlsx";
+const XLSX_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const muscat = (iso: string | null) =>
+  iso
+    ? new Date(new Date(iso).getTime() + 4 * 3600_000)
+        .toISOString()
+        .slice(0, 16)
+        .replace("T", " ")
+    : "";
 const fail = (status: number) =>
   new Response("Attendance export unavailable. Refresh and try again.", {
     status,
@@ -23,8 +33,14 @@ export async function POST(
   const body = await request.text();
   if (body.length > 4096) return fail(413);
   const form = new URLSearchParams(body);
-  if (form.getAll("filter").length !== 1 || form.getAll("search").length !== 1)
+  if (
+    form.getAll("filter").length !== 1 ||
+    form.getAll("search").length !== 1 ||
+    form.getAll("format").length > 1
+  )
     return fail(400);
+  const format = form.get("format") ?? "csv";
+  if (format !== "csv" && format !== "xlsx") return fail(400);
   try {
     const data = await listAttendance(
       manager.userId,
@@ -33,7 +49,8 @@ export async function POST(
       form.get("search")!,
       0,
       10000,
-      true
+      true,
+      format
     );
     if (data.code !== "SUCCESS")
       return fail(
@@ -43,6 +60,50 @@ export async function POST(
             ? 413
             : 400
       );
+    if (format === "xlsx") {
+      // Oman time for people reading the sheet; every cell is text, so nothing is evaluated.
+      const file = workbook(
+        "Attendance",
+        [
+          [
+            "Name",
+            "Email",
+            "Admission",
+            "Registration",
+            "Attendance",
+            "Method",
+            "Checked in (Oman time)",
+            "Registered (Oman time)",
+          ],
+          ...data.rows.map((r) => [
+            r.name,
+            r.email,
+            r.walkIn ? "Walk-in" : "Registered",
+            r.status,
+            r.attended ? "Attended" : "Not checked in",
+            r.method === "qr"
+              ? "Event QR"
+              : r.method === "pass"
+                ? "Member pass"
+                : r.method === "manual"
+                  ? "Manual"
+                  : "",
+            muscat(r.checkedInAt),
+            muscat(r.registeredAt),
+          ]),
+        ],
+        [28, 32, 12, 14, 16, 14, 22, 22]
+      );
+      if (file.length > 10 * 1024 * 1024) return fail(413);
+      return new Response(new Uint8Array(file), {
+        headers: {
+          "content-type": XLSX_TYPE,
+          "content-disposition": `attachment; filename="attendance-${id}.xlsx"`,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
     const lines = [
       [
         "Name",
@@ -52,6 +113,7 @@ export async function POST(
         "Method",
         "Checked in (UTC)",
         "Registered (UTC)",
+        "Admission",
       ],
       ...data.rows.map((r) => [
         r.name,
@@ -61,6 +123,7 @@ export async function POST(
         r.method ?? "",
         r.checkedInAt ?? "",
         r.registeredAt,
+        r.walkIn ? "walk-in" : "registered",
       ]),
     ];
     const csv =

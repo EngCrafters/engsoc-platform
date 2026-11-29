@@ -15,3 +15,12 @@ The browser:
 6. asks for a correction to a verified field, which a reviewer approves on the dashboard;
 7. refreshes and finds everything persisted, then signs out back to the original navbar;
 8. checks the Community menu in both states, the API's authorization, and Arabic at phone width.
+
+Other specs in this folder cover leadership, permissions and the Email Centre, membership
+settings, smart attendance and certificates. `certificates.spec.ts` (ADR 0033) designs a template
+in the studio (drag and drop, fields, undo and redo, a background, save, reload, publish, load a
+version), issues to one person and to an Excel list, turns on automatic attendance certificates
+as a committee manager, checks in a member with the event QR, and follows the certificate to the
+member's profile, the Certificates Center, an external recipient's link, public verification by
+QR and number, a reissue and a revocation. Run it with `EVENT_FLOW_EMAIL=test` to send its emails
+through the recording test adapter.

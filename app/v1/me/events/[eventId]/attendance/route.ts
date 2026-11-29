@@ -1,4 +1,5 @@
 import { logServerError } from "@/lib/api/log";
+import { scheduleCertificateWork } from "@/lib/certificates/process";
 import {
   memberPreflight,
   memberRequest,
@@ -53,11 +54,16 @@ export async function POST(request: Request, { params }: Context) {
       auth.cors!
     );
   try {
-    return memberResult(
-      await confirmAttendance(auth.actor!, eventId, value.challenge),
-      auth.requestId!,
-      auth.cors!
+    const result = await confirmAttendance(
+      auth.actor!,
+      eventId,
+      value.challenge
     );
+    // ADR 0033: an event with automatic certificates issued one in the same transaction; finish
+    // its PDF (and email) after answering, so attendance never waits for it.
+    if (result.code === "SUCCESS" && !result.alreadyAttended)
+      scheduleCertificateWork(5);
+    return memberResult(result, auth.requestId!, auth.cors!);
   } catch (error) {
     logServerError("member_attendance_failed", error, auth.requestId);
     return problem("service-unavailable", auth.requestId!, {

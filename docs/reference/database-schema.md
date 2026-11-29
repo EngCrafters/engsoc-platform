@@ -109,6 +109,7 @@ erDiagram
     registration_status status
     boolean attended
     text checkin_method
+    boolean walk_in
   }
 ```
 
@@ -164,6 +165,38 @@ erDiagram
     int approved_revision
     int published_revision
     jsonb published_content
+  }
+```
+
+### Certificates (0042)
+
+```mermaid
+erDiagram
+  committees |o--o{ certificate_templates : "owner (NULL: the Society)"
+  committee_teams |o--o{ certificate_templates : "team (optional)"
+  certificate_templates ||--o{ certificate_template_versions : "published versions"
+  certificate_template_versions ||--o{ certificate_batches : "issued with"
+  certificate_batches ||--o{ issued_certificates : "one per recipient"
+  certificate_template_versions ||--o{ issued_certificates : "frozen version"
+  events |o--o{ issued_certificates : "event (optional)"
+  projects |o--o{ issued_certificates : "project (optional)"
+  registrations |o--o{ issued_certificates : "attendance (optional)"
+  members |o--o{ issued_certificates : "recipient (NULL: external)"
+  issued_certificates |o--o| issued_certificates : "replaces / replaced_by"
+  issued_certificates ||--o{ certificate_links : "external download links"
+  events ||--o| certificate_event_settings : "automatic attendance certificates"
+  issued_certificates {
+    uuid id PK
+    text number UK
+    uuid batch_id FK
+    uuid template_version_id FK
+    uuid member_id FK
+    text recipient_email
+    jsonb fields
+    text dedupe_key
+    text status
+    text delivery
+    text email_status
   }
 ```
 
@@ -329,7 +362,7 @@ nothing.
   stored): draft → review → approved → published ↔ full; past once `event_date` passes; archived
   ↔ restored.
 
-#### `public.registrations` (0000, with nullable `member_id` per ADR 0004; status and supersession 0003; phone 0028; check-in method 0030)
+#### `public.registrations` (0000, with nullable `member_id` per ADR 0004; status and supersession 0003; phone 0028; check-in method 0030; walk-ins 0041)
 
 | Column           | Type                | Null | Default             |
 | ---------------- | ------------------- | ---- | ------------------- |
@@ -345,28 +378,42 @@ nothing.
 | `superseded_by`  | uuid                | yes  |                     |
 | `attendee_phone` | text                | yes  |                     |
 | `checkin_method` | text                | yes  |                     |
+| `walk_in`        | boolean             | no   | `false`             |
 
 - **Attendee fields:** the email is stored lower-cased and trimmed, at most 254 characters; the
   name is 1–200 characters after trimming; the phone is in international format.
 - **Supersession:** status `superseded` exactly when `superseded_by` is set, and never by itself.
-- **Check-in:** `checkin_method` is `qr` or `manual` and requires `attended`.
+- **Check-in:** `checkin_method` is `qr`, `manual` or `pass` (an organizer scanned the member's
+  pass, 0041) and requires `attended`.
+- **Walk-ins** (0041, ADR 0032): `walk_in` marks a member admitted under open attendance without
+  a seat; such a row is never `waitlisted`.
 - **Partial unique indexes** (active statuses `confirmed` and `waitlisted`): one active
   registration per `(event_id, attendee_email)`, and one per `(event_id, member_id)` when linked.
 - **Ordering:** the index `(event_id, status, registered_at, id)` serves FIFO waitlist order and
   paging.
 
-#### `private.event_checkin_sessions` (0028; per-minute codes 0030)
+#### `private.event_checkin_sessions` (0028; per-minute codes 0030; settings 0041)
 
-| Column        | Type        | Null | Default |
-| ------------- | ----------- | ---- | ------- |
-| `event_id`    | uuid        | no   |         |
-| `is_open`     | boolean     | no   | `false` |
-| `closes_at`   | timestamptz | yes  |         |
-| `code_secret` | text        | yes  |         |
+| Column        | Type        | Null | Default                 |
+| ------------- | ----------- | ---- | ----------------------- |
+| `event_id`    | uuid        | no   |                         |
+| `is_open`     | boolean     | no   | `false`                 |
+| `closes_at`   | timestamptz | yes  |                         |
+| `code_secret` | text        | yes  |                         |
+| `mode`        | text        | no   | `registration_required` |
+| `opens_at`    | timestamptz | yes  |                         |
+| `paused_at`   | timestamptz | yes  |                         |
 
 Primary key and foreign key `event_id`. An open session requires `closes_at` and a 64-hex
-`code_secret`. Codes are `sha256(secret || ':' || minute)` (`private.checkin_code`), so they are
-never stored.
+`code_secret`; `opens_at` is before `closes_at`; a closed session has no `opens_at` or
+`paused_at` and keeps its `mode` (`open` or `registration_required`). Codes are
+`sha256(secret || ':' || minute)` (`private.checkin_code`), so they are never stored.
+
+#### `private.member_pass_keys` (0041)
+
+One row (`id = 1`): `secret` (64 hex, random at migration time) and `created_at`. Forced RLS with
+the routine-owner policy and no grants. A member pass code is the first 128 bits of
+`sha256(secret || ':pass:' || member || ':' || minute)` (`private.member_pass_code`).
 
 #### `public.registration_attempts` (0001) and `private.member_registration_attempts` (0030)
 
@@ -377,8 +424,9 @@ hour.
 #### `public.certificates` (0000)
 
 `id`, `registration_id` (unique, foreign key to `registrations`), `issued_at`,
-`certificate_url`. No implemented code issues certificates. An existing certificate blocks
-permanent deletion of its event.
+`certificate_url`. The original data model's placeholder; nothing writes it. Certificates are
+`private.issued_certificates` (0042, below). A row here still blocks permanent deletion of its
+event.
 
 ### Membership
 
@@ -553,7 +601,7 @@ Additive; existing rows are unchanged. Private tables under forced RLS, owned by
 
 | Table or change                                      | Rule                                                                                                                                                                                                                                  |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `private.permission_catalog`                         | One row per permission: `key`, `area`, `label_en`, `description_en`, `scopable`, `sort_order`. 34 rows, seeded by the migration.                                                                                                      |
+| `private.permission_catalog`                         | One row per permission: `key`, `area`, `label_en`, `description_en`, `scopable`, `sort_order`. 34 rows seeded by the migration; 0042 adds the nine `certificates.*` (43).                                                             |
 | `private.access_level_permissions`                   | `(access_level, permission)` primary key, `scope` `all` or `own` (`own` only for `COMMITTEE_MANAGER`). The fixed meaning of each personal level.                                                                                      |
 | `private.group_permissions`                          | A committee's (`committee_id`) or a team's (`team_id`, cascade on team deletion) configuration: one row per granted permission with `scope`, `granted_by`, `granted_at`. Exactly one of the two ids; unique per group and permission. |
 | `organizational_positions.max_holders_per_committee` | New: holders per position at committee level, initialised from `max_holders_per_team`, which is now the per-team limit only. `NULL`: no limit.                                                                                        |
@@ -573,6 +621,30 @@ Additive. Private tables under forced RLS.
 
 Indexes for the audience filters: `members (category, institution_id)`, `members (major)`, GIN on
 `members.interests`, `membership_applications (member_id)` and active appointments by member.
+
+### Certificates (0042, ADR 0033)
+
+Additive. Private tables under forced RLS with an owner-only policy and no grants; Core uses the
+`private.cert_*` routines.
+
+| Table                                       | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `private.certificate_settings`              | One row (`id = 1`): `number_prefix` (default `ES`, 1–10 capitals or digits, starting with a letter), `sequence_digits` (3–8, default 4), `default_delivery` (`profile` or `profile_email`), `external_link_days` (1–365, default 30), `allow_external` (default true), `signatory_name`, `signatory_title`.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `private.certificate_sequences`             | `(year, last)`: the per-year sequence for numbers, taken under a row lock.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `private.certificate_templates`             | `name`, `description`, `category` (`participation`, `attendance`, `completion`, `appreciation`, `achievement`, `recognition`, `other`), `committee_id` (NULL: a Society template), `team_id` (requires a committee), `status` (`draft`, `published`, `archived`), `draft` (jsonb, checked by `private.cert_design_valid`), `revision`, `published_version`, `draft_changed`, creator and editor.                                                                                                                                                                                                                                                                                                                                                      |
+| `private.certificate_template_versions`     | `(template_id, version)` unique: the published design, name and category, who published it and when. Never updated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `private.certificate_batches`               | One issuing action: `kind` (`event`, `project`, `individual`, `bulk`, `automatic`), the template version, committee, event or project, `delivery`, `title`, `values` (jsonb, at most 8,000 bytes), `created_by` (NULL exactly for `automatic`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `private.issued_certificates`               | One certificate: `number` (unique, `PREFIX-YY-SEQ-XXXXX`), batch, template version, committee, event, project, registration, `member_id` and/or `recipient_email`, `recipient_name`, `role`, `fields` (the frozen values), `dedupe_key` (unique among `processing` and `issued`), `status` (`processing`, `issued`, `failed`, `revoked`), `attempts`, `lease_until`, `last_error`, `delivery`, `email_status` (`none`, `queued`, `sent`, `failed`, `skipped`), `email_attempts`, `email_round`, `email_lease_until`, `email_error`, `email_sent_at`, `issued_at`, `revoked_at`, `revoked_by`, `revocation_reason`, `replaces_id`, `replaced_by_id`. A certificate that is not revoked names a member or an email; only a revoked one can be replaced. |
+| `private.certificate_links`                 | An external recipient's download link: `certificate_id`, `token_hash` (SHA-256 of a 256-bit token, unique), `expires_at`. The token itself is never stored.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `private.certificate_event_settings`        | Per event (cascade on event deletion): `template_id`, `enabled`, `delivery`, `title`, who changed it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `private.certificate_verification_attempts` | `(ip_address, created_at)` for the public verification limit; rows older than an hour are deleted on use.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+Trigger `registrations_certificate_after_attendance` (AFTER INSERT OR UPDATE OF `attended` on
+`public.registrations`) calls `private.cert_after_attendance()`: when attendance becomes true for
+an event whose automation is on, it creates an `automatic` batch and a `processing` certificate,
+and catches any error (audited as `certificate.failed`). The deletion summaries of events and
+projects report `CERTIFICATES_EXIST` for any certificate or batch; `purge_member_data` revokes and
+anonymizes the person's certificates and deletes their links.
 
 ### Projects (0029)
 
@@ -644,7 +716,8 @@ Indexes for the audience filters: `members (category, institution_id)`, `members
     `membership.rejected`, `membership.activated`, `membership.document_viewed`,
     `membership.policy_changed`, `membership.account_linked`;
   - attendance: `attendance.session_changed`, `attendance.confirmed`, `attendance.exported`,
-    `attendance.manual_confirmed`, `attendance.manual_reverted`;
+    `attendance.manual_confirmed`, `attendance.manual_reverted`, and since 0041
+    `attendance.settings_changed`, `attendance.walk_in`, `attendance.pass_scanned`;
   - members: `member.phone_updated`, `member.profile_updated`, `member.photo_changed`,
     `member.email_synced`, `member.change_requested`, `member.change_decided`;
   - committees: `committee.created`, `committee.updated`, `committee.archived`,
@@ -674,11 +747,11 @@ referenced member (ADR 0024).
 
 ## Authoritative sources and drift
 
-| Source                                                             | Authority                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db/migrations/*.sql` with `meta/_journal.json`                    | **Authoritative** for tables, constraints, routines, policies and grants                                                                                                                                                                                                                                                                                                                                                              |
-| [`db/schema.ts`](../../db/schema.ts)                               | Partial Drizzle model for typing and generated migrations. It models `auth.users` (stub), `committees`, `members`, `administrative_access`, `events`, `registrations`, `certificates`, `archive_items`, `mentorship_connections`, `registration_attempts`, `private.event_checkin_sessions`, `private.member_registration_attempts`, `private.projects`, `private.project_media`, `private.project_history` and `private.uc02_audit`. |
-| [`docs/UC-02_Data_and_Security.md`](../UC-02_Data_and_Security.md) | The UC-02 target contract (events and registrations), now historical for later migrations                                                                                                                                                                                                                                                                                                                                             |
+| Source                                                             | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db/migrations/*.sql` with `meta/_journal.json`                    | **Authoritative** for tables, constraints, routines, policies and grants                                                                                                                                                                                                                                                                                                                                                                                          |
+| [`db/schema.ts`](../../db/schema.ts)                               | Partial Drizzle model for typing and generated migrations. It models `auth.users` (stub), `committees`, `members`, `administrative_access`, `events`, `registrations`, `certificates`, `archive_items`, `mentorship_connections`, `registration_attempts`, `private.event_checkin_sessions`, `private.member_pass_keys`, `private.member_registration_attempts`, `private.projects`, `private.project_media`, `private.project_history` and `private.uc02_audit`. |
+| [`docs/UC-02_Data_and_Security.md`](../UC-02_Data_and_Security.md) | The UC-02 target contract (events and registrations), now historical for later migrations                                                                                                                                                                                                                                                                                                                                                                         |
 
 Observed drift (**Source**):
 

@@ -122,6 +122,14 @@ scope (the committee itself or one team) cannot both succeed. Closing requests s
 pending requests can still be decided and appointments stay visible. **No step writes `administrative_access`.** A Chief or Assistant Chief has no
 dashboard access unless `/admin/access` grants it separately.
 
+### On the public website (0043, ADR 0034)
+
+`/leadership` on the website draws the tree from `GET /v1/leadership`: the Board Administration's
+leaders in the first two rows, then every live committee with its Chief and Assistant Chief and its
+active teams' leaders, with vacant seats shown. An appointment, a change or a revocation appears
+within about a minute. Each leader links to `/leadership/{memberId}`, their current positions; a
+leader's photo is public only while they lead.
+
 ## Committee and team permissions (0035, ADR 0027)
 
 ```mermaid
@@ -264,20 +272,91 @@ returns `APPROVAL_REQUIRED`.
 
 ### Attendance
 
-1. An organizer opens check-in for a window of at most 12 hours (`manage_event_checkin`
-   `open`). A random secret is stored, and each minute's code is
-   `sha256(secret:minute)`.
-2. Every organizer screen shows the same code. "Rotate" replaces the secret, which revokes all
-   outstanding codes; "close" ends the session.
-3. A member scans a QR code that opens `PUBLIC_WEBSITE_ORIGIN/events/{id}/attendance#checkin=…`,
-   signs in, and presses confirm (`POST /v1/me/events/{id}/attendance`). The code is accepted for
-   the current minute and the two before it.
-4. `confirm_member_attendance` sets `attended`, `checked_in_at` and `checkin_method = 'qr'`, and
-   writes `attendance.confirmed`. Repeats return the original time.
-5. Organizers can record or undo attendance manually for confirmed registrations, never their
-   own, with fixed reasons (`record_manual_attendance`; audit `attendance.manual_*`).
-6. The attendance CSV is limited to 10,000 rows, includes a method column and excludes phone
-   numbers.
+ADRs 0020, 0022 and [0032](../adr/0032-smart-qr-attendance.md); routines in migration 0041.
+
+1. **Settings.** Each event has an attendance mode (`manage_attendance_session` `set_mode`,
+   audited `attendance.settings_changed`): `registration_required` (the default) admits only
+   confirmed registrations; `open` admits any signed-in Society member (confirmed email and a
+   member record).
+2. **Session.** An organizer opens check-in now or schedules it up to 30 days ahead, for at most
+   12 hours (`open` with an opening and closing time; an empty closing time is one hour after
+   opening). A session is closed, scheduled, live or paused; it can be paused, resumed (which
+   issues a new secret) and closed. Each minute's code is `sha256(secret:minute)`, shown only
+   while live; every organizer screen shows the same code, and "Issue new code" replaces the
+   secret, revoking outstanding codes. Changes are audited `attendance.session_changed`.
+3. **Event QR.** A member scans the QR, which opens
+   `PUBLIC_WEBSITE_ORIGIN/events/{id}/attendance#checkin=…`. Signed out, the website keeps the
+   code in `sessionStorage` for at most 3 minutes, sends them to sign in and brings them back.
+   They press confirm (`POST /v1/me/events/{id}/attendance`); the code is accepted for the current
+   minute and the two before it.
+4. **Recording.** `confirm_member_attendance` sets `attended`, `checked_in_at` and
+   `checkin_method = 'qr'` (audit `attendance.confirmed`). In open mode a member without a seat
+   becomes a **walk-in**: a confirmed registration with `walk_in = true`, or their waitlisted row
+   converted (audit `attendance.walk_in`). Registration-required events refuse `NOT_REGISTERED`
+   and `WAITLISTED`. Repeats return the original time and write nothing.
+5. **Member pass.** A member's pass (`GET /v1/me/attendance-pass`, shown on the profile and the
+   attendance page) is `ESSQU-P1.<member id>.<code>`, the code derived per minute from a private
+   key and accepted for three minutes. An organizer scans it in the dashboard (camera or handheld
+   scanner; `scan_member_pass`), recorded with method `pass` and the organizer as the actor
+   (audit `attendance.pass_scanned`, or `attendance.walk_in`). Nobody scans themselves in.
+6. **Corrections.** Organizers record or undo attendance manually for confirmed registrations
+   (walk-ins included), never their own, with fixed reasons (`record_manual_attendance`; audit
+   `attendance.manual_*`).
+7. **Following it.** The dashboard shows registered, attended, absent, walk-ins and waitlisted,
+   the split by method, and refreshes every 5 seconds while live. Exports (CSV or Excel, at most
+   10,000 rows, no phone numbers) are audited with their format; the history lists the event's
+   `attendance.*` audit rows (`list_attendance_history`).
+8. **Certificates.** When the event's automatic attendance certificates are on, recording
+   attendance (any method) also issues an attendance certificate; see below.
+
+## Certificates
+
+[ADR 0033](../adr/0033-certificate-management.md); routines in migration 0042. Independent of
+events: a template or certificate belongs to a committee (or team) or to the Society.
+
+```mermaid
+flowchart LR
+  studio["Template Studio: draft"] -->|publish| version["Template version (immutable)"]
+  version --> issue["Issue: event, project, individual, list"]
+  attendance["Attendance recorded (automation on)"] --> issue
+  issue --> processing["Certificate: processing (number, frozen fields)"]
+  processing -->|render succeeds| issued["Issued: profile, verification"]
+  processing -->|three failures| failed["Failed (retry)"]
+  issued -->|delivery includes email| email["Email queued, sent or failed"]
+  issued -->|revoke| revoked["Revoked"]
+  issued -->|reissue| replaced["Revoked, replaced by a new number"]
+```
+
+1. **Design.** Holders of `certificates.design` (or `certificates.global` for Society templates)
+   create a template from a starter, edit it in the studio and save the draft
+   (`cert_template_save`, revision-guarded). `certificates.publish` publishes it as a new
+   immutable version; later edits change only the draft. Templates can be duplicated, archived and
+   restored, and a version loaded back into the draft.
+2. **Issue.** `cert_issue` creates one batch and one certificate per recipient, each with its
+   number and a frozen copy of every field. Events and projects need `certificates.issue_linked`;
+   individuals and lists (members, external recipients, CSV or Excel) need `certificates.issue`.
+   The Members method finds members with the Email Centre's filters and a search
+   (`cert_member_audience`, ADR 0034) and adds them one by one or all at once.
+   Duplicates of a processing or issued certificate for the same person, activity and role are
+   skipped and reported. The dashboard warns first about fields the template prints that would be
+   empty.
+3. **Produce.** Core renders each certificate once (`cert_process_claim` and
+   `cert_process_complete`): success marks it `issued`; three failures mark it `failed`, which
+   can be retried. PDFs are never stored; every download renders the frozen record again.
+4. **Deliver.** Issued certificates appear on the member's profile and in `/certificates`. With
+   _Profile and email_ (and always for external recipients, who get a link valid for 30 days by
+   default) the email is queued and sent through the Email Centre transport; a failed email never
+   changes the certificate. Certificates sent to an email address that later signs in as a member
+   are linked to that member (`cert_member_list`, audited `certificate.member_linked`).
+5. **Automatic.** With `certificates.automation`, an organizer turns on automatic attendance
+   certificates for an event (template, title, delivery). The registrations trigger issues one in
+   the attendance transaction; Core renders it right after answering.
+6. **Verify.** Anyone opens `/certificates/verify/{number}` (the QR printed on every certificate)
+   and sees whether it is valid, revoked or replaced, with what the certificate shows and never an
+   email.
+7. **Correct.** `certificates.revoke` revokes with a reason, reissues (a new number replaces the
+   old one, optionally on the template's current version) or queues the email again. Every step is
+   audited `certificate.*` and listed in the History tab.
 
 ## Projects
 

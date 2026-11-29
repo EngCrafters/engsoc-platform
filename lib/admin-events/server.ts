@@ -173,7 +173,12 @@ export async function writeAdminEvent(
   const rows =
     routine === "create_event"
       ? await db.execute<{
-          result: { code: string; eventId?: string; revision?: number };
+          result: {
+            code: string;
+            eventId?: string;
+            revision?: number;
+            notices?: number;
+          };
         }>(
           sql`SELECT private.create_event(${values[0]}::uuid, ${values[1]}::uuid, ${values[2]}::text, ${values[3]}::text, ${values[4]}::timestamptz, ${values[5]}::text, ${values[6]}::integer) AS result`
         )

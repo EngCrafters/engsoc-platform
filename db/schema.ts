@@ -20,6 +20,7 @@ import {
   pgSchema,
   text,
   integer,
+  smallint,
   boolean,
   timestamp,
   uuid,
@@ -79,6 +80,10 @@ export const privateSchema = pgSchema("private");
 // A missing row means closed. The secret never leaves the database: routines
 // derive each minute's check-in code from it, so every organizer screen shows
 // the same code; replacing the secret revokes all outstanding codes.
+// ADR 0032: the row also holds the event's attendance settings. mode is
+// registration_required (default) or open; opens_at schedules a session (at
+// most 30 days ahead, 12 hours long); paused_at pauses it. A closed session
+// keeps its mode and clears its times. Codes work only while live.
 export const eventCheckinSessions = privateSchema.table(
   "event_checkin_sessions",
   {
@@ -88,6 +93,9 @@ export const eventCheckinSessions = privateSchema.table(
     isOpen: boolean("is_open").notNull().default(false),
     closesAt: timestamp("closes_at", { withTimezone: true }),
     codeSecret: text("code_secret"),
+    mode: text("mode").notNull().default("registration_required"),
+    opensAt: timestamp("opens_at", { withTimezone: true }),
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
   },
   (table) => [
     check(
@@ -98,8 +106,31 @@ export const eventCheckinSessions = privateSchema.table(
       "event_checkin_sessions_code_secret_check",
       sql`${table.codeSecret} IS NULL OR ${table.codeSecret} ~ '^[0-9a-f]{64}$'`
     ),
+    check(
+      "event_checkin_sessions_mode_check",
+      sql`${table.mode} IN ('open', 'registration_required')`
+    ),
+    check(
+      "event_checkin_sessions_window_check",
+      sql`${table.opensAt} IS NULL OR ${table.closesAt} IS NULL OR ${table.opensAt} < ${table.closesAt}`
+    ),
+    check(
+      "event_checkin_sessions_closed_check",
+      sql`${table.isOpen} OR (${table.opensAt} IS NULL AND ${table.pausedAt} IS NULL)`
+    ),
   ]
 );
+
+// ADR 0032: the private key member passes are derived from (one row). Forced
+// RLS, executor-only policy, no runtime or browser grants: a pass is
+// sha256(key, member, minute), issued and verified inside the database.
+export const memberPassKeys = privateSchema.table("member_pass_keys", {
+  id: smallint("id").primaryKey(),
+  secret: text("secret").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
 
 // ADR 0022: the signed-in registration limiter (per member, ten minutes).
 // Executor-only, forced RLS; rows older than an hour are purged as they age.
@@ -364,7 +395,12 @@ export const registrations = pgTable(
     checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
     // ADR 0022: how attendance was recorded: the member's QR scan or an
     // organizer (audited with a fixed reason). Null when not attended.
+    // ADR 0032 adds 'pass': an organizer scanned the member's own pass.
     checkinMethod: text("checkin_method"),
+    // ADR 0032: admitted at the door under open attendance without a prior
+    // registration (or from the waitlist). A walk-in is a confirmed row, so
+    // attendance, history and certificates keep one record per person.
+    walkIn: boolean("walk_in").notNull().default(false),
     registeredAt: timestamp("registered_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -372,7 +408,11 @@ export const registrations = pgTable(
   (table) => [
     check(
       "registrations_checkin_method_check",
-      sql`${table.checkinMethod} IS NULL OR ${table.checkinMethod} IN ('qr', 'manual')`
+      sql`${table.checkinMethod} IS NULL OR ${table.checkinMethod} IN ('qr', 'manual', 'pass')`
+    ),
+    check(
+      "registrations_walk_in_check",
+      sql`NOT ${table.walkIn} OR ${table.status} <> 'waitlisted'`
     ),
     check(
       "registrations_checkin_method_attended_check",
@@ -416,10 +456,12 @@ export const registrations = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// Certificate — points to Registration only, not to Member or Event
-// directly, since Registration already knows both. See UC-04 and the field
-// note in Technical_Blueprint.pdf on why we don't duplicate those foreign
-// keys here.
+// Certificate — the original ER diagram's placeholder (UC-04): points to
+// Registration only. Nothing writes it. Certificates are issued as
+// private.issued_certificates (ADR 0033, migration 0042), which can also be
+// for projects, individuals and people without a registration; see
+// docs/reference/database-schema.md. The table is kept because an existing
+// row still blocks deleting its event; removing it needs its own decision.
 // ---------------------------------------------------------------------------
 export const certificates = pgTable("certificates", {
   id: uuid("id").primaryKey().defaultRandom(),

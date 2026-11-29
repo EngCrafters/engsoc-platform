@@ -504,6 +504,10 @@ export default async function setup() {
         // ADR 0025: SQU verification evidence, in the same private bucket.
         url.pathname.startsWith(
           "/storage/v1/s3/identity-test/squ-verification/"
+        ) ||
+        // ADR 0033: certificate template backgrounds, in the event bucket.
+        url.pathname.startsWith(
+          "/storage/v1/s3/events-test/certificate-backgrounds/"
         )
       ) {
         if (
