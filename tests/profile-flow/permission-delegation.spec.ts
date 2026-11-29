@@ -137,7 +137,7 @@ test("a committee given full access: its Chief changes other committees, teams, 
         "You hold access through this committee: what you save here also changes your own access."
       )
     ).toBeVisible();
-    await chief.getByLabel("Email Centre", { exact: true }).uncheck();
+    await chief.getByLabel("Send email", { exact: true }).uncheck();
     await chief.getByRole("button", { name: "Save permissions" }).click();
     await expect(chief.getByText("Permissions saved.")).toBeVisible();
     const [own] = await db`SELECT changes FROM private.uc02_audit

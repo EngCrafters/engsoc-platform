@@ -132,12 +132,24 @@ export const createCommittee = (
   call(sql`SELECT private.admin_create_committee(${actor}::uuid, ${input.name}::text,
     ${input.slug}::text, ${input.description}::text) AS result`);
 
+/**
+ * The name and English description; with `nameAr` and `descriptionAr` given (ADR 0036), the
+ * Arabic ones too. Without them the Arabic fields stay as they are.
+ */
 export const updateCommittee = (
   actor: string,
   committee: string,
-  input: { name: string; description: string | null }
+  input: {
+    name: string;
+    description: string | null;
+    arabic?: { nameAr: string | null; descriptionAr: string | null };
+  }
 ) =>
-  call(sql`SELECT private.admin_update_committee(${actor}::uuid, ${committee}::uuid,
+  input.arabic
+    ? call(sql`SELECT private.admin_update_committee(${actor}::uuid, ${committee}::uuid,
+    ${input.name}::text, ${input.arabic.nameAr}::text, ${input.description}::text,
+    ${input.arabic.descriptionAr}::text) AS result`)
+    : call(sql`SELECT private.admin_update_committee(${actor}::uuid, ${committee}::uuid,
     ${input.name}::text, ${input.description}::text) AS result`);
 
 export const setCommitteeArchived = (

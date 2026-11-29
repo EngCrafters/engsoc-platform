@@ -316,6 +316,13 @@
       "when": 1794441600000,
       "tag": "0044_event_reschedule_and_email_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1794528000000,
+      "tag": "0045_committee_enrollment",
+      "breakpoints": true
     }
   ]
 }

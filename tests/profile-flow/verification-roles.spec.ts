@@ -67,8 +67,11 @@ async function apply(
   await web.getByLabel("Password", { exact: true }).fill(password);
   await web.getByLabel("Confirm password", { exact: true }).fill(password);
   await web.getByLabel(/I confirm that these details are mine/).check();
+  await web.getByRole("button", { name: "Continue", exact: true }).click();
+  await web.getByRole("combobox", { name: "Committee" }).click();
+  await web.getByRole("option", { name: /Join the Society only/ }).click();
   await web
-    .getByRole("button", { name: "Submit application", exact: true })
+    .getByRole("button", { name: "Submit registration", exact: true })
     .click();
   await expect(
     web.getByRole("heading", { name: "Application received" })

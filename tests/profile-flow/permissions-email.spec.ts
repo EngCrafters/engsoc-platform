@@ -88,9 +88,13 @@ test("committee permissions reach their leaders, settings are edited by Society 
       "Relations"
     );
     await board.getByLabel("View events", { exact: true }).check();
-    await board.getByLabel("Email Centre", { exact: true }).check();
+    // The Email Centre's permissions (ADR 0035), society-wide for this pilot.
+    await board.getByLabel("View emails", { exact: true }).check();
+    await board.getByLabel("Compose emails", { exact: true }).check();
+    await board.getByLabel("Send email", { exact: true }).check();
     await board.getByLabel("Applies to").first().selectOption("own");
-    await expect(board.getByText("Adds Email Centre")).toBeVisible();
+    await expect(board.getByText("Adds Compose emails")).toBeVisible();
+    await expect(board.getByText("Adds Send email")).toBeVisible();
     await board
       .getByLabel("Note for the audit (optional)")
       .fill("Synthetic: communications pilot.");
@@ -110,7 +114,9 @@ test("committee permissions reach their leaders, settings are edited by Society 
     const stored =
       await db`SELECT permission, scope FROM private.group_permissions WHERE committee_id = ${relations} ORDER BY permission`;
     expect(stored.map((r) => `${r.permission}:${r.scope}`)).toEqual([
+      "email.compose:all",
       "email.send:all",
+      "email.view:all",
       "events.view:own",
     ]);
 
@@ -330,8 +336,11 @@ test("committee permissions reach their leaders, settings are edited by Society 
       `${CORE}/admin/administration/permissions/committee/${relations}`
     );
     await expect(
-      adminPhone.getByLabel("Email Centre", { exact: true })
+      adminPhone.getByLabel("Send email", { exact: true })
     ).toBeChecked();
+    await expect(
+      adminPhone.getByLabel("Manage email templates", { exact: true })
+    ).not.toBeChecked();
     expect(await noHorizontalScroll(adminPhone)).toBe(true);
   } finally {
     // Leave the shared fixtures as later specs expect them.

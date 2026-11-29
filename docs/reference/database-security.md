@@ -363,7 +363,7 @@ than `senior_admin_level` still checks a level directly.
 Internal: `email_audience_members` (the audience query), `email_audience_valid`,
 `email_uuid_list`, `email_text_list`, `email_campaign_counts`, `email_finish_campaigns`.
 
-Runtime, each checking `email.send`: `email_filter_options`, `email_audience_preview`,
+Runtime, each checking `email.send` (split into four permissions by 0044, below): `email_filter_options`, `email_audience_preview`,
 `email_search_members`, `email_member_names`, `email_save_campaign`, `email_list_campaigns`,
 `email_get_campaign`, `email_queue_campaign`, `email_cancel_campaign`, `email_record_test`,
 `email_save_template`, `email_list_templates`, `email_archive_template`. Runtime without an actor,
@@ -414,6 +414,48 @@ routines. Runtime: `cert_member_filter_options` and `cert_member_audience` (each
 and photo versions of current leaders in live committees and active teams) and
 `public_leader_photo_key` (a photo key only while the member leads). The migration's self-check fails
 if the runtime can call the internal ones or `anon`/`authenticated` can call the public ones.
+
+### Committee enrollment at registration (0045, ADR 0036)
+
+`private.committee_join_requests` has forced RLS, an owner-only policy and no grants.
+
+Internal: `enrollment_problem` (whether a committee and team may be chosen now, with the rows
+locked `FOR SHARE`), `registration_committees`, `enrollment_json` and the trigger function
+`committee_registration_default`. Runtime without an actor: `submit_membership_application_v3`
+(0038's checks plus the committee choice; v2 stays granted for the previous release). Replaced
+with their signatures and extra fields: `get_membership_options` (the committees),
+`get_membership_application_status` (the activation mode and the request) and
+`get_membership_application` (the request). Runtime with an actor:
+`admin_set_registration_open` (committees.manage for a committee, teams.manage for a team's
+committee), the six-argument `admin_update_committee` (committees.manage),
+`admin_committee_enrollment` (`can_view_committee`) and `decide_committee_join_request`
+(committees.manage; approval needs a member, writes the roster). The migration's self-check fails
+if Board Administration is open, if the runtime can read the requests table or call the
+internal routines, if `anon` can submit, or if a routine lost its grant.
+
+### Rescheduling and Email Centre scopes (0044, ADR 0035)
+
+`private.event_change_notices` has forced RLS, an owner-only policy and no grants.
+
+Rescheduling. Replaced with the same signatures: `edit_event` (no registrations lock on the date;
+a started event keeps its date and capacity) and `save_event_details` (both answer `notices`).
+Internal: `event_queue_change_notices` (called inside the move's transaction). Runtime:
+`event_change_notice_summary` (`events.view` for the event's committee) and, without an actor,
+called only after Core authorized the worker, `event_change_notice_claim` (skips ended
+registrations, archived events, suppressed addresses and stale dates; leases with
+`FOR UPDATE SKIP LOCKED`) and `event_change_notice_complete` (lease holder only).
+
+Email Centre. Internal: `email_can`, `email_visible`, `email_any` (permission predicates for a
+message's scope), `email_committees`, `email_in_committees`, `email_scope_members` (a committee's
+message reaches its roster and current leaders only) and `email_abilities`. Every runtime
+`email_*` routine is replaced with its signature, each checking its permission for the message's
+scope: `email.view` (any of view, compose or send) to list, read and preview; `email.compose` to
+save drafts, search members and record a test; `email.send` to queue and cancel; `email.manage`
+(society-wide) for templates. New runtime: the five-argument `email_audience_preview` (with the
+scope). `email_claim_deliveries` rechecks the sender's `email.send` for the message's scope and,
+for a committee's message, that each recipient is still one of its members. The migration's
+self-check fails if a holder of `email.send` lacks `email.compose`, if the runtime can read the
+notices table or call the internal routines, or if `anon` can claim notices.
 
 ### Projects
 

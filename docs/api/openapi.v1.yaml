@@ -297,6 +297,18 @@ paths:
                       mechatronics,
                       industrial,
                     ]
+                committee:
+                  type: string
+                  format: uuid
+                  description: |
+                    Since migration 0045 (ADR 0036). A committee id from GET
+                    /membership-options to ask to join; absent for the Society
+                    only. Refused with 422 code `closed` when it no longer
+                    accepts registrations.
+                team:
+                  type: string
+                  format: uuid
+                  description: Only with `committee`, one of its open, active teams.
                 interests:
                   type: array
                   maxItems: 4
@@ -351,6 +363,13 @@ paths:
                           account instead of using Supabase sign-up.
                       statusToken:
                         { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                      enrollment:
+                        type: [object, "null"]
+                        description: Since migration 0045. The committee request this registration made.
+                        properties:
+                          committeeId: { type: string, format: uuid }
+                          teamId: { type: [string, "null"], format: uuid }
+                          status: { type: string, enum: [pending] }
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
@@ -473,6 +492,35 @@ paths:
                       submittedAt: { type: string, format: date-time }
                       decidedAt: { type: [string, "null"], format: date-time }
                       activated: { type: boolean }
+                      accountActivation:
+                        type: string
+                        enum: [email_confirmation, immediate]
+                        description: Since migration 0045. How the account was activated.
+                      enrollment:
+                        type: [object, "null"]
+                        description: |
+                          Since migration 0045 (ADR 0036). The committee request,
+                          `cancelled` when the application was rejected.
+                        properties:
+                          requestId: { type: string, format: uuid }
+                          committeeId: { type: string, format: uuid }
+                          committee:
+                            { $ref: "#/components/schemas/OptionalLocalized" }
+                          teamId: { type: [string, "null"], format: uuid }
+                          team:
+                            oneOf:
+                              - {
+                                  $ref: "#/components/schemas/OptionalLocalized",
+                                }
+                              - { type: "null" }
+                          status:
+                            {
+                              type: string,
+                              enum: [pending, approved, declined, cancelled],
+                            }
+                          createdAt: { type: string, format: date-time }
+                          decidedAt:
+                            { type: [string, "null"], format: date-time }
         "404":
           $ref: "#/components/responses/NotFound"
         "422":
@@ -492,12 +540,14 @@ paths:
     get:
       tags: [Membership]
       operationId: getMembershipOptions
-      summary: The membership form's categories and institutions (ADR 0025)
+      summary: The membership form's choices (ADRs 0025, 0029, 0030, 0036)
       description: |
-        Public reference data from the database: the active categories with
-        whether each asks for an institution (required, optional or none) and
-        an academic year, the listed institutions, and the current consent
-        version. No key; exact-origin CORS; cached for five minutes.
+        Public data from the database: the active categories with whether
+        each asks for an institution (required, optional or none) and an
+        academic year, the listed institutions, the current consent version,
+        the approval and account activation settings, and the committees with
+        their teams. No key; exact-origin CORS. Never cached (`no-store`):
+        administrators change the settings and committees at any time.
       responses:
         "200":
           description: Active categories and institutions, in display order
@@ -532,6 +582,40 @@ paths:
                             name: { $ref: "#/components/schemas/Localized" }
                             country: { type: string, pattern: "^[A-Z]{2}$" }
                       consentVersion: { type: string }
+                      committees:
+                        type: array
+                        description: |
+                          Since migration 0045 (ADR 0036). Live committees,
+                          Board Administration first, each with its active teams.
+                          `open`: accepts registrants; a closed committee may
+                          still have open teams.
+                        items:
+                          type: object
+                          required: [id, slug, name, description, open, teams]
+                          properties:
+                            id: { type: string, format: uuid }
+                            slug: { type: string }
+                            name:
+                              { $ref: "#/components/schemas/OptionalLocalized" }
+                            description:
+                              { $ref: "#/components/schemas/OptionalLocalized" }
+                            open: { type: boolean }
+                            teams:
+                              type: array
+                              items:
+                                type: object
+                                required: [id, name, description, open]
+                                properties:
+                                  id: { type: string, format: uuid }
+                                  name:
+                                    {
+                                      $ref: "#/components/schemas/OptionalLocalized",
+                                    }
+                                  description:
+                                    {
+                                      $ref: "#/components/schemas/OptionalLocalized",
+                                    }
+                                  open: { type: boolean }
                       approval:
                         type: string
                         enum: [automatic, review]
@@ -1643,6 +1727,12 @@ components:
       description: Correlation id, echoed from a valid caller value or generated.
       schema: { type: string }
   schemas:
+    OptionalLocalized:
+      type: object
+      description: Text in English and Arabic; either may be null (ADR 0036).
+      properties:
+        en: { type: [string, "null"] }
+        ar: { type: [string, "null"] }
     Localized:
       type: object
       required: [en, ar]

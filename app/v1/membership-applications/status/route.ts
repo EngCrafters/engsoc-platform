@@ -58,6 +58,9 @@ export async function POST(request: Request): Promise<Response> {
         submittedAt: result.submittedAt,
         decidedAt: result.decidedAt,
         activated: result.activated,
+        // ADR 0030 and 0036: how the account was activated, and the committee request.
+        accountActivation: result.accountActivation,
+        enrollment: result.enrollment,
       },
     },
     { requestId, cacheControl: "no-store", headers: cors }

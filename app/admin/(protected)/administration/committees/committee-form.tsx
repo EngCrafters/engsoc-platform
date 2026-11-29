@@ -34,7 +34,11 @@ const suggestSlug = (name: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);
 
-/** Create a committee, or edit one's name and description. The identifier is fixed. */
+/**
+ * Create a committee, or edit its names and descriptions. The identifier is fixed. The Arabic
+ * name and description (ADR 0036) are edited only when the page loaded them, so a form without
+ * them never clears them.
+ */
 export function CommitteeFormDialog({
   committee,
 }: {
@@ -43,8 +47,11 @@ export function CommitteeFormDialog({
     name: string;
     slug: string;
     description: string | null;
+    nameAr?: string | null;
+    descriptionAr?: string | null;
   };
 }) {
+  const arabic = Boolean(committee && "nameAr" in committee);
   const editing = Boolean(committee);
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -143,8 +150,27 @@ export function CommitteeFormDialog({
                   : "Lowercase letters, digits and hyphens. It cannot be changed later."}
               </p>
             </div>
+            {arabic ? (
+              <div className="grid gap-1.5" lang="ar" dir="rtl">
+                <Label htmlFor="committee-name-ar">
+                  الاسم بالعربية (Arabic name)
+                </Label>
+                <Input
+                  id="committee-name-ar"
+                  name="nameAr"
+                  dir="rtl"
+                  defaultValue={committee?.nameAr ?? ""}
+                  maxLength={80}
+                  aria-invalid={
+                    state.status === "error" && state.field === "nameAr"
+                  }
+                />
+              </div>
+            ) : null}
             <div className="grid gap-1.5">
-              <Label htmlFor="committee-description">Responsibilities</Label>
+              <Label htmlFor="committee-description">
+                Description (English)
+              </Label>
               <Textarea
                 id="committee-description"
                 name="description"
@@ -152,8 +178,33 @@ export function CommitteeFormDialog({
                 maxLength={1000}
                 rows={4}
                 placeholder="What this committee is responsible for"
+                aria-describedby="committee-description-hint"
               />
+              <p
+                id="committee-description-hint"
+                className="text-xs text-muted-foreground"
+              >
+                Shown in the dashboard and to registrants on the website.
+              </p>
             </div>
+            {arabic ? (
+              <div className="grid gap-1.5" lang="ar" dir="rtl">
+                <Label htmlFor="committee-description-ar">
+                  الوصف بالعربية (Arabic description)
+                </Label>
+                <Textarea
+                  id="committee-description-ar"
+                  name="descriptionAr"
+                  dir="rtl"
+                  defaultValue={committee?.descriptionAr ?? ""}
+                  maxLength={1000}
+                  rows={4}
+                  aria-invalid={
+                    state.status === "error" && state.field === "descriptionAr"
+                  }
+                />
+              </div>
+            ) : null}
             {state.status === "error" ? (
               <p role="alert" className="text-sm text-destructive">
                 {state.message}

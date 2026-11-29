@@ -125,10 +125,60 @@ describe("POST /v1/membership-applications", () => {
       discipline: "civil",
       interests: ["cad"],
       consentVersion: "2026-11-v2",
+      committeeId: null,
+      teamId: null,
       statusTokenHash: expect.stringMatching(/^[0-9a-f]{64}$/),
       ipAddress: "203.0.113.9",
     });
     expect(sent.statusTokenHash).not.toBe(body.data.statusToken);
+  });
+
+  it("passes a committee and team chosen in the second step, and reports the request (ADR 0036)", async () => {
+    const committee = "11111111-1111-4111-8111-111111111111";
+    const team = "22222222-2222-4222-8222-222222222222";
+    state.submit.mockResolvedValue({
+      code: "SUCCESS",
+      applicationId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      status: "approved",
+      enrollment: { committeeId: committee, teamId: team },
+    });
+    const res = await POST(post(form({ committee, team })));
+    expect(res.status).toBe(201);
+    expect((await res.json()).data.enrollment).toEqual({
+      committeeId: committee,
+      teamId: team,
+      status: "pending",
+    });
+    expect(state.submit.mock.calls[0][0]).toMatchObject({
+      committeeId: committee,
+      teamId: team,
+    });
+  });
+
+  it("refuses a malformed committee, a team without one, and says when the database found it closed", async () => {
+    const team = "22222222-2222-4222-8222-222222222222";
+    const bad = await POST(post(form({ committee: "media" })));
+    expect(bad.status).toBe(422);
+    expect((await bad.json()).errors).toEqual([
+      { field: "committee", code: "invalid" },
+    ]);
+    const orphan = await POST(post(form({ team })));
+    expect((await orphan.json()).errors).toEqual([
+      { field: "team", code: "invalid" },
+    ]);
+    expect(state.submit).not.toHaveBeenCalled();
+    state.submit.mockResolvedValue({
+      code: "VALIDATION_ERROR",
+      field: "team",
+      reason: "closed",
+    });
+    const closed = await POST(
+      post(form({ committee: "11111111-1111-4111-8111-111111111111", team }))
+    );
+    expect(closed.status).toBe(422);
+    expect((await closed.json()).errors).toEqual([
+      { field: "team", code: "closed" },
+    ]);
   });
 
   it("reports an application the automatic policy approved (ADR 0029)", async () => {
@@ -328,10 +378,13 @@ describe("GET /v1/membership-options", () => {
       })
     );
 
-  it("publishes the categories and institutions with a short public cache", async () => {
+  it("publishes the choices read fresh and never cached: settings and committees change at any time", async () => {
     const res = await get();
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+    // ADRs 0029, 0030, 0036: a cached copy once announced a setting no longer in force.
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    await get();
+    expect(state.options).toHaveBeenCalledTimes(2);
     expect(res.headers.get("vary")).toBe("Origin");
     const { data } = await res.json();
     expect(data.categories.map((c: { id: string }) => c.id)).toEqual([
@@ -376,13 +429,25 @@ describe("POST /v1/membership-applications/status", () => {
       })
     );
 
-  it("returns only status and dates for a known token", async () => {
+  it("returns only status, dates, the activation mode and the committee request for a known token", async () => {
+    const enrollment = {
+      requestId: "33333333-3333-4333-8333-333333333333",
+      committeeId: "11111111-1111-4111-8111-111111111111",
+      committee: { en: "Media Committee", ar: null },
+      teamId: null,
+      team: null,
+      status: "pending",
+      createdAt: "2026-10-20T10:00:00Z",
+      decidedAt: null,
+    };
     state.status.mockResolvedValue({
       code: "SUCCESS",
       status: "pending_review",
       submittedAt: "2026-10-20T10:00:00Z",
       decidedAt: null,
       activated: false,
+      accountActivation: "immediate",
+      enrollment,
     });
     const res = await ask({ statusToken: TOKEN });
     expect(res.status).toBe(200);
@@ -393,6 +458,8 @@ describe("POST /v1/membership-applications/status", () => {
         submittedAt: "2026-10-20T10:00:00.000Z",
         decidedAt: null,
         activated: false,
+        accountActivation: "immediate",
+        enrollment,
       },
     });
     expect(state.status.mock.calls[0][0]).toMatch(/^[0-9a-f]{64}$/);

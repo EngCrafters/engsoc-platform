@@ -67,7 +67,13 @@ Versions are the resolved versions in `package-lock.json`.
     issuing, automatic attendance certificates, delivery and verification (migration 0042; applied to
     staging, not deployed).
 18. [ADR 0034](adr/0034-member-recipients-and-public-leadership.md): members chosen with the Email
-    Centre's filters for certificates, and the public leadership tree (migration 0043; local only).
+    Centre's filters for certificates, and the public leadership tree (migration 0043; applied to
+    staging, not deployed).
+19. [ADR 0035](adr/0035-rescheduling-and-email-centre-permissions.md): moving an event with
+    registrations (notices, audit), the certificate filters' states, and the Email Centre's four
+    scoped permissions (migration 0044; applied to staging, not deployed).
+20. [ADR 0036](adr/0036-registration-steps-and-committee-enrollment.md): two-step registration,
+    truthful registration messages, and committee and team enrollment (migration 0045; local only).
 
 ## Documents by purpose
 

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { getManagerContext } from "@/lib/auth/manager";
 import {
@@ -24,6 +25,14 @@ import { DocumentViewer } from "./document-viewer";
 import { ReviewActions } from "./review-actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** ADR 0036: where a registrant's committee request stands. */
+const ENROLLMENT_STATUS = {
+  pending: "Waiting for the committee",
+  approved: "Approved: on the committee's roster",
+  declined: "Declined",
+  cancelled: "Cancelled (membership not approved)",
+} as const;
 
 const HISTORY_LABELS: Record<string, string> = {
   "membership.submitted": "Application submitted",
@@ -158,6 +167,30 @@ export default async function MembershipApplicationPage({
               <Field label="Consent">
                 Accepted {when(app.consentAcceptedAt)} (wording{" "}
                 {app.consentVersion})
+              </Field>
+              {/* ADR 0036: the committee choice, decided on the committee's page. */}
+              <Field label="Committee">
+                {app.enrollment ? (
+                  <>
+                    <Link
+                      href={`/admin/administration/committees/${app.enrollment.committeeId}`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {app.enrollment.committee?.en ?? "A committee"}
+                    </Link>
+                    {app.enrollment.team
+                      ? ` · ${app.enrollment.team.en}`
+                      : " (no team)"}
+                    <span className="block text-xs text-muted-foreground">
+                      {ENROLLMENT_STATUS[app.enrollment.status]}
+                      {app.enrollment.decidedAt
+                        ? ` ${when(app.enrollment.decidedAt)}${app.enrollment.decidedByEmail ? ` by ${app.enrollment.decidedByEmail}` : ""}`
+                        : ""}
+                    </span>
+                  </>
+                ) : (
+                  "Society only (no committee chosen)"
+                )}
               </Field>
             </dl>
           </CardContent>

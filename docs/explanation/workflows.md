@@ -23,9 +23,9 @@ sequenceDiagram
   participant DB as PostgreSQL
   participant A as Supabase Auth
   participant R as Reviewer (dashboard)
-  V->>C: GET /membership-options (categories, institutions)
-  V->>C: POST /membership-applications (category fields, no ID, no card)
-  C->>DB: submit_membership_application_v2 (rate limit, duplicates) → approved or pending_review
+  V->>C: GET /membership-options (categories, institutions, settings, committees; no-store)
+  V->>C: POST /membership-applications (step 1 fields, optional committee and team)
+  C->>DB: submit_membership_application_v3 (eligibility, rate limit, duplicates) → approved or pending_review, and a join request
   C-->>V: 201 status + statusToken
   V->>A: signUp(email, password) → confirmation email
   V->>A: confirm via email link
@@ -45,6 +45,16 @@ sequenceDiagram
     end
   end
 ```
+
+**Two steps and the committee choice** (ADR 0036, migration 0045). The website's `/register`
+asks for the details first (the form as before; Continue sends nothing), then shows every live
+committee and its active teams, with descriptions and whether each accepts applications, and a
+searchable choice: a committee, optionally one of its teams, or the Society only. The
+registration is sent once. The database checks the choice in the same transaction and stores it as
+a join request, separate from the membership; committee managers approve it on the committee's
+page once the registrant is a member, which adds them to the roster with the team. The page note
+describes the approval and activation settings in force (read fresh), and the result screen says
+separately where the membership, the account and the committee request stand.
 
 **Automatic approval** (ADR 0029, migration 0037; the active policy). The submit routine stores a
 valid application as `approved` with `auto_approved = true` and no reviewer, after the same
@@ -182,7 +192,9 @@ sequenceDiagram
 3. Sending asks them to confirm the exact count; queuing recounts and refuses a changed audience.
 4. Batches of 25 run while the page is open, or whenever a scheduler calls
    `/v1/internal/email-dispatch`. Before each send the sender's permission and the recipient's
-   eligibility are rechecked: a sender who lost `email.send` halts the rest of the campaign.
+   eligibility are rechecked: a sender who lost `email.send` for the message's scope halts the
+   rest of the campaign, and a recipient who left the committee of a committee's message is
+   skipped.
 5. Temporary failures retry with back-off up to five attempts; permanent ones are listed with
    their reason, and invalid addresses are suppressed. "Accepted" is not "delivered" until the
    provider reports delivery. Members unsubscribe from the link in every message or on their
@@ -190,6 +202,46 @@ sequenceDiagram
 
 Sending is off until a provider, sender address and secrets are configured; see
 [Email Centre](../how-to/email-centre.md).
+
+### Who may do what (0044, ADR 0035)
+
+`email.view` reads messages and results, `email.compose` writes drafts and tests them,
+`email.send` queues and stops them, and `email.manage` keeps the shared templates. A message is
+sent as the Society (society-wide permissions) or as one committee (that committee's permissions):
+a committee's message reaches only its roster and current Chiefs and Assistant Chiefs, and each
+committee sees only its own messages. Chiefs and Assistant Chiefs of a group receive the same
+permissions. A composer without `email.send` saves the draft for someone who has it.
+
+## Moving an event's date (0044, ADR 0035)
+
+```mermaid
+sequenceDiagram
+  participant O as Organizer (events.edit)
+  participant C as Core
+  participant DB as PostgreSQL
+  participant T as Transport (deferred provider)
+  O->>C: Save changes with a new date
+  C->>DB: save_event_details → edit_event (one transaction)
+  DB->>DB: new date; scheduled check-in moved; one notice per confirmed or waitlisted registration; audit event.rescheduled
+  C-->>O: saved (notices N)
+  C->>DB: after the response: event_change_notice_claim (lease)
+  C->>T: one message per participant, key event-change-<id>
+  C->>DB: event_change_notice_complete: sent / retry / failed
+```
+
+1. On `/admin/events/[id]` the date of an event that has not started can change even with
+   registrations; the form says how many participants will be emailed. A started event keeps its
+   date, and the new date must be in the future.
+2. Every registration, its waitlist place and its attendance stay as they were. The website, the
+   dashboard and attendance read the one event date, so they show the new one (the website within
+   30 seconds).
+3. Each confirmed or waitlisted participant gets one bilingual email with the old and new dates and
+   the event link. A second move before sending replaces the waiting notice; moving back to the
+   date people already know sends nothing; ended registrations, archived events and suppressed
+   addresses are skipped.
+4. The event page shows how often the date changed and the latest notices (sent, waiting, failed,
+   skipped). Waiting notices are also sent from that page and by `/v1/internal/email-dispatch`.
+   With sending off they wait.
 
 ## Sign-in, sessions, sign-out and recovery
 

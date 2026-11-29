@@ -76,7 +76,21 @@ Every member, event, and project is a permanent record. Full explanation:
   2026-11-28): ADR 0034, migration 0043. The Email Centre's member filters,
   shared with certificate issuing; `GET /v1/leadership` and leaders' photos
   for the website's `/leadership`, public only while a leader holds an
-  appointment (amends ADR 0023). Not applied to any hosted project yet.
+  appointment (amends ADR 0023). Applied to staging on 2026-11-29 with the
+  owner's authorization; production, and deploying, need the owner's approval.
+- **Rescheduling and Email Centre permissions** (owner request, 2026-11-29):
+  ADR 0035, migration 0044. A future event date may move with registrations
+  (kept, each participant notified once, audited; supersedes D05 on
+  rescheduling). The Email Centre has `email.view`, `email.compose`,
+  `email.send` and `email.manage`, scoped to the Society or a committee.
+  Applied to staging on 2026-11-29 (after 0043) with the owner's
+  authorization; production, and deploying, need the owner's approval.
+- **Two-step registration and committee enrollment** (owner request,
+  2026-11-29): ADR 0036, migration 0045. Committees and teams open or closed
+  for registration (Board Administration closed by default); a registration
+  may ask to join one committee or team, stored as a join request separate
+  from membership and approved onto the roster by committee managers. Grants
+  no position or access. Not applied to any hosted project yet.
 
 ## Current build decision: event registration without member accounts
 

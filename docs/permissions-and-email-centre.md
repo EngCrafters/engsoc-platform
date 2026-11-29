@@ -85,7 +85,11 @@ appointment.
 ### Email Centre (ADR 0028)
 
 At **Communications → Email Centre**, holders of `email.send` (initially Board only; assign it to
-other committees or teams on the Permissions page):
+other committees or teams on the Permissions page). Since migration 0044
+([ADR 0035](adr/0035-rescheduling-and-email-centre-permissions.md)) the Email Centre has four
+permissions, `email.view`, `email.compose`, `email.send` and `email.manage`, and a message belongs
+to the Society or to one committee, whose message reaches only its members. The list below
+describes what the four together allow:
 
 - build an audience from filters: category, institution, academic year, discipline, interests,
   membership status, SQU verification, leadership position, committee (optionally one team), and
@@ -117,8 +121,8 @@ Local development: Core at `http://localhost:3000`, the website at `http://local
 | `/admin/administration/permissions/committee/<id>` | `permissions.manage`                               | One committee: grouped checkboxes, scopes, Grant full access, Remove access, leaders, history |
 | `/admin/administration/permissions/team/<id>`      | `permissions.manage`                               | The same for one team                                                                         |
 | `/admin/membership/leadership`                     | `leadership.view`; editing `settings.verification` | Leadership requests and appointments, and the settings card                                   |
-| `/admin/communications/email`                      | `email.send`                                       | Drafts, history and templates                                                                 |
-| `/admin/communications/email/<id>`                 | `email.send`                                       | Composer (audience, message, preview, test, send) or a sent campaign's progress               |
+| `/admin/communications/email`                      | Any Email Centre permission (0044)                 | Drafts, history and templates in the person's scope                                           |
+| `/admin/communications/email/<id>`                 | Any Email Centre permission (0044)                 | Composer (`email.compose`; sending `email.send`), a read-only draft, or a campaign's progress |
 | `/admin/account`                                   | Any dashboard user                                 | Own level, appointments and every permission with its scope                                   |
 | `/profile` (website)                               | Members                                            | Leadership card with "Gives dashboard access"; Email announcements switch                     |
 | `GET`/`POST /v1/email/unsubscribe?token=`          | Anyone with a signed link                          | Confirmation page; the POST unsubscribes                                                      |

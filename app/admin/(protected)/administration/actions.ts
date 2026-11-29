@@ -54,6 +54,8 @@ const FIELD_MESSAGES: Record<string, string> = {
   name: "Use a name of 2–80 characters.",
   slug: "Use 2–40 lowercase letters, digits and single hyphens, for example media-team.",
   description: "Keep the description under 1,000 characters.",
+  nameAr: "Use an Arabic name of 2–80 characters, or leave it empty.",
+  descriptionAr: "Keep the Arabic description under 1,000 characters.",
   responsibility: "Keep the responsibility under 120 characters.",
 };
 
@@ -110,7 +112,16 @@ export async function updateCommitteeAction(
   const id = formText(form, "committeeId");
   const name = formText(form, "name") ?? "";
   const description = formText(form, "description");
-  if (!isUuid(id) || name.length > 200 || (description?.length ?? 0) > 2000)
+  // ADR 0036: the Arabic name and description, when the form carries them.
+  const nameAr = formText(form, "nameAr");
+  const descriptionAr = formText(form, "descriptionAr");
+  if (
+    !isUuid(id) ||
+    name.length > 200 ||
+    (description?.length ?? 0) > 2000 ||
+    (nameAr?.length ?? 0) > 200 ||
+    (descriptionAr?.length ?? 0) > 2000
+  )
     return {
       status: "error",
       message: administrationMessage("VALIDATION_ERROR"),
@@ -119,6 +130,14 @@ export async function updateCommitteeAction(
     const result = await updateCommittee(actor.userId, id, {
       name,
       description: description || null,
+      ...(nameAr !== null || descriptionAr !== null
+        ? {
+            arabic: {
+              nameAr: nameAr || null,
+              descriptionAr: descriptionAr || null,
+            },
+          }
+        : {}),
     });
     if (result.code === "SUCCESS") revalidatePath("/admin", "layout");
     return outcome(result, "Committee details saved.");

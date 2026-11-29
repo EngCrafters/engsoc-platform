@@ -105,6 +105,18 @@ export type MembershipApplicationDetail = MembershipDetails & {
   accountActivation?: AccountActivation | null;
   /** The account was created by Core without email verification (ADR 0030). */
   accountUnverified?: boolean;
+  /** ADR 0036: the committee (and team) chosen at registration, and where the request stands. */
+  enrollment?: {
+    requestId: string;
+    committeeId: string;
+    committee: { en: string; ar: string | null } | null;
+    teamId: string | null;
+    team: { en: string; ar: string | null } | null;
+    status: "pending" | "approved" | "declined" | "cancelled";
+    createdAt: string;
+    decidedAt: string | null;
+    decidedByEmail: string | null;
+  } | null;
   decisionNote: string | null;
   memberId: string | null;
   activatedAt: string | null;

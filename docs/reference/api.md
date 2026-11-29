@@ -122,59 +122,59 @@ Allowed methods and headers by route group:
 
 ## Endpoint summary
 
-| Method and path                                     | Auth                 | Purpose                                     |
-| --------------------------------------------------- | -------------------- | ------------------------------------------- |
-| `GET /v1/health`                                    | none                 | Database reachable and schema compatible    |
-| `GET /v1/events`                                    | API key              | Published events, paginated                 |
-| `GET /v1/events/{eventId}`                          | API key              | One published event                         |
-| `GET /v1/events/{eventId}/image`                    | none                 | Cover image of a public event               |
-| `POST /v1/events/{eventId}/registrations`           | none                 | Guest registration                          |
-| `GET /v1/membership-options`                        | none                 | Categories and institutions for the form    |
-| `POST /v1/membership-applications`                  | none                 | Membership application (no ID, no card)     |
-| `POST /v1/membership-applications/status`           | status token (body)  | Applicant's own status                      |
-| `GET /v1/me/membership`                             | member token         | Own membership and application              |
-| `GET /v1/me/profile`                                | member token         | Own profile and feature switches            |
-| `PATCH /v1/me/profile`                              | member token         | Save the phone, or the editable fields      |
-| `GET`, `PUT`, `DELETE /v1/me/profile/photo`         | member token         | Own photo                                   |
-| `POST /v1/me/profile/changes`                       | member token         | Request a name or student ID correction     |
-| `GET /v1/me/verification`                           | member token         | Own SQU student verification                |
-| `GET /v1/me/leadership`                             | member token         | Own appointments, requests and limits       |
-| `POST /v1/me/verification/squ`                      | member token         | Submit SQU student verification evidence    |
-| `GET /v1/me/leadership/options`                     | member token         | Committees, teams and requestable positions |
-| `POST /v1/me/leadership/requests`                   | member token         | Request a Chief or Assistant Chief position |
-| `GET`, `PATCH /v1/me/email-preferences`             | member token         | Own choice about email announcements        |
-| `GET`, `POST /v1/email/unsubscribe?token=`          | signed token (query) | One-click unsubscribe from announcements    |
-| `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | One bounded Email Centre delivery batch     |
-| `GET /v1/me/events`                                 | member token         | Own registrations                           |
-| `POST /v1/me/events/{eventId}/registrations`        | member token         | Member registration                         |
-| `GET /v1/me/events/{eventId}/attendance`            | member token         | Check-in state for one event                |
-| `POST /v1/me/events/{eventId}/attendance`           | member token         | Confirm attendance with the live code       |
-| `GET /v1/me/attendance-pass`                        | member token         | Own check-in pass (token and QR)            |
-| `GET /v1/me/certificates`                           | member token         | Own certificates                            |
-| `GET /v1/me/certificates/{certificateId}/pdf`       | member token         | Own issued certificate as a PDF             |
-| `GET /v1/certificates/verify/{number}`              | none                 | Public verification of a certificate        |
-| `POST /v1/certificates/download`                    | link token (body)    | External recipient's certificate download   |
-| `GET`, `POST /v1/internal/certificates-dispatch`    | dispatch secret      | Finish pending certificates and emails      |
-| `GET /v1/leadership`                                | none                 | Public leadership tree                      |
-| `GET /v1/leadership/{memberId}/photo`               | none                 | A current leader's photo                    |
-| `GET /v1/projects`                                  | none                 | Published projects, 30 per page             |
-| `GET /v1/projects/{id}`                             | none                 | One published project                       |
-| `GET /v1/projects/{id}/media/{media}`               | none or member token | Project image                               |
-| `GET`, `POST /v1/me/projects`                       | member token         | Own projects; create                        |
-| `GET`, `PATCH /v1/me/projects/{id}`                 | member token         | Own project; save or submit                 |
-| `POST /v1/me/projects/{id}/media`                   | member token         | Upload a project image                      |
-| `DELETE /v1/me/projects/{id}/media/{media}`         | member token         | Remove an unused image                      |
-| `GET /auth/callback`                                | Auth email link      | Verifies Auth links for the dashboard       |
-| `GET /admin/events/{id}/image`                      | dashboard session    | Cover preview for authorized administrators |
-| `POST /admin/events/{id}/registrations/export`      | dashboard session    | Registration CSV                            |
-| `POST /admin/events/{id}/attendance/export`         | dashboard session    | Attendance CSV or Excel                     |
-| `GET /admin/membership/{id}/document`               | dashboard session    | Legacy application ID card for a reviewer   |
-| `GET /admin/membership/verifications/{id}/document` | dashboard session    | SQU verification evidence for a reviewer    |
-| `GET /admin/projects/{id}/media/{media}`            | dashboard session    | Project image for reviewers                 |
-| `POST /admin/certificates/templates/preview`        | dashboard session    | PDF of a design with sample values          |
-| `GET /admin/certificates/templates/{id}/thumbnail`  | dashboard session    | PNG thumbnail of a template draft           |
-| `GET /admin/certificates/backgrounds?key=`          | dashboard session    | A template background image                 |
-| `GET /admin/certificates/issued/{id}/pdf`           | dashboard session    | An issued certificate (PDF or PNG)          |
+| Method and path                                     | Auth                 | Purpose                                                                   |
+| --------------------------------------------------- | -------------------- | ------------------------------------------------------------------------- |
+| `GET /v1/health`                                    | none                 | Database reachable and schema compatible                                  |
+| `GET /v1/events`                                    | API key              | Published events, paginated                                               |
+| `GET /v1/events/{eventId}`                          | API key              | One published event                                                       |
+| `GET /v1/events/{eventId}/image`                    | none                 | Cover image of a public event                                             |
+| `POST /v1/events/{eventId}/registrations`           | none                 | Guest registration                                                        |
+| `GET /v1/membership-options`                        | none                 | Categories, institutions, settings and committees for the form (no-store) |
+| `POST /v1/membership-applications`                  | none                 | Membership application (no ID, no card)                                   |
+| `POST /v1/membership-applications/status`           | status token (body)  | Applicant's own status                                                    |
+| `GET /v1/me/membership`                             | member token         | Own membership and application                                            |
+| `GET /v1/me/profile`                                | member token         | Own profile and feature switches                                          |
+| `PATCH /v1/me/profile`                              | member token         | Save the phone, or the editable fields                                    |
+| `GET`, `PUT`, `DELETE /v1/me/profile/photo`         | member token         | Own photo                                                                 |
+| `POST /v1/me/profile/changes`                       | member token         | Request a name or student ID correction                                   |
+| `GET /v1/me/verification`                           | member token         | Own SQU student verification                                              |
+| `GET /v1/me/leadership`                             | member token         | Own appointments, requests and limits                                     |
+| `POST /v1/me/verification/squ`                      | member token         | Submit SQU student verification evidence                                  |
+| `GET /v1/me/leadership/options`                     | member token         | Committees, teams and requestable positions                               |
+| `POST /v1/me/leadership/requests`                   | member token         | Request a Chief or Assistant Chief position                               |
+| `GET`, `PATCH /v1/me/email-preferences`             | member token         | Own choice about email announcements                                      |
+| `GET`, `POST /v1/email/unsubscribe?token=`          | signed token (query) | One-click unsubscribe from announcements                                  |
+| `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | One bounded Email Centre delivery batch, then one of event date notices   |
+| `GET /v1/me/events`                                 | member token         | Own registrations                                                         |
+| `POST /v1/me/events/{eventId}/registrations`        | member token         | Member registration                                                       |
+| `GET /v1/me/events/{eventId}/attendance`            | member token         | Check-in state for one event                                              |
+| `POST /v1/me/events/{eventId}/attendance`           | member token         | Confirm attendance with the live code                                     |
+| `GET /v1/me/attendance-pass`                        | member token         | Own check-in pass (token and QR)                                          |
+| `GET /v1/me/certificates`                           | member token         | Own certificates                                                          |
+| `GET /v1/me/certificates/{certificateId}/pdf`       | member token         | Own issued certificate as a PDF                                           |
+| `GET /v1/certificates/verify/{number}`              | none                 | Public verification of a certificate                                      |
+| `POST /v1/certificates/download`                    | link token (body)    | External recipient's certificate download                                 |
+| `GET`, `POST /v1/internal/certificates-dispatch`    | dispatch secret      | Finish pending certificates and emails                                    |
+| `GET /v1/leadership`                                | none                 | Public leadership tree                                                    |
+| `GET /v1/leadership/{memberId}/photo`               | none                 | A current leader's photo                                                  |
+| `GET /v1/projects`                                  | none                 | Published projects, 30 per page                                           |
+| `GET /v1/projects/{id}`                             | none                 | One published project                                                     |
+| `GET /v1/projects/{id}/media/{media}`               | none or member token | Project image                                                             |
+| `GET`, `POST /v1/me/projects`                       | member token         | Own projects; create                                                      |
+| `GET`, `PATCH /v1/me/projects/{id}`                 | member token         | Own project; save or submit                                               |
+| `POST /v1/me/projects/{id}/media`                   | member token         | Upload a project image                                                    |
+| `DELETE /v1/me/projects/{id}/media/{media}`         | member token         | Remove an unused image                                                    |
+| `GET /auth/callback`                                | Auth email link      | Verifies Auth links for the dashboard                                     |
+| `GET /admin/events/{id}/image`                      | dashboard session    | Cover preview for authorized administrators                               |
+| `POST /admin/events/{id}/registrations/export`      | dashboard session    | Registration CSV                                                          |
+| `POST /admin/events/{id}/attendance/export`         | dashboard session    | Attendance CSV or Excel                                                   |
+| `GET /admin/membership/{id}/document`               | dashboard session    | Legacy application ID card for a reviewer                                 |
+| `GET /admin/membership/verifications/{id}/document` | dashboard session    | SQU verification evidence for a reviewer                                  |
+| `GET /admin/projects/{id}/media/{media}`            | dashboard session    | Project image for reviewers                                               |
+| `POST /admin/certificates/templates/preview`        | dashboard session    | PDF of a design with sample values                                        |
+| `GET /admin/certificates/templates/{id}/thumbnail`  | dashboard session    | PNG thumbnail of a template draft                                         |
+| `GET /admin/certificates/backgrounds?key=`          | dashboard session    | A template background image                                               |
+| `GET /admin/certificates/issued/{id}/pdf`           | dashboard session    | An issued certificate (PDF or PNG)                                        |
 
 Every `/v1` route that a browser calls also answers `OPTIONS` (preflight). The public read routes
 (`/health`, `/events/{id}/image`, `/projects`, `/projects/{id}`, `/leadership` and leader photos) do
@@ -326,7 +326,7 @@ and an unknown ID all return the same 404. Source:
 - **Auth:** none. A disallowed `Origin` gets 403.
 - **Body:** `multipart/form-data` with only text parts (ADR 0025):
   - `fullName`, `email`, `category`, `institution`, `institutionName`, `academicYear`,
-    `discipline`, `consent`, `consentVersion`: at most one value each;
+    `discipline`, `consent`, `consentVersion`, `committee`, `team`: at most one value each;
   - `interests`: zero to four repeated values.
 
   Unknown parts get 422 `unexpected-field`. A repeated scalar or a file in a text field gets 422
@@ -346,11 +346,13 @@ and an unknown ID all return the same 404. Source:
 | `discipline`      | `mechanical`, `electrical`, `civil`, `petroleum`, `chemical`, `mechatronics`, `industrial`                                                                                                         |
 | `interests`       | At most 4 distinct values from `cad`, `simulation`, `embedded`, `robotics`, `structures`, `process`, `data`, `programming`, `power`, `reservoir`, `quality`, `management`, `sustainability`, `hse` |
 | `consent`         | `true`; `consentVersion` is `2026-11-v2` (current) or `2026-10-v1` (the previous website)                                                                                                          |
+| `committee`       | Optional (ADR 0036): a committee id from the options; absent for the Society only                                                                                                                  |
+| `team`            | Optional, only with `committee`: one of its team ids                                                                                                                                               |
 
 - **Previous website, for one release.** A form with no `category` that has `universityId` or
   `idDocument` is treated as a University Student at SQU. Its student ID and file are read only to
   be discarded; nothing from them is stored.
-- **Rules** (`private.submit_membership_application_v2`):
+- **Rules** (`private.submit_membership_application_v3`; v2 stays for the previous release):
   - five submissions per client IP per hour (unchanged since 0025; the sixth gets 429);
   - 409 `already-member` when a member has the email;
   - 409 `already-applied` when an application in `pending_review`, `verified` or `approved` has
@@ -358,10 +360,14 @@ and an unknown ID all return the same 404. Source:
   - under the `automatic` approval policy (ADR 0029, migration 0037) a valid application is stored
     as `approved` at once, with no reviewer. The member record still waits for the applicant's
     confirmed sign-in (`GET /v1/me/membership`).
+  - a `committee` (ADR 0036, migration 0045) must be live; with no `team` it must be open for
+    registration; a `team` must be the committee's, active and open. A closed one answers 422
+    with `errors[0]` `{"field":"committee"|"team","code":"closed"}`, anything else `invalid`;
+    nothing is stored.
 - **Storage:** none. No ID card is collected at registration. SQU student verification is a
   separate signed-in flow (`POST /v1/me/verification/squ`).
 - **Response 201:**
-  `{"data":{"status":"pending_review|approved","statusToken":"<43-character base64url token>","accountActivation":"email_confirmation|immediate"}}`.
+  `{"data":{"status":"pending_review|approved","statusToken":"<43-character base64url token>","accountActivation":"email_confirmation|immediate","enrollment":{"committeeId","teamId","status":"pending"}|null}}`.
   `approved` only under the `automatic` policy. The token is shown once; Core stores only its
   SHA-256.
 - **Errors:** 409 with `reason`, 413, 415, 422, `429 Retry-After: 3600`, 503.
@@ -369,7 +375,9 @@ and an unknown ID all return the same 404. Source:
   - inserts `private.membership_applications`, with the category and institution;
   - inserts `private.membership_submission_attempts`;
   - writes an audit row identified by application ID only (two under `automatic`:
-    `membership.submitted` and `membership.approved`).
+    `membership.submitted` and `membership.approved`);
+  - with a committee: one `private.committee_join_requests` row (`pending`) and the audit
+    `committee.join_requested`, separate from the membership.
 
 ### `GET /v1/membership-options`
 
@@ -377,11 +385,14 @@ and an unknown ID all return the same 404. Source:
   → `lib/membership` `membershipOptions` → `private.get_membership_options`.
 - **Auth:** none. A disallowed `Origin` gets 403.
 - **Response 200:**
-  `{"data":{"categories":[{"id","label":{"en","ar"},"institution":"required|optional|none","academicYear":true|false}],"institutions":[{"id","name":{"en","ar"},"country"}],"consentVersion":"2026-11-v2","approval":"automatic|review"}}`.
+  `{"data":{"categories":[{"id","label":{"en","ar"},"institution":"required|optional|none","academicYear":true|false}],"institutions":[{"id","name":{"en","ar"},"country"}],"consentVersion":"2026-11-v2","approval":"automatic|review","accountActivation":"email_confirmation|immediate","committees":[{"id","slug","name":{"en","ar"},"description":{"en","ar"},"open","teams":[{"id","name":{"en","ar"},"description":{"en","ar"},"open"}]}]}}`.
   Only active rows, in display order. `approval` (since 0037) is `automatic` when valid
   registrations are approved at once, otherwise `review`; `accountActivation` (since 0038) is
-  `immediate` or `email_confirmation`. Both are for the form's wording only: the submission
-  decides. `public, max-age=300`; Core also caches it for five minutes.
+  `immediate` or `email_confirmation`. `committees` (since 0045, ADR 0036) lists every live
+  committee (Board Administration first) and its active teams, each open or closed for
+  registration; Arabic names and descriptions may be null. All of it is for the form; the
+  submission decides. **`no-store`**, and read fresh from the database: administrators change the
+  settings and committees at any time.
 - **Errors:** 403, 503.
 - **Side effects:** none.
 
@@ -410,8 +421,9 @@ and an unknown ID all return the same 404. Source:
 
 - **Body:** `{"statusToken":"<43-character token>"}` and nothing else.
 - **Response 200:**
-  `{"data":{"status":"pending_review|approved|rejected","submittedAt","decidedAt","activated"}}`.
-  The internal `verified` stage is reported as `pending_review`.
+  `{"data":{"status":"pending_review|approved|rejected","submittedAt","decidedAt","activated","accountActivation":"email_confirmation|immediate","enrollment":{"requestId","committeeId","committee":{"en","ar"},"teamId","team":{"en","ar"}|null,"status":"pending|approved|declined|cancelled","createdAt","decidedAt"}|null}}`.
+  The internal `verified` stage is reported as `pending_review`. A committee request whose
+  application was rejected is `cancelled`.
 - **Errors:** 404 unknown token, 422, 503.
 - **Side effects:** none.
 - **Location:** [`app/v1/membership-applications/status/route.ts`](../../app/v1/membership-applications/status/route.ts)
@@ -581,12 +593,15 @@ them as two cards, and either can fail without hiding the other.
 ### `GET` and `POST /v1/internal/email-dispatch`
 
 - **Location:** [`app/v1/internal/email-dispatch/route.ts`](../../app/v1/internal/email-dispatch/route.ts) →
-  [`dispatchEmailBatch`](../../lib/email/dispatch.ts).
+  [`dispatchEmailBatch`](../../lib/email/dispatch.ts), then
+  [`dispatchChangeNotices`](../../lib/event-management/change-notices.ts).
 - **Auth:** `Authorization: Bearer <secret>`, where the secret is `EMAIL_DISPATCH_SECRET` (or
   `CRON_SECRET`, which Vercel Cron sends), at least 32 characters. Without a configured secret
   every call is refused (401).
-- **200:** `{enabled, claimed, accepted, retrying, failed}` for one batch of at most 25 deliveries,
-  completed before the response. `enabled: false` while sending is not configured.
+- **200:** `{enabled, claimed, accepted, retrying, failed, eventNotices}` for one batch of at most
+  25 Email Centre deliveries, then (`eventNotices`: `{enabled, claimed, sent, retrying, failed}`)
+  one batch of at most 25 notices of a new event date (ADR 0035), both completed before the
+  response. `enabled: false` while sending is not configured.
 - **Failure:** 503; log line `email_dispatch_failed`. Not scheduled anywhere yet (the provider is
   deferred); see [Email Centre](../how-to/email-centre.md).
 

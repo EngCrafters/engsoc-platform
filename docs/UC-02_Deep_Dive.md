@@ -95,8 +95,8 @@ it is a project choice, not a claim that every event platform behaves this way.
 | D02 | FIFO waitlist; manager promotes one at a time after confirming contact; no automatic offers/expiry                                                                                                                                                                               | Required waitlist, smallest operator-assisted fulfillment |
 | D03 | Supabase Auth identities plus explicit committee manager grants, independent of Member                                                                                                                                                                                           | NFR-03 and UC-01 deferral                                 |
 | D04 | Future published events retain public visibility when full; past events have a separate browsable list                                                                                                                                                                           | UC-02 discovery, permanent history                        |
-| D05 | Archive drafts or past events; no future published archive, cancellation, self-cancellation, transfers, or rescheduling after first entry in UC-02                                                                                                                               | Minimal reversible lifecycle                              |
-| D06 | Event details frozen at first entry except title/description/location corrections and safe capacity changes; audit and contact warning on corrections                                                                                                                            | Protect existing attendee commitments                     |
+| D05 | Archive drafts or past events; no future published archive, cancellation, self-cancellation or transfers in UC-02. Rescheduling after first entry: superseded by ADR 0035 (allowed before the event starts; registrations kept; each participant notified once; audited)         | Minimal reversible lifecycle; owner request 2026-11-29    |
+| D06 | Event details frozen at first entry except title/description/location corrections, safe capacity changes and (ADR 0035) a new future date; audit and contact warning on corrections                                                                                              | Protect existing attendee commitments                     |
 | D07 | Anonymous writes only through the trusted Server Action and restricted database operation, never raw anon INSERT                                                                                                                                                                 | Closes observed rate-limit bypass                         |
 | D08 | Database row locks serialize seats and edits; normalized partial uniqueness handles duplicate races                                                                                                                                                                              | PostgreSQL guarantee, NFR-06                              |
 | D09 | Small cursor pages and event-scoped snapshot CSV; no global export or analytics                                                                                                                                                                                                  | Owner baseline, NFR-07                                    |
@@ -105,8 +105,9 @@ it is a project choice, not a claim that every event platform behaves this way.
 **Excluded:** payments, ticket types, attachments/posters, private invitation
 events, recurring events, public accounts, public attendee lookup, marketing
 subscriptions, analytics, profile linking, attendance editing, certificate
-issuance, public cancellation, event cancellation/rescheduling workflows,
-committee provisioning UI, and global board administration.
+issuance, public cancellation, event cancellation workflows, committee
+provisioning UI, and global board administration. (Rescheduling is no longer
+excluded: ADR 0035.)
 
 Operational event cancellation is not simulated by changing its date, deleting
 it, or silently removing registrations. If needed before a later approved

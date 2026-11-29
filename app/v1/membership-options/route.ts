@@ -12,9 +12,12 @@ export const dynamic = "force-dynamic";
 
 /**
  * The membership form's choices (ADR 0025): the categories with what each
- * collects, the listed institutions and the current consent version. Public
- * reference data, like the form it builds: no key, no cookie, exact-origin
- * CORS for browsers, and a short public cache.
+ * collects, the listed institutions, the current consent version, the approval
+ * and account activation settings (ADRs 0029, 0030) and the committees with
+ * their teams, each open or closed for registration (ADR 0036). Public data,
+ * like the form it builds: no key, no cookie, exact-origin CORS for browsers.
+ * Read fresh and never cached: an administrator can change the settings and
+ * the committees at any time, and the page must say what applies now.
  */
 const READ_CORS: CorsPolicy = {
   methods: "GET, OPTIONS",
@@ -34,8 +37,8 @@ export async function GET(request: Request): Promise<Response> {
   }
   try {
     return json(
-      { data: await membershipOptions() },
-      { requestId, cacheControl: "public, max-age=300", headers: cors }
+      { data: await membershipOptions({ fresh: true }) },
+      { requestId, cacheControl: "no-store", headers: cors }
     );
   } catch (error) {
     logServerError("membership_options_failed", error, requestId);

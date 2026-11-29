@@ -98,8 +98,11 @@ test("register → confirm → pending → approved → avatar → profile → e
       .getByLabel("Confirm password", { exact: true })
       .fill(applicant.password);
     await page.getByLabel(/I confirm that these details are mine/).check();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("combobox", { name: "Committee" }).click();
+    await page.getByRole("option", { name: /Join the Society only/ }).click();
     await page
-      .getByRole("button", { name: "Submit application", exact: true })
+      .getByRole("button", { name: "Submit registration", exact: true })
       .click();
 
     // Before confirmation, signing in is refused.

@@ -24,7 +24,10 @@ export const dynamic = "force-dynamic";
  * database validates it again. No document is uploaded here (SQU student
  * verification is a separate, signed-in flow). Nothing sent here can choose a
  * status, role or reviewer: under the automatic policy (ADR 0029) the database
- * approves a valid application itself, and `status` reports that.
+ * approves a valid application itself, and `status` reports that. An optional
+ * `committee` (and `team`) asks to join one committee (ADR 0036): the database
+ * checks it is still open and records a request separate from the membership;
+ * a closed one answers 422 with `errors[0].code` `closed`.
  */
 
 const NO_STORE = "no-store";
@@ -38,6 +41,8 @@ const SCALAR_FIELDS = [
   "discipline",
   "consent",
   "consentVersion",
+  "committee",
+  "team",
 ] as const;
 /**
  * The previous website's SQU-only form, accepted for one release (ADR 0025):
@@ -109,6 +114,8 @@ export async function POST(request: Request): Promise<Response> {
     interests: interestValues as string[],
     consent: scalar("consent").value,
     consentVersion: scalar("consentVersion").value,
+    committee: scalar("committee").value,
+    team: scalar("team").value,
   };
   let options;
   try {
@@ -139,6 +146,7 @@ export async function POST(request: Request): Promise<Response> {
           status: result.status,
           statusToken: result.statusToken,
           accountActivation: result.accountActivation,
+          enrollment: result.enrollment,
         },
       },
       { status: 201, requestId, cacheControl: NO_STORE, headers: cors }
@@ -149,7 +157,7 @@ export async function POST(request: Request): Promise<Response> {
       return problem("invalid-fields", requestId, {
         headers: cors,
         errors: result.field
-          ? [{ field: result.field, code: "invalid" }]
+          ? [{ field: result.field, code: result.code ?? "invalid" }]
           : undefined,
       });
     case "already_applied":

@@ -25,10 +25,16 @@ import {
 } from "@/lib/administration/server";
 import { listAccess, listAuthDirectory } from "@/lib/access/server";
 import { committeeTeams } from "@/lib/administration/teams";
+import {
+  committeeEnrollment,
+  type CommitteeEnrollment,
+} from "@/lib/administration/enrollment";
 import { logServerError } from "@/lib/api/log";
 import type { UserRecord } from "../../../access/user-types";
 import { CommitteeFormDialog } from "../committee-form";
 import { ArchiveControl } from "./archive-control";
+import { CommitteeRegistration } from "./committee-registration";
+import { JoinRequests } from "./join-requests";
 import { CommitteeManagers } from "./committee-managers";
 import { CommitteeRoster } from "./committee-roster";
 import { CommitteeLeaders, CommitteeTeams } from "./committee-teams";
@@ -70,14 +76,22 @@ export default async function CommitteePage({
   let detail: CommitteeDetail | null = null;
   let users: UserRecord[] = [];
   let teams: Awaited<ReturnType<typeof committeeTeams>> = null;
+  let enrollment: CommitteeEnrollment | null = null;
   try {
-    const [result, grants, directory, teamList] = await Promise.all([
+    const [result, grants, directory, teamList, enrolled] = await Promise.all([
       getCommittee(actor.userId, id),
       may.seeAccounts ? listAccess(actor.userId) : Promise.resolve([]),
       may.seeAccounts ? listAuthDirectory(actor.userId) : Promise.resolve([]),
       committeeTeams(actor.userId, id),
+      // ADR 0036: registration settings and join requests (informative if it fails).
+      committeeEnrollment(actor.userId, id).catch((error) => {
+        logServerError("committee_enrollment_failed", error);
+        return null;
+      }),
     ]);
     teams = teamList;
+    if (enrolled?.code === "SUCCESS")
+      enrollment = enrolled as unknown as CommitteeEnrollment;
     if (result.code === "NOT_FOUND") notFound();
     if (result.code === "SUCCESS")
       detail = result as unknown as CommitteeDetail;
@@ -152,7 +166,17 @@ export default async function CommitteePage({
         actions={
           may.manageCommittee ? (
             <>
-              <CommitteeFormDialog committee={committee} />
+              <CommitteeFormDialog
+                committee={{
+                  ...committee,
+                  ...(enrollment
+                    ? {
+                        nameAr: enrollment.settings.nameAr,
+                        descriptionAr: enrollment.settings.descriptionAr,
+                      }
+                    : {}),
+                }}
+              />
               <ArchiveControl
                 committeeId={committee.id}
                 name={committee.name}
@@ -171,6 +195,9 @@ export default async function CommitteePage({
           ["Upcoming", stats.upcomingEvents],
           ["Projects", stats.projects],
           ["Roster", detail.members.length],
+          ...(enrollment
+            ? [["Join requests waiting", enrollment.pending]]
+            : []),
         ].map(([label, value]) => (
           <div key={label} className="flex gap-1.5">
             <dt className="text-muted-foreground">{label}</dt>
@@ -214,9 +241,66 @@ export default async function CommitteePage({
             <CommitteeRoster
               committeeId={committee.id}
               archived={archived}
-              members={detail.members}
+              members={detail.members.map((m) => ({
+                ...m,
+                team: enrollment?.rosterTeams[m.memberId]?.name ?? null,
+              }))}
               editable={may.manageCommittee}
             />
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-6 @5xl/main:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>Registration</CardTitle>
+            <CardDescription>
+              Whether new registrants can ask to join this committee or one of
+              its teams on the website. Each setting is separate: a closed
+              committee keeps its teams&apos; own settings.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {enrollment ? (
+              <CommitteeRegistration
+                committeeId={committee.id}
+                committeeName={committee.name}
+                archived={archived}
+                enrollment={enrollment}
+                canManageCommittee={may.manageCommittee}
+                canManageTeams={may.manageTeams}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Registration settings could not be loaded. Migration 0045 is
+                required.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>Join requests</CardTitle>
+            <CardDescription>
+              Registrants who chose this committee. Joining is separate from
+              Society membership; approving adds the member to the roster and
+              gives no position or dashboard access.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {enrollment ? (
+              <JoinRequests
+                committeeId={committee.id}
+                archived={archived}
+                requests={enrollment.requests}
+                canDecide={may.manageCommittee}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Join requests could not be loaded.
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>

@@ -102,11 +102,28 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   - Backgrounds are never deleted (a published version may use them) and there is no shared asset
     library; the Asset Library and Vercel Blob stay inactive.
   - The dashboard's certificate pages are English only; the website's are English and Arabic.
-- **Leadership on the website (ADR 0034), migration 0043 not applied to any hosted project.** The
+- **Leadership on the website (ADR 0034), migration 0043 on staging only (2026-11-29).** The
   homepage and About page still show the earlier hand-written senior leadership. Committee names are
   stored in English only; the website translates the committees seeded by migration 0016 and
   shows any other committee's English name in Arabic. A leader's public profile shows their
   positions only, because no public member profile exists.
+- **Certificate member filters need 0043 on every hosted database.** Without it
+  `cert_member_filter_options` does not exist (PostgreSQL 42883, logged as
+  `certificate_member_filters_failed` with `schemaMismatch`); the finder then says so
+  (`SCHEMA_OUTDATED`) and keeps the name search. Fixed on staging on 2026-11-29 by applying 0043;
+  production is not at 0043.
+- **Committee enrollment (ADR 0036), migration 0045 not applied to any hosted project.** Committee
+  and team descriptions start empty (only English committee descriptions existed), so the
+  registration page shows "No description yet" until administrators write them; the old Google
+  Form's descriptions are not imported. A registrant cannot change the committee choice after
+  submitting, and existing members cannot ask to join a committee from their profile. Decisions
+  need `committees.manage` (society-wide); a committee's own Chiefs cannot decide them yet.
+- **Rescheduling and Email Centre scopes (ADR 0035), migration 0044 on staging only
+  (2026-11-29).** Date-change notices share the Email Centre's transport, so they wait until a provider
+  is configured; delivery is tested with the recording adapter only. Participants cannot cancel
+  their own registration (D05), so the notice offers no way to withdraw. Templates are one shared
+  library (`email.manage` is society-wide); a committee cannot keep its own templates. A
+  scheduled check-in session moves with its event only while its shifted start is still ahead.
 - **The browser harness runs `next dev`.** First visits to a route compile it and can reload the
   page under a test; specs retry such aborted navigations once. Production builds do not do this.
 

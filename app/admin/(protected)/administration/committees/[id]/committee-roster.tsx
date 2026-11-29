@@ -38,6 +38,8 @@ export type RosterMember = {
   discipline: string | null;
   year: number | null;
   responsibility: string | null;
+  /** ADR 0036: the team they joined through, when they did. */
+  team?: string | null;
 };
 
 const initial: AdminActionState = { status: "idle" };
@@ -142,6 +144,7 @@ function RosterRow({
         <span className="block truncate font-medium">{member.name}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {member.email}
+          {member.team ? ` · ${member.team}` : ""}
         </span>
       </TableCell>
       <TableCell className="font-mono text-xs">

@@ -23,6 +23,12 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "member.deleted": "Membership record deleted",
   "account.erasure_started": "Account erasure started",
   "account.erased": "Account erased",
+  // ADR 0036: registration settings and join requests.
+  "committee.join_requested": "Registrant asked to join",
+  "committee.join_approved": "Join request approved",
+  "committee.join_declined": "Join request declined",
+  "committee.registration_changed": "Committee registration opened or closed",
+  "team.registration_changed": "Team registration opened or closed",
 };
 
 export function activityLabel(action: string) {
