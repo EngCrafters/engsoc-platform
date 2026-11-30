@@ -126,3 +126,7 @@ The owner asked for four things on the registration page and the dashboard.
   the roster directly.
 - Join requests are decided with `committees.manage` (society-wide). Delegating decisions to a
   committee's own Chiefs would need a scoped permission; not built.
+- Migration 0045 was applied to staging on 2026-11-29 with the owner's authorization. ADR 0037
+  (2026-11-30) later removed the form's discipline field and the Technical Team committee, and ADR
+  0038 (migration 0048) replaced the join-request approval: a registration's choice joins the
+  roster when the membership starts, and members change it from their profile.

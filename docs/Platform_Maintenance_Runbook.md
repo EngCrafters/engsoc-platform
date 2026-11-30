@@ -34,8 +34,8 @@ browser download and its `registrations.exported` audit record after repair.
 | Technical Team                     | Technical Team at `/admin/access`; external bootstrap/recovery | Global application                                 |
 | Infrastructure/project maintenance | Supabase/Vercel/GitHub administrators                          | Database security, secrets, migrations and hosting |
 
-The Technical Team committee row is an ordinary event owner; it does not
-confer the `TECHNICAL` access level. Do not infer access from names, emails,
+The former Technical Team committee row (removed by migration 0046, ADR 0037)
+never conferred the `TECHNICAL` access level. Do not infer access from names, emails,
 Auth metadata or legacy grants. The former `Events` manager has no automatic
 destination in this hierarchy.
 

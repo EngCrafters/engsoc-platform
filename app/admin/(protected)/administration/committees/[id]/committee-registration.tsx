@@ -11,8 +11,9 @@ import { setRegistrationOpenAction } from "./enrollment-actions";
 
 /**
  * Whether the committee and each of its teams accept new registrants (ADR 0036), and what the
- * registration page shows about them. Each switch applies at once to new registrations; pending
- * requests are not affected. A closed committee keeps its teams' own settings.
+ * registration page shows about them. Each switch applies at once to new registrations and to
+ * members' own changes from their profile (ADR 0038); nobody already on the roster is removed. A
+ * closed committee keeps its teams' own settings.
  */
 export function CommitteeRegistration({
   committeeId,
@@ -56,12 +57,12 @@ export function CommitteeRegistration({
     ? "Archived committees are not offered at registration."
     : settings.open
       ? openTeams
-        ? `Registrants can ask to join the committee${activeTeams.length ? ` or ${openTeams === 1 ? "one of its open teams" : `one of its ${openTeams} open teams`}` : ""}.`
+        ? `Registrants and members can join the committee${activeTeams.length ? ` or ${openTeams === 1 ? "one of its open teams" : `one of its ${openTeams} open teams`}` : ""}.`
         : activeTeams.length
-          ? "Registrants can ask to join the committee itself; none of its teams is open."
-          : "Registrants can ask to join the committee."
+          ? "Registrants and members can join the committee itself; none of its teams is open."
+          : "Registrants and members can join the committee."
       : openTeams
-        ? `The committee itself is closed; registrants can still choose ${openTeams === 1 ? "its open team" : `one of its ${openTeams} open teams`}.`
+        ? `The committee itself is closed; registrants and members can still choose ${openTeams === 1 ? "its open team" : `one of its ${openTeams} open teams`}.`
         : "Closed: registrants cannot choose this committee or its teams.";
 
   return (

@@ -264,7 +264,7 @@ const FILTER_KEYS = [
 /** The member filters' options (the Email Centre's), for the Members method. */
 export async function memberFilterOptionsAction() {
   const actor = await manager();
-  if (!actor) return fail("VALIDATION_ERROR");
+  if (!actor) return fail("AUTH_REQUIRED");
   return guarded("certificate_member_filters_failed", () =>
     db.memberFilterOptions(actor.userId)
   );
@@ -272,7 +272,9 @@ export async function memberFilterOptionsAction() {
 
 /**
  * Members selected by the filters and an optional name or email search: one page of 25, or with
- * `all` every match up to 1,000. The routine validates every value and checks certificates.issue.
+ * `all` every match up to 1,000. The search may be empty: the filters alone select members, and
+ * with neither every member is listed. The routine validates every value and checks
+ * certificates.issue.
  */
 export async function memberAudienceAction(
   filters: Record<string, unknown>,
@@ -281,15 +283,17 @@ export async function memberAudienceAction(
   all: boolean
 ) {
   const actor = await manager();
+  if (!actor) return fail("AUTH_REQUIRED");
   if (
-    !actor ||
     !filters ||
     typeof filters !== "object" ||
     Array.isArray(filters) ||
     Object.entries(filters).some(
       ([k, v]) => !FILTER_KEYS.includes(k) || !Array.isArray(v) || v.length > 50
     ) ||
-    !text(search ?? "", 100) ||
+    // An empty search is valid (`text` returns "" for it, which is falsy): only a non-string or
+    // an over-long one is refused.
+    text(search ?? "", 100) === null ||
     !Number.isInteger(offset) ||
     offset < 0 ||
     offset > 100000 ||

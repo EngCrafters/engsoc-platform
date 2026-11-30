@@ -11,7 +11,7 @@ export const ADMINISTRATION_MESSAGES: Record<string, string> = {
   ALREADY_ARCHIVED: "This committee is already archived.",
   NOT_ARCHIVED: "This committee is already active.",
   PROTECTED_COMMITTEE:
-    "Society Affairs and the Technical Team run membership, project and system workflows, so they cannot be archived.",
+    "Society Affairs runs the membership and project workflows, so it cannot be archived.",
   COMMITTEE_ARCHIVED:
     "This committee is archived. Restore it before adding managers or members.",
   MEMBER_NOT_FOUND: "That member no longer exists.",

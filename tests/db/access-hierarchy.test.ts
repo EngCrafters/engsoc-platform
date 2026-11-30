@@ -22,7 +22,8 @@ describe("application access hierarchy", () => {
   let finance: string;
   let eventId: string;
 
-  it("has exactly eight live committees and isolates legacy Events", async () => {
+  // 0016 seeded eight; 0046 removed the Technical Team committee (ADR 0037).
+  it("has exactly seven live committees and isolates legacy Events", async () => {
     const catalog = await admin<{ slug: string }[]>`
       SELECT slug FROM public.committees
       WHERE slug IN ('support-logistics', 'relations', 'society-affairs',
@@ -37,7 +38,6 @@ describe("application access hierarchy", () => {
       "relations",
       "society-affairs",
       "support-logistics",
-      "technical-team",
     ]);
     const rows = await admin<{ id: string; slug: string }[]>`
       SELECT id, slug FROM public.committees WHERE slug IN ('media', 'finance')
@@ -255,7 +255,7 @@ describe("application access hierarchy", () => {
       );
       expect(browserCommittees.map((row) => row.slug)).toContain("forum");
       expect(browserCommittees.map((row) => row.slug)).toContain(
-        "technical-team"
+        "society-affairs"
       );
       const browserRegistration = await asAuthenticated(
         admin,

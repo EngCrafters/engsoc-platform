@@ -68,7 +68,8 @@ export type MembershipListItem = {
   email: string;
   universityId: string | null;
   academicYear: number | null;
-  discipline: string;
+  /** Null when the applicant did not give one (registration no longer asks, ADR 0037). */
+  discipline: string | null;
   category: string | null;
   /** The category's English label, from the database. */
   categoryLabel: string | null;
@@ -87,7 +88,7 @@ export type MembershipApplicationDetail = MembershipDetails & {
   email: string;
   universityId: string | null;
   academicYear: number | null;
-  discipline: string;
+  discipline: string | null;
   interests: string[];
   consentVersion: string;
   consentAcceptedAt: string;
@@ -262,7 +263,7 @@ export async function listMembershipApplications(
     email: string;
     university_id: string;
     academic_year: number | null;
-    discipline: string;
+    discipline: string | null;
     status: ApplicationStatus;
     submitted_at: string;
     decided_at: string | null;

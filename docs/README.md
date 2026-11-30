@@ -73,7 +73,15 @@ Versions are the resolved versions in `package-lock.json`.
     registrations (notices, audit), the certificate filters' states, and the Email Centre's four
     scoped permissions (migration 0044; applied to staging, not deployed).
 20. [ADR 0036](adr/0036-registration-steps-and-committee-enrollment.md): two-step registration,
-    truthful registration messages, and committee and team enrollment (migration 0045; local only).
+    truthful registration messages, and committee and team enrollment (migration 0045; applied to
+    staging, not deployed).
+21. [ADR 0037](adr/0037-remove-technical-committee-and-optional-discipline.md): the Technical Team
+    committee removed, the certificate member list without a search, and the discipline optional
+    at registration and in the profile (migrations 0046 and 0047; applied to staging, not
+    deployed).
+22. [ADR 0038](adr/0038-automatic-committee-membership.md): committee and team membership without
+    approval, changed by members from their profile (migration 0048; applied to staging, not
+    deployed).
 
 ## Documents by purpose
 

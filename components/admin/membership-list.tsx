@@ -39,7 +39,7 @@ function Row({ item }: { item: MembershipListItem }) {
         <p className="max-w-56 truncate text-xs text-muted-foreground">
           {[
             item.institution,
-            disciplineLabel(item.discipline),
+            item.discipline ? disciplineLabel(item.discipline) : null,
             item.academicYear ? `Year ${item.academicYear}` : null,
           ]
             .filter(Boolean)

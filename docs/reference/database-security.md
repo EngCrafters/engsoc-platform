@@ -415,6 +415,36 @@ and photo versions of current leaders in live committees and active teams) and
 `public_leader_photo_key` (a photo key only while the member leads). The migration's self-check fails
 if the runtime can call the internal ones or `anon`/`authenticated` can call the public ones.
 
+### Committee membership without approval (0048, ADR 0038)
+
+Internal (no grants): `member_leads_in`, `registration_roster_join`, `application_enrollment_json`,
+`own_committee_problem`. Runtime with the member's verified identity: `get_own_committees` and
+`set_own_committee` (members only; the member's row is locked first; every choice re-checked with
+`enrollment_problem`; refused while the member leads there). Replaced with their signatures, owner
+and grants: `submit_membership_application_v3`, `membership_complete_activation` (still internal),
+`get_membership_application_status`, `get_membership_application`, `admin_committee_enrollment`,
+`audience_member_ids` and `admin_get_member`. The self-check fails if a join request is left
+pending, if the runtime can call an internal routine or lost a grant, if `anon` or
+`authenticated` can call `set_own_committee`, if a routine changed owner, or if submission still
+writes join requests.
+
+### Discipline optional in the profile (0047, ADR 0037)
+
+No grant changes. `update_own_profile_v2` is replaced with the same signature, owner and grants
+(runtime only): no discipline clears it, a value must be one of the seven. The self-check fails if
+it lost its owner or runtime grant, if `anon` or `authenticated` can call it, or if
+`members.major` became `NOT NULL`.
+
+### Technical Team committee removed, discipline optional (0046, ADR 0037)
+
+No grant changes. `admin_list_committees`, `admin_get_committee` and
+`admin_set_committee_archived` are rewritten from their own definitions (owner and grants kept)
+so that only `society-affairs` is protected from archiving. `submit_membership_application_v3`
+is replaced with the same signature, owner and grants, accepting no discipline. The migration's
+self-check fails if the committee remains, if the audit still has a foreign key to committees, if
+a rewritten routine still names `technical-team` or lost its owner or runtime grant, or if
+`anon` can submit.
+
 ### Committee enrollment at registration (0045, ADR 0036)
 
 `private.committee_join_requests` has forced RLS, an owner-only policy and no grants.

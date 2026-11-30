@@ -90,7 +90,24 @@ Every member, event, and project is a permanent record. Full explanation:
   for registration (Board Administration closed by default); a registration
   may ask to join one committee or team, stored as a join request separate
   from membership and approved onto the roster by committee managers. Grants
-  no position or access. Not applied to any hosted project yet.
+  no position or access. Applied to staging on 2026-11-29 with the owner's
+  authorization; production, and deploying, need the owner's approval.
+- **Technical Team committee removed; discipline optional** (owner request,
+  2026-11-30): ADR 0037, migrations 0046 and 0047. The committee is deleted
+  (refused while it owns real records; its join requests and permission rows
+  go, its audit rows stay); the Technical access level is unchanged.
+  Registration no longer asks for a discipline; members add, change or clear
+  it in their profile; the Email Centre and certificate filters keep it. The
+  certificate member list works without search text. Both applied to staging
+  on 2026-11-30 with the owner's authorization; production, and deploying,
+  need the owner's approval.
+- **Committee membership without approval** (owner request, 2026-11-30): ADR
+  0038, migration 0048. A registration's committee or team choice joins the
+  roster when the membership starts (no join request); members join, change
+  team, move or leave from their profile, re-checked, audited, and refused
+  while they lead there. Membership never changes leadership or dashboard
+  access. Applied to staging on 2026-11-30 with the owner's authorization;
+  production, and deploying, need the owner's approval.
 
 ## Current build decision: event registration without member accounts
 

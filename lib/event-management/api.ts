@@ -84,6 +84,10 @@ export function memberResult(
                   "COMMITTEE_ARCHIVED",
                   // ADR 0026: leadership requests closed by the administrators.
                   "REQUESTS_CLOSED",
+                  // ADR 0038: a member's own committee change.
+                  "LEADERSHIP_HELD",
+                  "ALREADY_ON_COMMITTEE",
+                  "CLOSED",
                 ].includes(data.code)
               ? "conflict"
               : "service-unavailable";

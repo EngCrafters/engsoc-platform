@@ -110,7 +110,17 @@ export async function PATCH(request: Request) {
           : undefined;
     if (phone === undefined || (value.phone && phone === null))
       return invalid("phone");
-    if (!DISCIPLINES.includes(value.discipline as (typeof DISCIPLINES)[number]))
+    // ADR 0037: optional in the current edit (null or "" clears it); the previous website's edit
+    // always sends one, and its routine still requires it.
+    const discipline =
+      v2 && (value.discipline === null || value.discipline === "")
+        ? null
+        : value.discipline;
+    // Only the current edit's cleared value is null here; the previous edit's null is refused.
+    if (
+      (discipline !== null || !v2) &&
+      !DISCIPLINES.includes(discipline as (typeof DISCIPLINES)[number])
+    )
       return invalid("discipline");
     const interests = value.interests;
     if (
@@ -168,7 +178,7 @@ export async function PATCH(request: Request) {
         institutionId,
         institutionName,
         academicYear,
-        discipline: value.discipline as string,
+        discipline: discipline as string | null,
         interests: interests as string[],
       });
       return memberResult(

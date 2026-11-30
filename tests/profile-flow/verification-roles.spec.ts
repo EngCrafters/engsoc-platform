@@ -63,7 +63,6 @@ async function apply(
     .getByRole("radio", { name: applicant.category, exact: true })
     .check({ force: true }); // a styled chip: its label text takes the click
   await applicant.fill?.(web);
-  await web.getByLabel("Discipline", { exact: true }).selectOption("civil");
   await web.getByLabel("Password", { exact: true }).fill(password);
   await web.getByLabel("Confirm password", { exact: true }).fill(password);
   await web.getByLabel(/I confirm that these details are mine/).check();

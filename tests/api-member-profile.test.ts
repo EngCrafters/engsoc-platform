@@ -5,6 +5,8 @@ const state = vi.hoisted(() => ({
   getUser: vi.fn(),
   own: vi.fn(),
   update: vi.fn(),
+  updateV2: vi.fn(),
+  options: vi.fn(),
   setPhoto: vi.fn(),
   photoKey: vi.fn(),
   registrations: vi.fn(),
@@ -20,10 +22,15 @@ vi.mock("@/lib/members/profile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/members/profile")>()),
   ownProfile: state.own,
   updateOwnProfile: state.update,
+  updateOwnProfileV2: state.updateV2,
   setOwnPhoto: state.setPhoto,
   ownPhotoKey: state.photoKey,
   ownRegistrations: state.registrations,
   requestProfileChange: state.change,
+}));
+vi.mock("@/lib/membership", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/membership")>()),
+  membershipOptions: state.options,
 }));
 vi.mock("@/lib/members/photos", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/members/photos")>()),
@@ -138,6 +145,55 @@ describe("own profile API (ADR 0023)", () => {
       USER,
       expect.objectContaining({ phone: null })
     );
+  });
+
+  it("lets a member set, change or clear the discipline in the current edit (ADR 0037)", async () => {
+    state.updateV2.mockResolvedValue({ code: "SUCCESS", name: "Synthetic" });
+    state.options.mockResolvedValue({
+      categories: [
+        {
+          id: "industry_professional",
+          label: { en: "Industry Professional", ar: "مهني" },
+          institution: "none",
+          academicYear: false,
+        },
+      ],
+      institutions: [],
+    });
+    const v2 = {
+      phone: null,
+      category: "industry_professional",
+      institution: "",
+      institutionName: "",
+      academicYear: null,
+      discipline: "mechanical",
+      interests: [],
+    };
+    for (const [sent, stored] of [
+      ["mechanical", "mechanical"],
+      [null, null],
+      ["", null],
+    ] as const) {
+      const res = await profile.PATCH(
+        request("PATCH", { ...v2, discipline: sent })
+      );
+      expect(res.status).toBe(200);
+      expect(state.updateV2).toHaveBeenLastCalledWith(
+        USER,
+        expect.objectContaining({ discipline: stored })
+      );
+    }
+    const unknown = await profile.PATCH(
+      request("PATCH", { ...v2, discipline: "astronomy" })
+    );
+    expect((await unknown.json()).errors?.[0]?.field).toBe("discipline");
+    // The previous website's edit still sends one, and its routine still requires it.
+    const legacy = await profile.PATCH(
+      request("PATCH", { ...edit, discipline: null })
+    );
+    expect((await legacy.json()).errors?.[0]?.field).toBe("discipline");
+    expect(state.updateV2).toHaveBeenCalledTimes(3);
+    expect(state.update).not.toHaveBeenCalled();
   });
 
   it("refuses edits and uploads when the developer switches are off, but still removes photos", async () => {

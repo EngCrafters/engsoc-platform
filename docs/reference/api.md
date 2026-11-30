@@ -343,7 +343,7 @@ and an unknown ID all return the same 404. Source:
 | `institution`     | Required for `university_student`, optional for `graduate`, ignored otherwise: an active institution slug, or `other` with `institutionName`                                                       |
 | `institutionName` | With `institution=other`: 2–120 characters, no control characters                                                                                                                                  |
 | `academicYear`    | Required for `university_student` only: `1`–`5`                                                                                                                                                    |
-| `discipline`      | `mechanical`, `electrical`, `civil`, `petroleum`, `chemical`, `mechatronics`, `industrial`                                                                                                         |
+| `discipline`      | Optional (ADR 0037; the website no longer sends it): `mechanical`, `electrical`, `civil`, `petroleum`, `chemical`, `mechatronics`, `industrial`                                                    |
 | `interests`       | At most 4 distinct values from `cad`, `simulation`, `embedded`, `robotics`, `structures`, `process`, `data`, `programming`, `power`, `reservoir`, `quality`, `management`, `sustainability`, `hse` |
 | `consent`         | `true`; `consentVersion` is `2026-11-v2` (current) or `2026-10-v1` (the previous website)                                                                                                          |
 | `committee`       | Optional (ADR 0036): a committee id from the options; absent for the Society only                                                                                                                  |
@@ -367,7 +367,7 @@ and an unknown ID all return the same 404. Source:
 - **Storage:** none. No ID card is collected at registration. SQU student verification is a
   separate signed-in flow (`POST /v1/me/verification/squ`).
 - **Response 201:**
-  `{"data":{"status":"pending_review|approved","statusToken":"<43-character base64url token>","accountActivation":"email_confirmation|immediate","enrollment":{"committeeId","teamId","status":"pending"}|null}}`.
+  `{"data":{"status":"pending_review|approved","statusToken":"<43-character base64url token>","accountActivation":"email_confirmation|immediate","enrollment":{"committeeId","teamId","status":"accepted"}|null}}`. Since ADR 0038 (0048) the choice creates no request: the member joins that roster when the membership starts.
   `approved` only under the `automatic` policy. The token is shown once; Core stores only its
   SHA-256.
 - **Errors:** 409 with `reason`, 413, 415, 422, `429 Retry-After: 3600`, 503.
@@ -421,7 +421,7 @@ and an unknown ID all return the same 404. Source:
 
 - **Body:** `{"statusToken":"<43-character token>"}` and nothing else.
 - **Response 200:**
-  `{"data":{"status":"pending_review|approved|rejected","submittedAt","decidedAt","activated","accountActivation":"email_confirmation|immediate","enrollment":{"requestId","committeeId","committee":{"en","ar"},"teamId","team":{"en","ar"}|null,"status":"pending|approved|declined|cancelled","createdAt","decidedAt"}|null}}`.
+  `{"data":{"status":"pending_review|approved|rejected","submittedAt","decidedAt","activated","accountActivation":"email_confirmation|immediate","enrollment":{"committeeId","committee":{"en","ar"},"teamId","team":{"en","ar"}|null,"status":"accepted|joined|not_on_roster|cancelled"}|null}}`. An application from before 0048 with only a decided join request shows it as before (`approved` or `declined`, with `requestId`, `createdAt`, `decidedAt`).
   The internal `verified` stage is reported as `pending_review`. A committee request whose
   application was rejected is `cancelled`.
 - **Errors:** 404 unknown token, 422, 503.
@@ -476,6 +476,8 @@ disallowed `Origin`.
   - `{"phone","category","institution","institutionName","academicYear","discipline","interests"}`
     (ADR 0025, `private.update_own_profile_v2`): all seven keys required. The category's rules
     are those of registration; values it does not collect are dropped and stored as `null`.
+    `discipline` may be `null` or `""` to clear it (ADR 0037, migration 0047); any other value
+    must be one of the seven ids.
   - `{"phone":null|"+…","academicYear":1-5,"discipline":"<id>","interests":["<id>",…]}`: the
     previous website's edit, kept for one release.
 
@@ -561,6 +563,27 @@ them as two cards, and either can fail without hiding the other.
 
 - **Failure:** 503 `service-unavailable` with the request id; log line `member_leadership_failed`.
 - **Side effects:** none.
+
+### `GET` and `PATCH /v1/me/committees`
+
+- **Location:** [`app/v1/me/committees/route.ts`](../../app/v1/me/committees/route.ts) →
+  [`lib/members/committees.ts`](../../lib/members/committees.ts) → `private.get_own_committees`,
+  `private.set_own_committee` (ADR 0038, migration 0048).
+- **Auth:** the member's Supabase bearer token; a confirmed member (403 `MEMBER_REQUIRED` otherwise).
+- **GET 200:** `memberships` (each roster place: `committeeId`, `committee: {en, ar}`, `teamId`,
+  `team`, `archived`, `joinedAt`, `leadsCommittee`, `leadsTeam`) and `committees` (every live
+  committee with `open` and its active teams with `open`, as on the registration page).
+- **PATCH** `{from, committee, team}`, each an id or `null`, all three keys required: join
+  (`from` null; only with no roster place yet), change the team (`committee` = `from`; `team`
+  null leaves it), move (another `committee`), leave (`committee` null). No approval. Answers 200
+  with the new state. 422 `VALIDATION_ERROR` (`field`: `committee` or `team`) for a malformed
+  body or an inactive, foreign or unknown choice; 404 `NOT_FOUND` when `from` is not one of the
+  member's places; 409 `CLOSED` (not open for registration), `ALREADY_ON_COMMITTEE`,
+  `COMMITTEE_ARCHIVED` or `LEADERSHIP_HELD` (an active Chief or Assistant Chief appointment
+  there: leaving or moving away from the committee, or leaving the team, waits for it to end).
+- **Effects:** audited on the committee (`committee.member_added`, `_updated`, `_removed`,
+  `source: self`; a move writes two rows sharing `changeId`). Leadership and dashboard access never
+  change.
 
 ### `GET` and `PATCH /v1/me/email-preferences`
 

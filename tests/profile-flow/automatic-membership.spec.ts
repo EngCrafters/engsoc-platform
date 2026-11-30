@@ -42,7 +42,6 @@ async function fillRegistration(page: Page) {
     .check({ force: true }); // a styled chip: its label text takes the click
   await page.getByLabel("University", { exact: true }).selectOption("squ");
   await page.getByLabel("Academic year", { exact: true }).selectOption("4");
-  await page.getByLabel("Discipline", { exact: true }).selectOption("civil");
   await page.getByLabel("Password", { exact: true }).fill(person.password);
   await page
     .getByLabel("Confirm password", { exact: true })

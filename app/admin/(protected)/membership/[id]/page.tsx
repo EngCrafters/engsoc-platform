@@ -26,12 +26,15 @@ import { ReviewActions } from "./review-actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** ADR 0036: where a registrant's committee request stands. */
+/** ADR 0038: where a registrant's committee choice stands (the last three are earlier requests). */
 const ENROLLMENT_STATUS = {
+  accepted: "Joins the roster when the membership starts",
+  joined: "On the committee's roster",
+  not_on_roster: "Not on the roster any more (left or changed committee)",
+  cancelled: "Cancelled (membership not approved)",
   pending: "Waiting for the committee",
   approved: "Approved: on the committee's roster",
   declined: "Declined",
-  cancelled: "Cancelled (membership not approved)",
 } as const;
 
 const HISTORY_LABELS: Record<string, string> = {
@@ -168,7 +171,7 @@ export default async function MembershipApplicationPage({
                 Accepted {when(app.consentAcceptedAt)} (wording{" "}
                 {app.consentVersion})
               </Field>
-              {/* ADR 0036: the committee choice, decided on the committee's page. */}
+              {/* ADR 0038: the committee choice, joined when the membership starts. */}
               <Field label="Committee">
                 {app.enrollment ? (
                   <>

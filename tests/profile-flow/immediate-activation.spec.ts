@@ -32,7 +32,6 @@ async function register(page: Page, email: string, password: string) {
   await page
     .getByRole("radio", { name: "Industry Professional", exact: true })
     .check({ force: true }); // a styled chip: its label text takes the click
-  await page.getByLabel("Discipline", { exact: true }).selectOption("civil");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByLabel(/I confirm that these details are mine/).check();

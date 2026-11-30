@@ -20,7 +20,6 @@ import {
   type DesignElement,
 } from "@/lib/certificates/design";
 import type { PaletteItem } from "@/lib/certificates/palette";
-import { adminErrorMessage } from "@/lib/admin-errors";
 import {
   archiveTemplateAction,
   duplicateTemplateAction,
@@ -37,6 +36,7 @@ import {
   Properties,
   findPaletteItem,
 } from "./panels";
+import { certificateErrorMessage } from "@/lib/certificates/labels";
 
 // The certificate Template Studio (ADR 0033): a no-code React Konva designer. Undo and redo keep a
 // history of whole designs; Save stores the draft (refused if someone else saved first); Publish
@@ -348,7 +348,7 @@ export function TemplateStudio({
               ? "Someone saved this template in another window. Copy anything you need, then reload to get their version."
               : result.code === "VALIDATION_ERROR" && result.field === "design"
                 ? "The design could not be saved: check that it has at least one element."
-                : adminErrorMessage(result.code),
+                : certificateErrorMessage(result.code),
         });
         return null;
       }
@@ -429,9 +429,16 @@ export function TemplateStudio({
           ...d,
           background: { ...d.background, imageKey: result.key },
         }));
-      else setMessage({ tone: "error", text: adminErrorMessage(result.code) });
+      else
+        setMessage({
+          tone: "error",
+          text: certificateErrorMessage(result.code),
+        });
     } catch {
-      setMessage({ tone: "error", text: adminErrorMessage("INVALID_IMAGE") });
+      setMessage({
+        tone: "error",
+        text: certificateErrorMessage("INVALID_IMAGE"),
+      });
     } finally {
       setUploading(false);
     }

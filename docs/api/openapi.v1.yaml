@@ -256,8 +256,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required:
-                [fullName, email, category, discipline, consent, consentVersion]
+              required: [fullName, email, category, consent, consentVersion]
               properties:
                 fullName: { type: string, minLength: 1, maxLength: 200 }
                 email:
@@ -287,6 +286,10 @@ paths:
                   description: Required for university_student only.
                 discipline:
                   type: string
+                  description: |
+                    Optional (ADR 0037): the registration form no longer asks
+                    for it, and members set it in their profile. A value sent
+                    must be one of the seven.
                   enum:
                     [
                       mechanical,
@@ -816,7 +819,11 @@ paths:
                       type: [integer, "null"]
                       minimum: 1
                       maximum: 5
-                    discipline: { type: string }
+                    discipline:
+                      type: [string, "null"]
+                      description: |
+                        Optional (ADR 0037, migration 0047): null or an empty
+                        string clears it; otherwise one of the seven discipline ids.
                     interests:
                       type: array
                       maxItems: 4
@@ -1139,6 +1146,56 @@ paths:
       summary: CORS preflight (POST with Authorization)
       responses:
         "204": { description: Preflight response }
+  /me/committees:
+    get:
+      operationId: getOwnCommittees
+      summary: The member's committee and team, and the committees they may choose
+      description: |
+        ADR 0038. memberships lists each roster place with its team and whether
+        the member holds a leadership appointment there; committees lists every
+        live committee with its open setting and active teams.
+      security: [{ memberSession: [] }]
+      responses:
+        "200": { description: The member's places and the choices }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      operationId: changeOwnCommittee
+      summary: Join, change team, move or leave, with no approval
+      description: |
+        ADR 0038. from null joins (only with no place yet); committee equal to
+        from changes the team (team null leaves it); another committee moves;
+        committee null leaves. Re-checked in the database; audited. 409 with
+        CLOSED, ALREADY_ON_COMMITTEE, COMMITTEE_ARCHIVED or LEADERSHIP_HELD.
+        Leadership and dashboard access never change.
+      security: [{ memberSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [from, committee, team]
+              properties:
+                from: { type: [string, "null"], format: uuid }
+                committee: { type: [string, "null"], format: uuid }
+                team: { type: [string, "null"], format: uuid }
+      responses:
+        "200": { description: The new state, as GET answers it }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          {
+            description: Refused (closed,
+            already on it,
+            archived,
+            or leadership held),
+          }
+        "422": { description: A malformed or unavailable choice }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /me/email-preferences:
     get:
       operationId: getOwnEmailPreferences

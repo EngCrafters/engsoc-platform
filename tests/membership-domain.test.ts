@@ -153,6 +153,22 @@ describe("application validation", () => {
     });
   });
 
+  it("accepts a registration without a discipline, and still checks one that is sent (ADR 0037)", () => {
+    for (const discipline of [null, "", "  "])
+      expect(check({ discipline })).toMatchObject({
+        ok: true,
+        value: { discipline: null },
+      });
+    expect(check({ discipline: "mechanical" })).toMatchObject({
+      ok: true,
+      value: { discipline: "mechanical" },
+    });
+    expect(check({ discipline: "aerospace" })).toEqual({
+      ok: false,
+      errors: [{ field: "discipline", code: "invalid" }],
+    });
+  });
+
   it("accepts a committee id with an optional team id, never a team alone (ADR 0036)", () => {
     const committee = "11111111-1111-4111-8111-111111111111";
     const team = "22222222-2222-4222-8222-222222222222";
