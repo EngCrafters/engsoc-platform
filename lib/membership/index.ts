@@ -132,9 +132,13 @@ export function validateApplication(
     else academicYear = Number(raw.academicYear);
   }
 
-  const discipline = raw.discipline ?? "";
-  if (!discipline) errors.push({ field: "discipline", code: "required" });
-  else if (!(MEMBERSHIP_DISCIPLINES as readonly string[]).includes(discipline))
+  // ADR 0037: optional. The registration form no longer asks for it; a value an older website
+  // build still sends must be one of the seven.
+  const discipline = (raw.discipline ?? "").trim() || null;
+  if (
+    discipline !== null &&
+    !(MEMBERSHIP_DISCIPLINES as readonly string[]).includes(discipline)
+  )
     errors.push({ field: "discipline", code: "invalid" });
 
   const interests = raw.interests;
@@ -172,7 +176,7 @@ export function validateApplication(
       institutionId,
       institutionName,
       academicYear,
-      discipline: discipline as MembershipDiscipline,
+      discipline: discipline as MembershipDiscipline | null,
       interests: interests as MembershipInterest[],
       consentVersion: raw.consentVersion!,
       committeeId,

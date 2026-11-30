@@ -1,5 +1,29 @@
 # Current work - handoff state
 
+**CURRENT — Technical Team committee removed, certificate member filters, discipline optional
+(November 30, 2026, Muscat):** ADR 0037, migrations
+`0046_remove_technical_committee_and_optional_discipline` (requires 0045) and
+`0047_optional_profile_discipline` (requires 0046). The Technical Team
+committee is deleted by 0046, which first refuses if it still has events, projects, certificates,
+email campaigns, manager grants, teams, roster places or leadership; it removes the committee's
+join requests and permission rows, keeps its audit rows (the audit's foreign key to committees is
+dropped) and records one `committee.deleted` row. The Technical access level is unchanged.
+On staging (read-only, 2026-11-30; pre-flight passed) the committee has three pending join
+requests and seven audit rows, nothing else. The certificate Members method refused every request without search text
+(`!text("")` is true in `memberAudienceAction`) and showed the event form's validation message;
+an empty search is now valid, certificate screens use certificate wording, and the filters are
+open from the start. `/register` no longer asks for a discipline (website, Core validation and
+the submission routine). In the profile it is optional (0047): members add, change or clear it
+("No discipline"); the Email Centre and certificate filters, member administration and the
+public pages keep using it. Tested locally (database, unit, route, website and browser). **0046 was applied to staging on 2026-11-30** with the owner's
+authorization (backup `staging-pre-0046-20261130-222054`; pre-flight all checks; 6.7 s;
+post-flight 10 of 10: the committee gone from registration options and the leadership tree, its
+three join requests removed and named in the audit row, both Technical grants unchanged), and
+**0047 the same day** (backup `staging-pre-0047-20261130-223931`; 6.3 s; post-flight 5 of 5,
+every member's discipline unchanged). Committed and pushed to branch `salim` with the owner's
+authorization (not `main`, so nothing deploys). Production, and deploying, need the owner's
+approval.
+
 **CURRENT — registration in two steps with committee enrollment (November 29, 2026, Muscat):**
 ADR 0036, migration `0045_committee_enrollment` (requires 0044). The registration page's note
 and result could contradict each other (the note read settings cached up to three times; the
@@ -10,8 +34,9 @@ as cards with a searchable choice, a dependent team choice and "Join the Society
 committee and team is open or closed for registration (Board Administration closed by default),
 with Arabic names and descriptions editable on the dashboard; the choice is checked at
 submission and stored as a join request that committee managers approve onto the roster. Tested
-locally (database, unit, route, website and browser). **0045 is not applied to any hosted
-project**; that needs the owner's approval. Nothing is committed, pushed or deployed.
+locally (database, unit, route, website and browser). **0045 was applied to staging on
+2026-11-29** with the owner's authorization (backup first; pre-flight 5 of 5, 16.4 s, post-flight
+12 of 12). Production, and deploying, need the owner's approval.
 
 **CURRENT — event rescheduling, certificate member filters and Email Centre permissions
 (November 29, 2026, Muscat):** ADR 0035, migration `0044_event_reschedule_and_email_permissions`

@@ -214,7 +214,8 @@ export const committees = pgTable("committees", {
 // Administrative access — one row per Auth user, independent of Member.
 // An active manager has exactly one committee_id; Board and Technical have
 // global application scope and a null committee_id. Technical authority is
-// explicit, never inferred from the Technical Team committee display name.
+// explicit, never inferred from any committee: the former Technical Team
+// committee was removed by migration 0046 (ADR 0037) and the level stayed.
 // See ADR 0012 and ACCESS_CONTROL.md. Revocation retains the row and audit.
 //
 // Access rule (migration 0016): in-app Board/Manager changes use the audited
@@ -668,7 +669,9 @@ export const uc02Audit = privateSchema.table(
     occurredAt: timestamp("occurred_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    committeeId: uuid("committee_id").references(() => committees.id),
+    // No foreign key since 0046 (ADR 0037): an audit row keeps a removed
+    // committee's id as a plain reference, as rows of deleted events do (ADR 0024).
+    committeeId: uuid("committee_id"),
     eventId: uuid("event_id").references(() => events.id),
     registrationId: uuid("registration_id").references(() => registrations.id),
     actorKind: text("actor_kind").notNull(),

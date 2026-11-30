@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { adminErrorMessage } from "@/lib/admin-errors";
 import { CATEGORIES } from "@/lib/certificates/design";
 import { createTemplateAction } from "../actions";
+import { certificateErrorMessage } from "@/lib/certificates/labels";
 
 const STARTERS = [
   ["classic", "Classic (gold frame, script name)"],
@@ -58,7 +58,7 @@ export function NewTemplate({
         setPending(false);
         if (result.code === "SUCCESS" && "id" in result)
           router.push(`/admin/certificates/templates/${result.id}`);
-        else setError(adminErrorMessage(result.code));
+        else setError(certificateErrorMessage(result.code));
       }}
     >
       <div className="grid gap-1 md:col-span-2">

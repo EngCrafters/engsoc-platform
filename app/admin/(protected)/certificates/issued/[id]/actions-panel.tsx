@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { adminErrorMessage } from "@/lib/admin-errors";
 import {
   resendAction,
   reissueAction,
   retryAction,
   revokeAction,
 } from "../../actions";
+import { certificateErrorMessage } from "@/lib/certificates/labels";
 
 /** Download, revoke, reissue, retry and resend for one certificate (ADR 0033). */
 export function CertificateActions({
@@ -57,7 +57,7 @@ export function CertificateActions({
               ? "This certificate has no email address."
               : result.code === "TEMPLATE_UNAVAILABLE"
                 ? "The template is no longer published; reissue with the original version instead."
-                : adminErrorMessage(result.code),
+                : certificateErrorMessage(result.code),
       });
     setMessage({ error: false, text: done });
     setReason("");

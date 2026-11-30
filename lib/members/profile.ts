@@ -82,7 +82,8 @@ export const updateOwnProfileV2 = (
     institutionId: string | null;
     institutionName: string | null;
     academicYear: number | null;
-    discipline: string;
+    /** Optional since 0047 (ADR 0037): null clears it. */
+    discipline: string | null;
     interests: readonly string[];
   }
 ) =>

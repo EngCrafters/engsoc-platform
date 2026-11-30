@@ -231,7 +231,8 @@ are summarized under each table. The complete definitions are in the migrations 
 - **Archiving:** a trigger, `events_committee_not_archived`, refuses new events in an archived
   committee.
 - **Stable catalog** (ACCESS_CONTROL.md): `support-logistics`, `relations`, `society-affairs`,
-  `finance`, `forum`, `evening`, `media`, `technical-team`.
+  `finance`, `forum`, `evening`, `media`. 0016 also seeded `technical-team`; migration 0046
+  (ADR 0037) deleted it.
 
 #### `public.administrative_access` (0003 as `committee_managers`; renamed and extended 0016; `revocation_kind` 0032)
 
@@ -439,7 +440,7 @@ event.
 | `email`                | text                          | no   |                     |
 | `university_id`        | text                          | yes  |                     |
 | `academic_year`        | smallint                      | yes  |                     |
-| `discipline`           | text                          | no   |                     |
+| `discipline`           | text                          | yes  |                     |
 | `interests`            | text[]                        | no   | `{}`                |
 | `consent_version`      | text                          | no   |                     |
 | `consent_accepted_at`  | timestamptz                   | no   | `now()`             |
@@ -621,6 +622,19 @@ Additive. Private tables under forced RLS.
 
 Indexes for the audience filters: `members (category, institution_id)`, `members (major)`, GIN on
 `members.interests`, `membership_applications (member_id)` and active appointments by member.
+
+### Discipline optional in the profile (0047, ADR 0037)
+
+No schema change. `public.members.major` (the discipline) was already nullable; since 0047 a
+member may clear it in their profile (`update_own_profile_v2`), and no stored value changed.
+
+### Technical Team committee removed, discipline optional (0046, ADR 0037)
+
+| Object                                       | Rule                                                                                                                                                                                                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `public.committees`                          | The row with slug `technical-team` deleted, after checking it owned no events, projects, certificates, email campaigns, manager grants, teams, roster places or leadership; its join requests and `group_permissions` rows deleted with it. |
+| `private.uc02_audit.committee_id`            | No foreign key: audit rows keep a removed committee's id as a plain reference. New action `committee.deleted` (also in the administration activity).                                                                                        |
+| `private.membership_applications.discipline` | Nullable: registration no longer asks for it. The shape check still applies to a value.                                                                                                                                                     |
 
 ### Committee enrollment at registration (0045, ADR 0036)
 

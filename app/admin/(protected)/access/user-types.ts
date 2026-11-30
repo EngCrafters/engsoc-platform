@@ -78,8 +78,8 @@ export function auditStateLabel(
     level === "COMMITTEE_MANAGER"
       ? (committees.find((committee) => committee.id === state.committeeId)
           ?.name ??
-        state.committeeId ??
-        "Unknown committee")
+        // History can name a committee that was since removed (ADR 0037).
+        (state.committeeId ? "A removed committee" : "Unknown committee"))
       : "All Committees";
   return `${roleLabel(level)} · ${scope}`;
 }

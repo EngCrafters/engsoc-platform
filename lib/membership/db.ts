@@ -57,7 +57,7 @@ export async function submitThroughRoutine(input: {
   institutionId: string | null;
   institutionName: string | null;
   academicYear: number | null;
-  discipline: string;
+  discipline: string | null;
   interests: string[];
   consentVersion: string;
   committeeId: string | null;

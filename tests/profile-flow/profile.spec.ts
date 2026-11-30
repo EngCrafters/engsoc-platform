@@ -92,7 +92,8 @@ test("register → confirm → pending → approved → avatar → profile → e
       .check({ force: true }); // a styled chip: its label text takes the click
     await page.getByLabel("University", { exact: true }).selectOption("squ");
     await page.getByLabel("Academic year", { exact: true }).selectOption("2");
-    await page.getByLabel("Discipline", { exact: true }).selectOption("civil");
+    // Core ADR 0037: registration no longer asks for a discipline.
+    await expect(page.getByLabel("Discipline", { exact: true })).toHaveCount(0);
     await page.getByLabel("Password", { exact: true }).fill(applicant.password);
     await page
       .getByLabel("Confirm password", { exact: true })
@@ -198,18 +199,43 @@ test("register → confirm → pending → approved → avatar → profile → e
       .getByLabel("Phone number", { exact: true })
       .fill("+968 9123 4567");
     await page.getByLabel("Academic year", { exact: true }).selectOption("3");
+    // The profile is where the discipline is kept (ADR 0037): set it here.
+    await page.getByLabel("Discipline", { exact: true }).selectOption("civil");
     await about.getByText("Robotics & control").click();
     await about.getByText("Programming").click();
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Your profile is saved.")).toBeVisible();
     await expect(about).toContainText("+96891234567");
     await expect(about).toContainText("Year 3");
+    await expect(about).toContainText("Civil");
 
     // Cancel discards an edit.
     await about.getByRole("button", { name: "Edit details" }).click();
     await page.getByLabel("Academic year", { exact: true }).selectOption("5");
     await about.getByRole("button", { name: "Cancel" }).click();
     await expect(about).toContainText("Year 3");
+
+    // The discipline is optional (ADR 0037): "No discipline" clears it, and it can be set again.
+    await about.getByRole("button", { name: "Edit details" }).click();
+    await expect(
+      page.getByText("Optional. You can change or clear it at any time.")
+    ).toBeVisible();
+    await page
+      .getByLabel("Discipline", { exact: true })
+      .selectOption({ label: "No discipline" });
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Your profile is saved.")).toBeVisible();
+    await expect(about).not.toContainText("Civil");
+    expect(
+      (
+        await db`SELECT major FROM public.members WHERE lower(email) = ${applicant.email}`
+      )[0].major
+    ).toBeNull();
+    await about.getByRole("button", { name: "Edit details" }).click();
+    await page.getByLabel("Discipline", { exact: true }).selectOption("civil");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Your profile is saved.")).toBeVisible();
+    await expect(about).toContainText("Civil");
 
     // Photo: preview, save, and the navbar follows.
     // The photo picker, not the SQU evidence picker of "Verification & Society Roles".

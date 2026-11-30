@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { adminErrorMessage } from "@/lib/admin-errors";
 import {
   CATEGORY_TITLES,
   FIELDS,
@@ -13,7 +12,10 @@ import {
   parseDesign,
   type FieldKey,
 } from "@/lib/certificates/design";
-import { DELIVERY_LABELS } from "@/lib/certificates/labels";
+import {
+  DELIVERY_LABELS,
+  certificateErrorMessage,
+} from "@/lib/certificates/labels";
 import { MemberFinder } from "./member-finder";
 import {
   automationAction,
@@ -237,7 +239,7 @@ export function IssueWizard({
         const data = await recipientsAction("event", eventId);
         setLoading(false);
         if (data.code !== "SUCCESS")
-          return setError(adminErrorMessage(data.code));
+          return setError(certificateErrorMessage(data.code));
         setEventData(data.recipients);
         setAutomation(
           data.automation
@@ -254,7 +256,7 @@ export function IssueWizard({
         const data = await recipientsAction("project", projectId);
         setLoading(false);
         if (data.code !== "SUCCESS")
-          return setError(adminErrorMessage(data.code));
+          return setError(certificateErrorMessage(data.code));
         const list = (
           data.recipients as {
             memberId: string | null;
@@ -402,7 +404,7 @@ export function IssueWizard({
       return setError(
         data.code === "TEMPLATE_UNAVAILABLE"
           ? "This template is not published for this committee."
-          : adminErrorMessage(data.code)
+          : certificateErrorMessage(data.code)
       );
     setResult({
       batchId: data.batchId as string,
@@ -796,7 +798,7 @@ export function IssueWizard({
                 setLoading(false);
                 if (data.code === "SUCCESS" && "image" in data)
                   setPreview(data.image);
-                else setError(adminErrorMessage(data.code));
+                else setError(certificateErrorMessage(data.code));
               }}
             >
               Preview
@@ -1378,7 +1380,7 @@ function Automation({
                   : "Saved: automatic certificates are off."
                 : data.code === "TEMPLATE_UNAVAILABLE"
                   ? "This template is not published for the event's committee."
-                  : adminErrorMessage(data.code)
+                  : certificateErrorMessage(data.code)
             );
           }}
         >

@@ -39,7 +39,6 @@ async function fillDetails(
   await page
     .getByRole("radio", { name: "Industry Professional", exact: true })
     .check({ force: true }); // a styled chip: its label text takes the click
-  await page.getByLabel("Discipline", { exact: true }).selectOption("civil");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByLabel(/I confirm that these details are mine/).check();
@@ -317,10 +316,6 @@ test("two-step registration with a committee and team: settings, discovery, elig
     await phone
       .locator("input[type='radio'][value='industry_professional']")
       .check({ force: true });
-    await phone
-      .locator("select")
-      .filter({ has: phone.locator("option[value='civil']") })
-      .selectOption("civil");
     for (const input of await phone
       .locator("input[autocomplete='new-password']")
       .all())

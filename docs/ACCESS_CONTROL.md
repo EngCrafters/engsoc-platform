@@ -46,10 +46,11 @@ Live assignments are recorded in CURRENT_WORK.md and the production directory.
 | Forum Committee               | forum             |
 | Evening Committee             | evening           |
 | Media Committee               | media             |
-| Technical Team                | technical-team    |
 
-Technical Team is also a normal event-owning committee. Its slug and name give
-no technical authority. No-manager committees are first-class records: Board
+Migration 0046 (ADR 0037, owner request 2026-11-30) removed the Technical Team
+committee (`technical-team`) that 0016 seeded. It was an ordinary
+event-owning committee whose name gave no technical authority; the
+`TECHNICAL` access level, which never depended on it, is unchanged. No-manager committees are first-class records: Board
 and Technical users may view their events and registrations, create and manage
 events under the existing lifecycle rules, and see counts without an ordinary
 manager account. Do not provision a fake manager or Auth user. A later real

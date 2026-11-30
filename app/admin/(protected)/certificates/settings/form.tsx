@@ -3,8 +3,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { adminErrorMessage } from "@/lib/admin-errors";
 import { saveSettingsAction } from "../actions";
+import { certificateErrorMessage } from "@/lib/certificates/labels";
 
 type Settings = {
   numberPrefix: string;
@@ -53,7 +53,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
                 text:
                   result.code === "VALIDATION_ERROR"
                     ? "Check the values: the prefix is 1 to 10 capital letters or digits starting with a letter, 3 to 8 digits, and 1 to 365 days."
-                    : adminErrorMessage(result.code),
+                    : certificateErrorMessage(result.code),
               }
         );
       }}

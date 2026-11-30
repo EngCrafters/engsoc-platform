@@ -52,7 +52,8 @@ describe("committee visibility under real JWT claims", () => {
   }
 
   // Other suites add committees to the shared database, so check that the
-  // eight catalog committees are all visible rather than an exact total.
+  // seven catalog committees are all visible rather than an exact total.
+  // (0016 seeded eight; 0046 removed the Technical Team committee, ADR 0037.)
   const catalog = [
     "Evening Committee",
     "Finance Committee",
@@ -61,7 +62,6 @@ describe("committee visibility under real JWT claims", () => {
     "Relations Committee",
     "Society Affairs Committee",
     "Support & Logistics Committee",
-    "Technical Team",
   ];
 
   it("shows a Technical user every live committee", async () => {

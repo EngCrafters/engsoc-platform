@@ -343,7 +343,7 @@ and an unknown ID all return the same 404. Source:
 | `institution`     | Required for `university_student`, optional for `graduate`, ignored otherwise: an active institution slug, or `other` with `institutionName`                                                       |
 | `institutionName` | With `institution=other`: 2–120 characters, no control characters                                                                                                                                  |
 | `academicYear`    | Required for `university_student` only: `1`–`5`                                                                                                                                                    |
-| `discipline`      | `mechanical`, `electrical`, `civil`, `petroleum`, `chemical`, `mechatronics`, `industrial`                                                                                                         |
+| `discipline`      | Optional (ADR 0037; the website no longer sends it): `mechanical`, `electrical`, `civil`, `petroleum`, `chemical`, `mechatronics`, `industrial`                                                    |
 | `interests`       | At most 4 distinct values from `cad`, `simulation`, `embedded`, `robotics`, `structures`, `process`, `data`, `programming`, `power`, `reservoir`, `quality`, `management`, `sustainability`, `hse` |
 | `consent`         | `true`; `consentVersion` is `2026-11-v2` (current) or `2026-10-v1` (the previous website)                                                                                                          |
 | `committee`       | Optional (ADR 0036): a committee id from the options; absent for the Society only                                                                                                                  |
@@ -476,6 +476,8 @@ disallowed `Origin`.
   - `{"phone","category","institution","institutionName","academicYear","discipline","interests"}`
     (ADR 0025, `private.update_own_profile_v2`): all seven keys required. The category's rules
     are those of registration; values it does not collect are dropped and stored as `null`.
+    `discipline` may be `null` or `""` to clear it (ADR 0037, migration 0047); any other value
+    must be one of the seven ids.
   - `{"phone":null|"+…","academicYear":1-5,"discipline":"<id>","interests":["<id>",…]}`: the
     previous website's edit, kept for one release.
 

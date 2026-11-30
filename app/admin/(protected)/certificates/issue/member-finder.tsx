@@ -11,7 +11,7 @@ import {
   type AudienceFilterOptions,
   type AudienceFilterValue,
 } from "@/components/admin/audience-filters";
-import { adminErrorMessage } from "@/lib/admin-errors";
+import { memberListErrorMessage } from "@/lib/certificates/labels";
 import { memberAudienceAction, memberFilterOptionsAction } from "../actions";
 
 export type FoundMember = {
@@ -63,7 +63,9 @@ function loadFilterOptions(): Promise<OptionsAnswer> {
 
 /**
  * Find Society members for a certificate with the Email Centre's filters (ADR 0034): combine
- * filters, search by name or email, then add members one by one or every match at once. Email
+ * filters, optionally search by name or email, then add members one by one or every match at once.
+ * The list loads at once with every member; filters and the search narrow it, separately or
+ * together, and the filters are shown open from the start. Email
  * preferences do not apply: a certificate is not an announcement. Loading, empty and failed
  * states are explicit; a failure offers a retry instead of leaving the finder waiting.
  */
@@ -99,7 +101,7 @@ export function MemberFinder({
       if (answer.ok) {
         setOptions(answer.options);
         setOptionsError("");
-      } else setOptionsError(adminErrorMessage(answer.code));
+      } else setOptionsError(memberListErrorMessage(answer.code));
     });
     return () => {
       live = false;
@@ -129,7 +131,7 @@ export function MemberFinder({
         setError("");
       } else {
         setResult(null);
-        setError(adminErrorMessage(data.code));
+        setError(memberListErrorMessage(data.code));
       }
     }, 300);
     return () => clearTimeout(timer);
@@ -150,14 +152,14 @@ export function MemberFinder({
           id="issue-member-search"
           value={search}
           maxLength={100}
-          placeholder="Name or email"
+          placeholder="Name or email (optional)"
           onChange={(e) => {
             setSearch(e.target.value);
             setOffset(0);
           }}
         />
       </div>
-      <details className="rounded-md border p-3" open={active > 0}>
+      <details className="rounded-md border p-3" open>
         <summary className="cursor-pointer text-sm font-medium">
           Filters{active ? ` (${active} in use)` : ""}
         </summary>
@@ -227,8 +229,8 @@ export function MemberFinder({
             {result
               ? `${matching} member${matching === 1 ? "" : "s"} match${matching === 1 ? "es" : ""}`
               : error && !loading
-                ? "Members could not be loaded"
-                : "Searching…"}
+                ? "Members could not be loaded."
+                : "Loading members…"}
             {loading && result ? " · updating…" : ""}
           </p>
           <Button
@@ -246,9 +248,9 @@ export function MemberFinder({
                   true
                 );
                 if (data.code === "SUCCESS") onAdd(data.members);
-                else setError(adminErrorMessage(data.code));
+                else setError(memberListErrorMessage(data.code));
               } catch {
-                setError(adminErrorMessage("SERVER_ERROR"));
+                setError(memberListErrorMessage("SERVER_ERROR"));
               } finally {
                 setAdding(false);
               }

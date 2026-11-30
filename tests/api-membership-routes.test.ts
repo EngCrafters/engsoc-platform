@@ -133,6 +133,19 @@ describe("POST /v1/membership-applications", () => {
     expect(sent.statusTokenHash).not.toBe(body.data.statusToken);
   });
 
+  it("stores a registration without a discipline, and still refuses an unknown one (ADR 0037)", async () => {
+    const res = await POST(post(form({ discipline: null })));
+    expect(res.status).toBe(201);
+    expect(state.submit.mock.calls[0][0]).toMatchObject({ discipline: null });
+
+    const unknown = await POST(post(form({ discipline: "aerospace" })));
+    expect(unknown.status).toBe(422);
+    expect((await unknown.json()).errors).toEqual([
+      { field: "discipline", code: "invalid" },
+    ]);
+    expect(state.submit).toHaveBeenCalledTimes(1);
+  });
+
   it("passes a committee and team chosen in the second step, and reports the request (ADR 0036)", async () => {
     const committee = "11111111-1111-4111-8111-111111111111";
     const team = "22222222-2222-4222-8222-222222222222";

@@ -102,7 +102,8 @@ export type MembershipApplicationInput = {
   institutionId: string | null;
   institutionName: string | null;
   academicYear: number | null;
-  discipline: MembershipDiscipline;
+  /** Optional since ADR 0037: registration no longer asks for it; members set it in their profile. */
+  discipline: MembershipDiscipline | null;
   interests: MembershipInterest[];
   consentVersion: string;
   /** ADR 0036: the committee to ask to join (null: the Society only) and optionally its team. */

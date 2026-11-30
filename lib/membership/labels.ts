@@ -75,8 +75,11 @@ export const ACCOUNT_ACTIVATION_LABELS: Record<
   },
 };
 
-export const disciplineLabel = (value: string) =>
-  DISCIPLINE_LABELS[value as MembershipDiscipline] ?? value;
+/** A discipline in words; "Not given" for an application that left it out (ADR 0037). */
+export const disciplineLabel = (value: string | null | undefined) =>
+  value
+    ? (DISCIPLINE_LABELS[value as MembershipDiscipline] ?? value)
+    : "Not given";
 export const interestLabel = (value: string) =>
   INTEREST_LABELS[value as MembershipInterest] ?? value;
 

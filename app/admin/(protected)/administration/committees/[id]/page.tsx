@@ -156,7 +156,7 @@ export default async function CommitteePage({
             {committee.protected ? (
               <Badge
                 variant="outline"
-                title="Membership, project or system workflows name this committee."
+                title="The membership and project workflows name this committee."
               >
                 <Lock aria-hidden="true" /> Workflow committee
               </Badge>

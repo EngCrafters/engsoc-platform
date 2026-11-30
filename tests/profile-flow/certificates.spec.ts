@@ -453,10 +453,17 @@ test("certificates: studio, issuing four ways, automatic attendance certificates
     ).toHaveAttribute("aria-selected", "true");
     await board.locator("#issue-person-role").selectOption("speaker");
     const matches = board.getByRole("region", { name: "Matching members" });
+    // ADR 0037: the list loads at once with no search text, and never shows the event form's message.
+    await expect(matches.getByRole("status")).toHaveText(
+      /^\d+ members? match(es)?$/
+    );
+    await expect(board.getByText(/future date|valid capacity/)).toHaveCount(0);
+    // A search alone…
     await board.locator("#issue-member-search").fill("Synthetic");
     await expect(matches).toContainText("Synthetic Waitlist Member");
     await expect(matches).toContainText("event-member@example.test");
-    await board.locator("summary", { hasText: "Filters" }).click();
+    // …and the filters alone, open from the start, with the search empty.
+    await board.locator("#issue-member-search").fill("");
     await board
       .getByRole("button", { name: "University Student", exact: true })
       .click();

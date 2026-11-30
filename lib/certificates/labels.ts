@@ -1,4 +1,41 @@
 // Plain words for certificate statuses and history (ADR 0033). Pure; shared by dashboard pages.
+import { adminErrorMessage } from "@/lib/admin-errors";
+
+/**
+ * Certificate wording for the codes whose shared wording is about another screen: the dashboard's
+ * VALIDATION_ERROR text is the event form's ("use a future date, a valid capacity"), and its
+ * FORBIDDEN text is about managing a committee. Every other code keeps the shared message.
+ */
+const CERTIFICATE_MESSAGES: Record<string, string> = {
+  VALIDATION_ERROR:
+    "Some certificate details are missing or not valid. Check the details and try again.",
+  FORBIDDEN:
+    "Your account does not have the certificate permission this needs. Refresh the page; if it continues, ask an administrator.",
+  NOT_FOUND:
+    "This certificate record is no longer available. Refresh the page and try again.",
+};
+
+export function certificateErrorMessage(code: string | undefined): string {
+  return (code && CERTIFICATE_MESSAGES[code]) || adminErrorMessage(code);
+}
+
+/**
+ * Why the Members method could not list members, in words for that list. Filters that no longer
+ * exist (a committee archived since the options loaded) are the one invalid request the finder
+ * can send; everything else is a session, permission or server problem.
+ */
+const MEMBER_LIST_MESSAGES: Record<string, string> = {
+  VALIDATION_ERROR:
+    "A filter is no longer available (for example, a committee was archived). Clear the filters and try again.",
+  FORBIDDEN:
+    "Choosing members needs the Issue certificates permission. Ask an administrator to grant it.",
+  AUTH_REQUIRED:
+    "Your administrator session has expired. Sign in again to continue.",
+};
+
+export function memberListErrorMessage(code: string | undefined): string {
+  return (code && MEMBER_LIST_MESSAGES[code]) || adminErrorMessage(code);
+}
 
 export const STATUS_LABELS: Record<string, string> = {
   processing: "Processing",
