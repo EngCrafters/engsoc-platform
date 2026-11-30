@@ -158,15 +158,29 @@ export type RegistrationCommittee = {
 };
 
 /** A registration's committee request, as the applicant sees it (ADR 0036). */
+/**
+ * A registration's committee choice. Since ADR 0038: `accepted` (joins the roster when the
+ * membership starts), `joined` (on the roster), `not_on_roster` (left or changed it since) or
+ * `cancelled` (the application was rejected). An application from before 0048 with only a
+ * decided join request still shows it (`approved`, `declined`), with its request fields.
+ */
 export type Enrollment = {
-  requestId: string;
+  requestId?: string;
   committeeId: string;
   committee: { en: string; ar: string | null } | null;
   teamId: string | null;
   team: { en: string; ar: string | null } | null;
-  status: "pending" | "approved" | "declined" | "cancelled";
-  createdAt: string;
-  decidedAt: string | null;
+  status:
+    | "accepted"
+    | "joined"
+    | "not_on_roster"
+    | "cancelled"
+    | "pending"
+    | "approved"
+    | "declined";
+  createdAt?: string;
+  decidedAt?: string | null;
+  decidedByEmail?: string | null;
 };
 
 /**
@@ -191,11 +205,11 @@ export type SubmitMembershipResult =
       status: "pending_review" | "approved";
       /** The account activation mode recorded with the application (ADR 0030). */
       accountActivation: AccountActivation;
-      /** ADR 0036: the committee request it created, if a committee was chosen. */
+      /** ADR 0038: the committee chosen, joined when the membership starts (no approval). */
       enrollment: {
         committeeId: string;
         teamId: string | null;
-        status: "pending";
+        status: "accepted";
       } | null;
     }
   | {

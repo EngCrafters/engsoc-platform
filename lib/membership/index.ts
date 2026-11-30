@@ -283,7 +283,7 @@ export async function submitMembershipApplication(
               ? {
                   committeeId: result.enrollment.committeeId,
                   teamId: result.enrollment.teamId ?? null,
-                  status: "pending",
+                  status: "accepted",
                 }
               : null,
         };

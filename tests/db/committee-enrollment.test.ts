@@ -3,10 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Sql } from "postgres";
 import { adminDb, close, runtimeDb } from "./helpers";
 
-// Migration 0045 (ADR 0036) under the real restricted roles: committee and team registration
-// settings, the committee choice made at registration and checked in the same transaction, and the
-// join requests committee managers decide. app_runtime calls the routines as Core does.
-describe("committee enrollment at registration (0045, real restricted roles)", () => {
+// Migrations 0045 and 0048 (ADRs 0036 and 0038) under the real restricted roles: committee and team
+// registration settings, the committee choice made at registration and checked in the same
+// transaction, the roster place it becomes when the membership starts (no approval), and the
+// member's own changes from the profile. app_runtime calls the routines as Core does.
+describe("committee enrollment at registration (0045, 0048, real restricted roles)", () => {
   const admin = adminDb();
   const runtime = runtimeDb();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -153,7 +154,7 @@ describe("committee enrollment at registration (0045, real restricted roles)", (
     expect(JSON.stringify(options.committees)).not.toContain("@");
   });
 
-  it("records a committee choice as a pending request, separate from the approved membership", async () => {
+  it("keeps the committee choice with the application, with no request to decide (ADR 0038)", async () => {
     const c = await committee();
     const t = await team(c);
     const society = await register();
@@ -168,23 +169,17 @@ describe("committee enrollment at registration (0045, real restricted roles)", (
     expect(joined.result).toMatchObject({
       code: "SUCCESS",
       status: "approved",
-      enrollment: { committeeId: c, teamId: t, status: "pending" },
+      enrollment: { committeeId: c, teamId: t, status: "accepted" },
     });
-    expect(await requestOf(joined.result.applicationId)).toMatchObject({
-      committee_id: c,
-      team_id: t,
-      status: "pending",
-    });
-    const [audit] = await admin<
-      Result[]
-    >`SELECT committee_id, actor_kind, changes FROM private.uc02_audit
-      WHERE action = 'committee.join_requested' AND changes ->> 'applicationId' = ${joined.result.applicationId}`;
-    expect(audit).toMatchObject({
-      committee_id: c,
-      actor_kind: "anonymous",
-      changes: { teamId: t },
-    });
-    // The applicant sees it with the activation mode.
+    // No join request: the choice is the application's.
+    expect(await requestOf(joined.result.applicationId)).toBeUndefined();
+    expect(
+      await admin`SELECT committee_id, team_id FROM private.membership_applications WHERE id = ${joined.result.applicationId}`
+    ).toEqual([{ committee_id: c, team_id: t }]);
+    const [audit] = await admin<Result[]>`SELECT changes FROM private.uc02_audit
+      WHERE action = 'membership.submitted' AND changes ->> 'applicationId' = ${joined.result.applicationId}`;
+    expect(audit.changes).toMatchObject({ committeeId: c, teamId: t });
+    // The applicant sees it with the activation mode: accepted, joining when membership starts.
     const status = await call("get_membership_application_status", [
       hash(joined.token),
     ]);
@@ -194,16 +189,30 @@ describe("committee enrollment at registration (0045, real restricted roles)", (
       accountActivation: expect.stringMatching(
         /^(email_confirmation|immediate)$/
       ),
-      enrollment: { committeeId: c, teamId: t, status: "pending" },
+      enrollment: {
+        committeeId: c,
+        teamId: t,
+        status: "accepted",
+        committee: { en: expect.any(String) },
+      },
     });
-    // A second registration with the same address is refused and makes no second request.
+    // The committee page lists them as joining when their membership starts.
+    const page = await call("admin_committee_enrollment", [board, c]);
+    expect(page.waiting).toEqual([
+      expect.objectContaining({
+        applicationId: joined.result.applicationId,
+        teamId: t,
+      }),
+    ]);
+    expect(page.pending).toBe(0);
+    // A second registration with the same address is refused.
     const again = await register({ committee: c, email: joined.email });
     expect(again.result.code).toBe("ALREADY_APPLIED");
     expect(
       (
         await admin`SELECT count(*)::int AS n FROM private.committee_join_requests WHERE committee_id = ${c}`
       )[0].n
-    ).toBe(1);
+    ).toBe(0);
   });
 
   it("checks eligibility at submission: closed committees and teams, foreign or inactive teams, archived committees", async () => {
@@ -248,10 +257,10 @@ describe("committee enrollment at registration (0045, real restricted roles)", (
       field: "committee",
       reason: "invalid",
     });
-    // A refused choice stores nothing at all.
+    // A refused choice stores nothing; the one accepted (the open team) is kept with its application.
     expect(
       (
-        await admin`SELECT count(*)::int AS n FROM private.committee_join_requests WHERE committee_id = ${closed}`
+        await admin`SELECT count(*)::int AS n FROM private.membership_applications WHERE committee_id = ${closed}`
       )[0].n
     ).toBe(1);
   });
@@ -361,76 +370,27 @@ describe("committee enrollment at registration (0045, real restricted roles)", (
     ).toBe("nameAr");
   });
 
-  it("approves a request once the applicant is a member, putting them on the roster with their team; no position or access", async () => {
+  it("puts the new member on the roster with their team when membership starts; no position or access", async () => {
     const c = await committee();
     const t = await team(c);
-    const { result, email } = await register({ committee: c, team: t });
-    const request = await requestOf(result.applicationId);
-    // Not a member yet: the email is not confirmed.
-    expect(
-      (
-        await call("decide_committee_join_request", [
-          board,
-          request.id,
-          1,
-          "approve",
-          null,
-        ])
-      ).code
-    ).toBe("MEMBERSHIP_PENDING");
+    const { result, email, token } = await register({ committee: c, team: t });
     const member = await becomeMember(email);
-    const manager = await authUser(`mgr.${tag()}@example.org`);
-    await admin`INSERT INTO public.administrative_access(user_id, access_level, committee_id, granted_by)
-      VALUES (${manager}, 'COMMITTEE_MANAGER', ${c}, ${board})`;
-    expect(
-      (
-        await call("decide_committee_join_request", [
-          manager,
-          request.id,
-          1,
-          "approve",
-          null,
-        ])
-      ).code
-    ).toBe("FORBIDDEN");
-    expect(
-      (
-        await call("decide_committee_join_request", [
-          board,
-          request.id,
-          7,
-          "approve",
-          null,
-        ])
-      ).code
-    ).toBe("STALE_REVISION");
-    expect(
-      await call("decide_committee_join_request", [
-        board,
-        request.id,
-        1,
-        "approve",
-        null,
-      ])
-    ).toMatchObject({
-      code: "SUCCESS",
-      status: "approved",
-      addedToRoster: true,
-    });
     expect(
       await admin`SELECT team_id FROM private.committee_members WHERE committee_id = ${c} AND member_id = ${member}`
     ).toEqual([{ team_id: t }]);
+    const [added] = await admin<
+      Result[]
+    >`SELECT committee_id, actor_kind, changes FROM private.uc02_audit
+      WHERE action = 'committee.member_added' AND changes ->> 'applicationId' = ${result.applicationId}`;
+    expect(added).toMatchObject({
+      committee_id: c,
+      actor_kind: "authenticated",
+      changes: { memberId: member, teamId: t, source: "registration" },
+    });
     expect(
-      (
-        await call("decide_committee_join_request", [
-          board,
-          request.id,
-          2,
-          "decline",
-          null,
-        ])
-      ).code
-    ).toBe("ALREADY_DECIDED");
+      (await call("get_membership_application_status", [hash(token)]))
+        .enrollment.status
+    ).toBe("joined");
     // Nothing else is granted.
     expect(
       (
@@ -442,85 +402,54 @@ describe("committee enrollment at registration (0045, real restricted roles)", (
         await admin`SELECT count(*)::int AS n FROM public.administrative_access WHERE user_id = ${member}`
       )[0].n
     ).toBe(0);
-    // The committee page shows it, with the roster member's team.
-    const enrollment = await call("admin_committee_enrollment", [board, c]);
-    expect(enrollment.requests[0]).toMatchObject({
-      status: "approved",
-      memberId: member,
-      onRoster: true,
-      team: { en: expect.any(String) },
-    });
-    expect(enrollment.rosterTeams[member]).toMatchObject({ id: t });
+    // The committee page: on the roster with the team, no longer waiting.
+    const page = await call("admin_committee_enrollment", [board, c]);
+    expect(page.waiting).toEqual([]);
+    expect(page.rosterTeams[member]).toMatchObject({ id: t });
+    const manager = await authUser(`mgr.${tag()}@example.org`);
+    await admin`INSERT INTO public.administrative_access(user_id, access_level, committee_id, granted_by)
+      VALUES (${manager}, 'COMMITTEE_MANAGER', ${c}, ${board})`;
     // Only the committee page's viewers read it (committees.view, or teams or leadership for it).
     expect((await call("admin_committee_enrollment", [manager, c])).code).toBe(
       "FORBIDDEN"
     );
   });
 
-  it("declines with a note, cancels with a rejected membership, and keeps an existing roster place", async () => {
+  it("leaves out a team no longer active, skips an archived committee, and cancels with a rejected application", async () => {
     const c = await committee();
-    const declined = await register({ committee: c });
-    const d = await requestOf(declined.result.applicationId);
+    const t = await team(c);
+    const inactive = await register({ committee: c, team: t });
+    await admin`UPDATE private.committee_teams SET status = 'inactive' WHERE id = ${t}`;
+    const first = await becomeMember(inactive.email);
     expect(
-      (
-        await call("decide_committee_join_request", [
-          board,
-          d.id,
-          1,
-          "decline",
-          "Full this term.",
-        ])
-      ).code
-    ).toBe("SUCCESS");
-    expect(await requestOf(declined.result.applicationId)).toMatchObject({
-      status: "declined",
-      decision_note: "Full this term.",
-    });
+      await admin`SELECT team_id FROM private.committee_members WHERE committee_id = ${c} AND member_id = ${first}`
+    ).toEqual([{ team_id: null }]);
+
+    const gone = await committee();
+    const skipped = await register({ committee: gone });
+    await admin`UPDATE public.committees SET archived_at = now() WHERE id = ${gone}`;
+    const second = await becomeMember(skipped.email);
+    expect(
+      await admin`SELECT 1 FROM private.committee_members WHERE member_id = ${second}`
+    ).toHaveLength(0);
+    expect(
+      await admin`SELECT changes ->> 'reason' AS reason FROM private.uc02_audit
+        WHERE action = 'committee.join_skipped' AND committee_id = ${gone}`
+    ).toEqual([{ reason: "committee_unavailable" }]);
 
     const rejected = await register({ committee: c });
     await admin`UPDATE private.membership_applications SET status = 'rejected', decided_by = ${board}, decided_at = now(), auto_approved = false
       WHERE id = ${rejected.result.applicationId}`;
-    const r = await requestOf(rejected.result.applicationId);
-    expect(
-      (
-        await call("decide_committee_join_request", [
-          board,
-          r.id,
-          1,
-          "approve",
-          null,
-        ])
-      ).code
-    ).toBe("APPLICATION_REJECTED");
     expect(
       (await call("get_membership_application_status", [hash(rejected.token)]))
         .enrollment.status
     ).toBe("cancelled");
-
-    const already = await register({ committee: c });
-    const member = await becomeMember(already.email);
-    await admin`INSERT INTO private.committee_members(committee_id, member_id) VALUES (${c}, ${member})`;
-    const a = await requestOf(already.result.applicationId);
     expect(
-      await call("decide_committee_join_request", [
-        board,
-        a.id,
-        1,
-        "approve",
-        null,
-      ])
-    ).toMatchObject({
-      code: "SUCCESS",
-      addedToRoster: false,
-    });
-    expect(
-      (
-        await admin`SELECT count(*)::int AS n FROM private.committee_members WHERE committee_id = ${c} AND member_id = ${member}`
-      )[0].n
-    ).toBe(1);
+      (await call("admin_committee_enrollment", [board, c])).waiting
+    ).toEqual([]);
   });
 
-  it("shows the choice on the dashboard's application, keeps the table private, and goes with a purged member", async () => {
+  it("shows the choice on the dashboard's application, keeps internals private, and goes with a purged member", async () => {
     const c = await committee();
     const { result, email } = await register({ committee: c });
     const detail = await call("get_membership_application", [
@@ -529,17 +458,207 @@ describe("committee enrollment at registration (0045, real restricted roles)", (
     ]);
     expect(detail.application.enrollment).toMatchObject({
       committeeId: c,
-      status: "pending",
+      status: "accepted",
       teamId: null,
     });
     await expect(
       runtime`SELECT * FROM private.committee_join_requests`
     ).rejects.toThrow();
-    await expect(
-      runtime.unsafe("SELECT private.enrollment_problem($1, NULL)", [c])
-    ).rejects.toThrow();
+    for (const internal of [
+      "SELECT private.enrollment_problem($1, NULL)",
+      "SELECT private.registration_roster_join($1, $1, $1)",
+      "SELECT private.member_leads_in($1, $1, NULL)",
+    ])
+      await expect(runtime.unsafe(internal, [c])).rejects.toThrow();
     const member = await becomeMember(email);
     await admin`SELECT private.purge_member_data(${member}::uuid, 'member-photos-test')`;
-    expect(await requestOf(result.applicationId)).toBeUndefined();
+    expect(
+      await admin`SELECT 1 FROM private.membership_applications WHERE id = ${result.applicationId}`
+    ).toHaveLength(0);
+    expect(
+      await admin`SELECT 1 FROM private.committee_members WHERE member_id = ${member}`
+    ).toHaveLength(0);
+  });
+
+  it("lets a member join, change team, move and leave from the profile, re-checked and audited", async () => {
+    const c = await committee();
+    const t = await team(c);
+    const t2 = await team(c);
+    const closedTeam = await team(c, { registration_open: false });
+    const inactiveTeam = await team(c, { status: "inactive" });
+    const c2 = await committee();
+    const t3 = await team(c2);
+    const closed = await committee({ registration_open: false });
+    const society = await register();
+    const member = await becomeMember(society.email);
+    const set = (
+      from: string | null,
+      to: string | null,
+      teamId: string | null
+    ) => call("set_own_committee", [member, from, to, teamId]);
+    const places = async () =>
+      admin<
+        Result[]
+      >`SELECT committee_id, team_id FROM private.committee_members WHERE member_id = ${member} ORDER BY committee_id`;
+
+    const own = await call("get_own_committees", [member]);
+    expect(own.memberships).toEqual([]);
+    expect((own.committees as Result[]).map((x) => x.id)).toContain(c);
+
+    // Joining: re-checked like registration.
+    expect(await set(null, closed, null)).toEqual({
+      code: "CLOSED",
+      field: "committee",
+    });
+    expect(await set(null, c, t3)).toEqual({
+      code: "VALIDATION_ERROR",
+      field: "team",
+    });
+    expect(await set(null, null, t)).toEqual({
+      code: "VALIDATION_ERROR",
+      field: "team",
+    });
+    const joined = await set(null, c, t);
+    expect(joined.code).toBe("SUCCESS");
+    expect(joined.memberships).toEqual([
+      expect.objectContaining({
+        committeeId: c,
+        teamId: t,
+        leadsCommittee: false,
+      }),
+    ]);
+    expect((await set(null, c2, null)).code).toBe("ALREADY_ON_COMMITTEE");
+
+    // The team: change it, refused when closed or inactive, then leave it and keep the committee.
+    expect((await set(c, c, t2)).code).toBe("SUCCESS");
+    expect(await set(c, c, closedTeam)).toEqual({
+      code: "CLOSED",
+      field: "team",
+    });
+    expect(await set(c, c, inactiveTeam)).toEqual({
+      code: "VALIDATION_ERROR",
+      field: "team",
+    });
+    expect((await set(c, c, null)).code).toBe("SUCCESS");
+    expect(await places()).toEqual([{ committee_id: c, team_id: null }]);
+
+    // Moving: one transaction, two audit rows sharing a change id.
+    const moved = await set(c, c2, t3);
+    expect(moved.code).toBe("SUCCESS");
+    expect(await places()).toEqual([{ committee_id: c2, team_id: t3 }]);
+    const audit = await admin<
+      Result[]
+    >`SELECT committee_id, action, changes FROM private.uc02_audit
+      WHERE changes ->> 'memberId' = ${member} AND changes ->> 'source' = 'self'
+      ORDER BY occurred_at, action`;
+    expect(audit.map((a) => a.action)).toEqual([
+      "committee.member_added",
+      "committee.member_updated",
+      "committee.member_updated",
+      "committee.member_added",
+      "committee.member_removed",
+    ]);
+    const [added, removed] = audit.slice(3);
+    expect(added.committee_id).toBe(c2);
+    expect(removed.committee_id).toBe(c);
+    expect(added.changes.changeId).toBe(removed.changes.changeId);
+
+    // A committee an administrator already put them on cannot be moved into twice.
+    const other = await committee();
+    await admin`INSERT INTO private.committee_members (committee_id, member_id) VALUES (${other}, ${member})`;
+    expect((await set(c2, other, null)).code).toBe("ALREADY_ON_COMMITTEE");
+    expect((await set(other, null, null)).code).toBe("SUCCESS");
+    // An archived committee accepts no roster change.
+    const archived = await committee();
+    await admin`INSERT INTO private.committee_members (committee_id, member_id) VALUES (${archived}, ${member})`;
+    await admin`UPDATE public.committees SET archived_at = now() WHERE id = ${archived}`;
+    expect((await set(archived, null, null)).code).toBe("COMMITTEE_ARCHIVED");
+    // Leaving.
+    expect((await set(c2, null, null)).code).toBe("SUCCESS");
+    expect(await places()).toEqual([{ committee_id: archived, team_id: null }]);
+    expect((await set(c, null, null)).code).toBe("NOT_FOUND");
+    // Only members.
+    const stranger = await authUser(`stranger.${tag()}@example.org`);
+    expect((await call("get_own_committees", [stranger])).code).toBe(
+      "MEMBER_REQUIRED"
+    );
+    expect(
+      (await call("set_own_committee", [stranger, null, c, null])).code
+    ).toBe("MEMBER_REQUIRED");
+  });
+
+  it("never changes leadership: a leader cannot leave or move away until the appointment ends", async () => {
+    const c = await committee();
+    const t = await team(c);
+    const c2 = await committee();
+    const society = await register();
+    const member = await becomeMember(society.email);
+    expect((await call("set_own_committee", [member, null, c, t])).code).toBe(
+      "SUCCESS"
+    );
+    const [appointment] = await admin<Result[]>`
+      INSERT INTO private.leadership_appointments (member_id, team_id, position_id, source, appointed_by)
+      VALUES (${member}, ${t}, 'chief', 'direct', ${board}) RETURNING id`;
+    const own = await call("get_own_committees", [member]);
+    expect(own.memberships[0]).toMatchObject({
+      leadsCommittee: true,
+      leadsTeam: true,
+    });
+    for (const [to, teamId, field] of [
+      [c, null, "team"],
+      [c2, null, "committee"],
+      [null, null, "committee"],
+    ] as const)
+      expect(await call("set_own_committee", [member, c, to, teamId])).toEqual({
+        code: "LEADERSHIP_HELD",
+        field,
+      });
+    expect(
+      await admin`SELECT team_id FROM private.committee_members WHERE member_id = ${member}`
+    ).toEqual([{ team_id: t }]);
+    // Once an administrator ends the appointment, the member may leave; access never changed.
+    await admin`UPDATE private.leadership_appointments SET ended_at = now(), ended_by = ${board},
+      end_reason = 'Term ended' WHERE id = ${appointment.id}`;
+    expect(
+      (await call("set_own_committee", [member, c, null, null])).code
+    ).toBe("SUCCESS");
+    expect(
+      await admin`SELECT 1 FROM public.administrative_access WHERE user_id = ${member}`
+    ).toHaveLength(0);
+  });
+
+  it("filters and member administration follow the roster", async () => {
+    const c = await committee();
+    const t = await team(c);
+    const c2 = await committee();
+    const society = await register();
+    const member = await becomeMember(society.email);
+    const email = society.email;
+    expect((await call("set_own_committee", [member, null, c, t])).code).toBe(
+      "SUCCESS"
+    );
+    const certificate = async (filters: object) =>
+      (await call("cert_member_audience", [board, filters, email, 0, false]))
+        .matching;
+    const emailCentre = async (audience: object) =>
+      (await call("email_audience_preview", [board, audience, email, 0, null]))
+        .matching;
+    // A team's roster members now match its Teams filter (ADR 0038), not only its leaders.
+    expect(await certificate({ teams: [t] })).toBe(1);
+    expect(await emailCentre({ teams: [t] })).toBe(1);
+    expect(await certificate({ committees: [c] })).toBe(1);
+    expect(
+      (await call("admin_get_member", [board, member])).committees
+    ).toEqual([expect.objectContaining({ id: c, team: expect.any(String) })]);
+
+    expect((await call("set_own_committee", [member, c, c2, null])).code).toBe(
+      "SUCCESS"
+    );
+    expect(await certificate({ teams: [t] })).toBe(0);
+    expect(await emailCentre({ teams: [t] })).toBe(0);
+    expect(await certificate({ committees: [c2] })).toBe(1);
+    expect(
+      (await call("admin_get_member", [board, member])).committees
+    ).toEqual([expect.objectContaining({ id: c2, team: null })]);
   });
 });

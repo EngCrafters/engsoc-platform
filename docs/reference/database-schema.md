@@ -623,6 +623,15 @@ Additive. Private tables under forced RLS.
 Indexes for the audience filters: `members (category, institution_id)`, `members (major)`, GIN on
 `members.interests`, `membership_applications (member_id)` and active appointments by member.
 
+### Committee membership without approval (0048, ADR 0038)
+
+| Object                                                    | Rule                                                                                                                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `private.membership_applications.committee_id`, `team_id` | The committee (and team, set null if deleted) chosen at registration; a team needs a committee. The member joins that roster when the membership is activated. Indexed by committee. |
+| `private.committee_join_requests`                         | Kept as history: no new rows; 0048 closed every pending one (accepted, or declined with a rejected application).                                                                     |
+| `private.committee_members`                               | Also written by `membership_complete_activation` (`source: registration`) and by the member's own `set_own_committee` (`source: self`).                                              |
+| Audit                                                     | `committee.join_skipped` (a chosen committee archived or removed before activation).                                                                                                 |
+
 ### Discipline optional in the profile (0047, ADR 0037)
 
 No schema change. `public.members.major` (the discipline) was already nullable; since 0047 a

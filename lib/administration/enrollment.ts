@@ -5,11 +5,12 @@ import { db } from "@/db";
 import { withRecoveryGuard } from "@/lib/auth/recovery";
 
 /**
- * Committee and team enrollment (ADR 0036, migration 0045): whether each committee and team is
- * open for registration, the Arabic name and descriptions shown on the registration page, and the
- * join requests registrants made. Every routine decides the permission in PostgreSQL:
- * committees.manage for a committee's settings and decisions, teams.manage (for the committee) for
- * a team's setting, and the committee page's view permissions for reading.
+ * Committee and team enrollment (ADRs 0036 and 0038, migrations 0045 and 0048): whether each
+ * committee and team is open for registration, the Arabic name and descriptions shown on the
+ * registration page, and the registrants who join the roster when their membership starts (no
+ * approval since ADR 0038). Every routine decides the permission in PostgreSQL: committees.manage
+ * for a committee's settings, teams.manage (for the committee) for a team's setting, and the
+ * committee page's view permissions for reading.
  */
 
 type Result = { code: string; field?: string } & Record<string, unknown>;
@@ -21,28 +22,16 @@ async function call<T extends Result = Result>(query: ReturnType<typeof sql>) {
   return rows[0].result;
 }
 
-export type JoinRequestStatus =
-  "pending" | "approved" | "declined" | "cancelled";
-
-export type JoinRequest = {
-  requestId: string;
-  revision: number;
+/** A registrant who chose this committee and joins its roster when their membership starts. */
+export type WaitingRegistrant = {
   applicationId: string;
-  committeeId: string;
-  teamId: string | null;
-  team: { en: string; ar: string | null } | null;
-  status: JoinRequestStatus;
-  createdAt: string;
-  decidedAt: string | null;
-  decidedByEmail: string | null;
-  note: string | null;
   name: string;
   email: string;
-  /** The Society membership: pending_review, approved or rejected. */
-  applicationStatus: "pending_review" | "approved" | "rejected";
-  /** Set once the applicant is a member; approval needs it. */
-  memberId: string | null;
-  onRoster: boolean;
+  teamId: string | null;
+  team: string | null;
+  submittedAt: string;
+  /** The Society membership: pending_review (under review) or approved (email to confirm). */
+  applicationStatus: "pending_review" | "approved";
 };
 
 export type CommitteeEnrollment = {
@@ -59,8 +48,8 @@ export type CommitteeEnrollment = {
     status: "active" | "inactive";
     open: boolean;
   }[];
-  requests: JoinRequest[];
-  pending: number;
+  /** ADR 0038 (0048): registrants joining when their membership starts. */
+  waiting?: WaitingRegistrant[];
   /** The team of each roster member who joined through one. */
   rosterTeams: Record<string, { id: string; name: string }>;
 };
@@ -80,30 +69,10 @@ export const setRegistrationOpen = (
     sql`SELECT private.admin_set_registration_open(${actor}::uuid, ${kind}::text, ${id}::uuid, ${open}::boolean) AS result`
   );
 
-export const decideJoinRequest = (
-  actor: string,
-  request: string,
-  revision: number,
-  decision: "approve" | "decline",
-  note: string | null
-) =>
-  call<Result & { addedToRoster?: boolean }>(
-    sql`SELECT private.decide_committee_join_request(${actor}::uuid, ${request}::uuid, ${revision}::integer, ${decision}::text, ${note}::text) AS result`
-  );
-
 export const ENROLLMENT_MESSAGES: Record<string, string> = {
   FORBIDDEN: "You don't have the permission this needs.",
-  NOT_FOUND: "This committee, team or request no longer exists.",
+  NOT_FOUND: "This committee or team no longer exists.",
   VALIDATION_ERROR: "Check the details and try again.",
-  STALE_REVISION:
-    "Someone else decided this request meanwhile. The latest state is shown.",
-  ALREADY_DECIDED: "This request has already been decided.",
-  MEMBERSHIP_PENDING:
-    "The applicant is not a member yet (their membership or email confirmation is still pending). Approve the request once they are.",
-  APPLICATION_REJECTED:
-    "The applicant's Society membership was not approved, so they cannot join the committee.",
   COMMITTEE_ARCHIVED: "The committee is archived.",
-  TEAM_INACTIVE:
-    "The team they chose is no longer active. Decline the request, or reactivate the team first.",
   SERVER_ERROR: "Something went wrong. Try again.",
 };

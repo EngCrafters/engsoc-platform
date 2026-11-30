@@ -1,14 +1,15 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import postgres from "postgres";
 
-// Registration in two steps with committee enrollment (ADR 0036, migration 0045), through both apps,
-// the real database and the synthetic Auth service. Board Administration describes a committee in
-// English and Arabic and closes one of its teams on the dashboard; a visitor reads a page note that
-// matches the settings in force, fills the unchanged first step, discovers the committees, picks a
-// committee and an open team with the searchable choice, goes back and forth without losing anything,
-// and registers once; the result screen states the membership, the account and the committee request
-// separately. A committee closed meanwhile is refused at submission. The Board approves the request
-// once the registrant is a member. Every person is synthetic.
+// Registration in two steps with committee enrollment (ADRs 0036 and 0038, migrations 0045 and 0048),
+// through both apps, the real database and the synthetic Auth service. Board Administration describes
+// a committee in English and Arabic and closes one of its teams on the dashboard; a visitor reads a
+// page note that matches the settings in force, fills the unchanged first step, discovers the
+// committees, picks a committee and an open team with the searchable choice, goes back and forth
+// without losing anything, and registers once; the result screen states the membership, the account
+// and the committee separately. A committee closed meanwhile is refused at submission. With no
+// approval, confirming the email puts the member on the roster with the team; from the profile they
+// leave the team, then the committee. Every person is synthetic.
 const CORE = "http://127.0.0.1:3600";
 const WEB = "http://127.0.0.1:3601";
 const AUTH = "http://127.0.0.1:3602";
@@ -63,7 +64,7 @@ const noHorizontalScroll = (page: Page) =>
     () => document.documentElement.scrollWidth <= window.innerWidth
   );
 
-test("two-step registration with a committee and team: settings, discovery, eligibility, the result, and approval", async ({
+test("two-step registration with a committee and team: settings, discovery, eligibility, the result, the roster and the profile", async ({
   browser,
 }) => {
   test.setTimeout(420_000);
@@ -220,21 +221,30 @@ test("two-step registration with a committee and team: settings, discovery, elig
     await expect(
       visitor.getByText("Your Society membership is approved.")
     ).toBeVisible();
+    // ADR 0038: no request to review; they join when the membership starts (after confirming).
     await expect(visitor.getByTestId("enrollment-status")).toHaveText(
-      "Your request to join Drones Team (Robotics Committee) is waiting for the committee’s review. It is separate from your Society membership."
+      "You’ll join Drones Team (Robotics Committee) as soon as your membership starts. You can change it later from your profile."
     );
     await expect(
       visitor.getByText(/Confirm your email to activate your sign-in account/)
     ).toBeVisible();
     // The page note no longer speaks once the result does.
     await expect(note).toHaveCount(0);
-    const [request] =
-      await db`SELECT r.id, r.status, r.team_id FROM private.committee_join_requests r
-      JOIN private.membership_applications a ON a.id = r.application_id WHERE a.email = ${person.email}`;
-    expect(request).toMatchObject({ status: "pending", team_id: drones });
     expect(
-      await db`SELECT 1 FROM private.membership_applications WHERE email = ${person.email}`
-    ).toHaveLength(1);
+      await db`SELECT committee_id, team_id FROM private.membership_applications WHERE email = ${person.email}`
+    ).toEqual([{ committee_id: robotics, team_id: drones }]);
+    expect(
+      await db`SELECT 1 FROM private.committee_join_requests r
+        JOIN private.membership_applications a ON a.id = r.application_id WHERE a.email = ${person.email}`
+    ).toHaveLength(0);
+    // The committee page lists them as joining when their membership starts; nothing to approve.
+    await open(board, `${CORE}/admin/administration/committees/${robotics}`);
+    const joining = board.getByRole("list", {
+      name: "Joining when membership starts",
+    });
+    await expect(joining).toContainText(person.email);
+    await expect(joining).toContainText("Drones Team");
+    await expect(board.getByRole("button", { name: /Approve/ })).toHaveCount(0);
 
     // 8. A committee closed while someone is choosing it is refused at submission, clearly.
     const second = await page();
@@ -271,33 +281,69 @@ test("two-step registration with a committee and team: settings, discovery, elig
     ).toBeVisible();
     await db`UPDATE public.committees SET registration_open = true WHERE id = ${robotics}`;
 
-    // 9. Once the registrant is a member, the Board approves; they join the roster with the team.
+    // 9. Confirming the email starts the membership: they are on the roster with the team at once.
     await open(visitor, await inboxLink(visitor, person.email));
     await expect(
       visitor
         .getByRole("banner")
         .getByRole("button", { name: "Open your account menu" })
     ).toBeVisible();
+    const onRoster = async () =>
+      db`SELECT cm.team_id FROM private.committee_members cm
+        JOIN public.members m ON m.id = cm.member_id WHERE m.email = ${person.email} AND cm.committee_id = ${robotics}`;
+    expect(await onRoster()).toEqual([{ team_id: drones }]);
     await open(board, `${CORE}/admin/administration/committees/${robotics}`);
-    const row = board.getByRole("listitem").filter({ hasText: person.email });
-    await expect(row).toContainText("Team: Drones Team");
-    await row
-      .getByRole("button", { name: "Approve and add to roster" })
-      .click();
+    const rosterRow = board.getByRole("row").filter({ hasText: person.name });
+    await expect(rosterRow).toContainText("Drones Team");
     await expect(
-      board.getByText("Approved. They are now on the committee's roster.")
-    ).toBeVisible();
-    const [roster] =
-      await db`SELECT cm.team_id FROM private.committee_members cm
-      JOIN public.members m ON m.id = cm.member_id WHERE m.email = ${person.email} AND cm.committee_id = ${robotics}`;
-    expect(roster).toEqual({ team_id: drones });
+      board.getByRole("list", { name: "Joining when membership starts" })
+    ).toHaveCount(0);
     // The application page shows the choice too.
     const [{ id: application }] =
       await db`SELECT id FROM private.membership_applications WHERE email = ${person.email}`;
     await open(board, `${CORE}/admin/membership/${application}`);
+    await expect(board.getByText("On the committee's roster")).toBeVisible();
+
+    // 9b. From the profile, with no approval: leave the team (keeping the committee), then the
+    // committee. The closed Rovers team is not offered.
+    await open(visitor, `${WEB}/profile`);
+    const membership = visitor.getByRole("region", {
+      name: "Committee & team",
+    });
+    await expect(membership).toContainText("Robotics Committee");
+    await expect(membership).toContainText("Drones Team");
+    await membership
+      .getByRole("button", { name: "Change", exact: true })
+      .click();
+    const profileTeam = membership.getByLabel("Team", { exact: true });
     await expect(
-      board.getByText("Approved: on the committee's roster")
+      profileTeam.locator("option", { hasText: "Rovers Team" })
+    ).toHaveCount(0);
+    await profileTeam.selectOption({ label: "The committee itself (no team)" });
+    await membership.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      membership.getByText("Saved. Your committee is up to date.")
     ).toBeVisible();
+    expect(await onRoster()).toEqual([{ team_id: null }]);
+    await membership
+      .getByRole("button", { name: "Leave committee", exact: true })
+      .click();
+    await membership
+      .getByRole("button", { name: "Yes, leave", exact: true })
+      .click();
+    await expect(membership.getByText("You left the committee.")).toBeVisible();
+    await expect(membership).toContainText("You’re not on a committee yet.");
+    expect(await onRoster()).toEqual([]);
+    expect(
+      await db`SELECT changes ->> 'source' AS source FROM private.uc02_audit
+        WHERE committee_id = ${robotics} AND action IN ('committee.member_updated', 'committee.member_removed')
+        ORDER BY occurred_at`
+    ).toEqual([{ source: "self" }, { source: "self" }]);
+    // Leaving gave or took no leadership or dashboard access.
+    expect(
+      await db`SELECT 1 FROM public.administrative_access a JOIN public.members m ON m.id = a.user_id
+        WHERE m.email = ${person.email}`
+    ).toHaveLength(0);
 
     // 10. Arabic, at phone width: the Arabic name and description from the dashboard.
     await db`UPDATE private.committee_teams SET registration_open = true WHERE id = ${drones}`;

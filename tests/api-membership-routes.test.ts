@@ -157,10 +157,11 @@ describe("POST /v1/membership-applications", () => {
     });
     const res = await POST(post(form({ committee, team })));
     expect(res.status).toBe(201);
+    // ADR 0038: accepted, joined when the membership starts; no request to decide.
     expect((await res.json()).data.enrollment).toEqual({
       committeeId: committee,
       teamId: team,
-      status: "pending",
+      status: "accepted",
     });
     expect(state.submit.mock.calls[0][0]).toMatchObject({
       committeeId: committee,
@@ -444,14 +445,11 @@ describe("POST /v1/membership-applications/status", () => {
 
   it("returns only status, dates, the activation mode and the committee request for a known token", async () => {
     const enrollment = {
-      requestId: "33333333-3333-4333-8333-333333333333",
       committeeId: "11111111-1111-4111-8111-111111111111",
       committee: { en: "Media Committee", ar: null },
       teamId: null,
       team: null,
-      status: "pending",
-      createdAt: "2026-10-20T10:00:00Z",
-      decidedAt: null,
+      status: "accepted",
     };
     state.status.mockResolvedValue({
       code: "SUCCESS",

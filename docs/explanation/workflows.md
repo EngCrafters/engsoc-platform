@@ -25,7 +25,7 @@ sequenceDiagram
   participant R as Reviewer (dashboard)
   V->>C: GET /membership-options (categories, institutions, settings, committees; no-store)
   V->>C: POST /membership-applications (step 1 fields, optional committee and team)
-  C->>DB: submit_membership_application_v3 (eligibility, rate limit, duplicates) → approved or pending_review, and a join request
+  C->>DB: submit_membership_application_v3 (eligibility, rate limit, duplicates) → approved or pending_review, with the committee choice
   C-->>V: 201 status + statusToken
   V->>A: signUp(email, password) → confirmation email
   V->>A: confirm via email link
@@ -50,9 +50,14 @@ sequenceDiagram
 asks for the details first (the form as before; Continue sends nothing), then shows every live
 committee and its active teams, with descriptions and whether each accepts applications, and a
 searchable choice: a committee, optionally one of its teams, or the Society only. The
-registration is sent once. The database checks the choice in the same transaction and stores it as
-a join request, separate from the membership; committee managers approve it on the committee's
-page once the registrant is a member, which adds them to the roster with the team. The page note
+registration is sent once. The database checks the choice in the same transaction and keeps it with
+the application. Since ADR 0038 (migration 0048) nothing waits for approval: when the membership
+starts (at once with immediate accounts, otherwise when the email is confirmed or the application
+approved) the member joins that roster with the team, in the same transaction; until then the
+committee page lists them as joining. From their profile, members later join a committee, change or
+leave their team, move to another open committee, or leave, each re-checked and audited, and refused
+while they hold a Chief or Assistant Chief appointment there. Membership never changes leadership or
+dashboard access. The page note
 describes the approval and activation settings in force (read fresh), and the result screen says
 separately where the membership, the account and the committee request stand. Since ADR 0037
 (migration 0046) the details no longer include a discipline: members add, change or clear it in

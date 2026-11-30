@@ -1,5 +1,21 @@
 # Current work - handoff state
 
+**CURRENT — committee and team membership without approval (November 30, 2026, Muscat):** ADR
+0038, migration `0048_automatic_committee_membership` (requires 0047). A registration's committee
+or team choice is kept with the application (no join request) and the member joins that roster,
+with the team, when the membership starts; the committee page lists registrants still joining and
+no longer has an Approve / Decline card. Every pending join request is closed by 0048 (accepted, or
+declined with a rejected application) and kept as history. From the profile's new "Committee &
+team" card (English and Arabic), members join a committee, change or leave their team, move to
+another open committee, or leave: no approval, re-checked in the database, audited, and refused
+while they hold a Chief or Assistant Chief appointment there. Leadership and dashboard access never
+change. The member filters' Teams now match roster members, and the member's administration page
+names each roster place's team. Tested locally (database, unit, route, website and browser).
+**0048 was applied to staging on 2026-11-30** with the owner's authorization (backup
+`staging-pre-0048-20261130-231743`; 6.2 s; post-flight 10 of 10), and the work was committed and
+pushed to branch `salim` (not `main`, so nothing deploys). Production, and deploying, need the
+owner's approval.
+
 **CURRENT — Technical Team committee removed, certificate member filters, discipline optional
 (November 30, 2026, Muscat):** ADR 0037, migrations
 `0046_remove_technical_committee_and_optional_discipline` (requires 0045) and

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Archive, Lock } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/page-header";
@@ -34,7 +35,6 @@ import type { UserRecord } from "../../../access/user-types";
 import { CommitteeFormDialog } from "../committee-form";
 import { ArchiveControl } from "./archive-control";
 import { CommitteeRegistration } from "./committee-registration";
-import { JoinRequests } from "./join-requests";
 import { CommitteeManagers } from "./committee-managers";
 import { CommitteeRoster } from "./committee-roster";
 import { CommitteeLeaders, CommitteeTeams } from "./committee-teams";
@@ -83,7 +83,7 @@ export default async function CommitteePage({
       may.seeAccounts ? listAccess(actor.userId) : Promise.resolve([]),
       may.seeAccounts ? listAuthDirectory(actor.userId) : Promise.resolve([]),
       committeeTeams(actor.userId, id),
-      // ADR 0036: registration settings and join requests (informative if it fails).
+      // ADRs 0036 and 0038: registration settings and registrants joining (informative if it fails).
       committeeEnrollment(actor.userId, id).catch((error) => {
         logServerError("committee_enrollment_failed", error);
         return null;
@@ -195,8 +195,8 @@ export default async function CommitteePage({
           ["Upcoming", stats.upcomingEvents],
           ["Projects", stats.projects],
           ["Roster", detail.members.length],
-          ...(enrollment
-            ? [["Join requests waiting", enrollment.pending]]
+          ...(enrollment?.waiting
+            ? [["Joining when membership starts", enrollment.waiting.length]]
             : []),
         ].map(([label, value]) => (
           <div key={label} className="flex gap-1.5">
@@ -256,9 +256,10 @@ export default async function CommitteePage({
           <CardHeader>
             <CardTitle>Registration</CardTitle>
             <CardDescription>
-              Whether new registrants can ask to join this committee or one of
-              its teams on the website. Each setting is separate: a closed
-              committee keeps its teams&apos; own settings.
+              Whether registrants and members can choose this committee or one
+              of its teams on the website. Each setting is separate: a closed
+              committee keeps its teams&apos; own settings. Nobody needs
+              approval: choosing puts them on the roster.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -281,25 +282,55 @@ export default async function CommitteePage({
         </Card>
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle>Join requests</CardTitle>
+            <CardTitle>Joining when membership starts</CardTitle>
             <CardDescription>
-              Registrants who chose this committee. Joining is separate from
-              Society membership; approving adds the member to the roster and
-              gives no position or dashboard access.
+              Registrants who chose this committee. They join the roster
+              automatically as soon as their Society membership starts (their
+              email is confirmed, or their application approved); nothing needs
+              approving. Joining gives no position or dashboard access.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {enrollment ? (
-              <JoinRequests
-                committeeId={committee.id}
-                archived={archived}
-                requests={enrollment.requests}
-                canDecide={may.manageCommittee}
-              />
-            ) : (
+            {!enrollment?.waiting ? (
               <p className="text-sm text-muted-foreground">
-                Join requests could not be loaded.
+                Registrants could not be loaded. Migration 0048 is required.
               </p>
+            ) : enrollment.waiting.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nobody is waiting: everyone who chose this committee is on the
+                roster.
+              </p>
+            ) : (
+              <ul
+                className="grid gap-2 text-sm"
+                aria-label="Joining when membership starts"
+              >
+                {enrollment.waiting.map((w) => (
+                  <li
+                    key={w.applicationId}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-md border px-3 py-2"
+                  >
+                    <span className="min-w-0">
+                      <Link
+                        href={`/admin/membership/${w.applicationId}`}
+                        className="font-medium underline-offset-4 hover:underline"
+                        dir="auto"
+                      >
+                        {w.name}
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">
+                        {w.email}
+                        {w.team ? ` · ${w.team}` : " · the committee itself"}
+                      </span>
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {w.applicationStatus === "pending_review"
+                        ? "Application under review"
+                        : "Email to confirm"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
           </CardContent>
         </Card>

@@ -415,6 +415,19 @@ and photo versions of current leaders in live committees and active teams) and
 `public_leader_photo_key` (a photo key only while the member leads). The migration's self-check fails
 if the runtime can call the internal ones or `anon`/`authenticated` can call the public ones.
 
+### Committee membership without approval (0048, ADR 0038)
+
+Internal (no grants): `member_leads_in`, `registration_roster_join`, `application_enrollment_json`,
+`own_committee_problem`. Runtime with the member's verified identity: `get_own_committees` and
+`set_own_committee` (members only; the member's row is locked first; every choice re-checked with
+`enrollment_problem`; refused while the member leads there). Replaced with their signatures, owner
+and grants: `submit_membership_application_v3`, `membership_complete_activation` (still internal),
+`get_membership_application_status`, `get_membership_application`, `admin_committee_enrollment`,
+`audience_member_ids` and `admin_get_member`. The self-check fails if a join request is left
+pending, if the runtime can call an internal routine or lost a grant, if `anon` or
+`authenticated` can call `set_own_committee`, if a routine changed owner, or if submission still
+writes join requests.
+
 ### Discipline optional in the profile (0047, ADR 0037)
 
 No grant changes. `update_own_profile_v2` is replaced with the same signature, owner and grants

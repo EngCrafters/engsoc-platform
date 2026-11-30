@@ -112,6 +112,10 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   `certificate_member_filters_failed` with `schemaMismatch`); the finder then says so
   (`SCHEMA_OUTDATED`) and keeps the name search. Fixed on staging on 2026-11-29 by applying 0043;
   production is not at 0043.
+- **Committee membership without approval (ADR 0038), migration 0048 on staging only
+  (2026-11-30).** Production is not at 0048. Under email confirmation a registrant joins the roster only after confirming;
+  the committee page lists them as joining meanwhile. A member joins one committee from the profile
+  (administrators may add more). Pending leadership requests are not touched by a membership change.
 - **Technical Team committee removal and optional discipline (ADR 0037), migrations 0046 and
   0047 on staging only (2026-11-30).** Production is at neither: this Core release with the
   website that sends no discipline would refuse registrations there (the 0045 routine requires

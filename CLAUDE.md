@@ -101,6 +101,13 @@ Every member, event, and project is a permanent record. Full explanation:
   certificate member list works without search text. Both applied to staging
   on 2026-11-30 with the owner's authorization; production, and deploying,
   need the owner's approval.
+- **Committee membership without approval** (owner request, 2026-11-30): ADR
+  0038, migration 0048. A registration's committee or team choice joins the
+  roster when the membership starts (no join request); members join, change
+  team, move or leave from their profile, re-checked, audited, and refused
+  while they lead there. Membership never changes leadership or dashboard
+  access. Applied to staging on 2026-11-30 with the owner's authorization;
+  production, and deploying, need the owner's approval.
 
 ## Current build decision: event registration without member accounts
 
