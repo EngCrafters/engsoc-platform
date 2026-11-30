@@ -283,15 +283,19 @@ test("two-step registration with a committee and team: settings, discovery, elig
 
     // 9. Confirming the email starts the membership: they are on the roster with the team at once.
     await open(visitor, await inboxLink(visitor, person.email));
+    // The confirmed sign-in reads the membership (the account menu), which creates the member.
+    const avatar = visitor
+      .getByRole("banner")
+      .getByRole("button", { name: "Open your account menu" });
+    await avatar.click();
     await expect(
-      visitor
-        .getByRole("banner")
-        .getByRole("button", { name: "Open your account menu" })
+      visitor.locator("[data-open]").getByText("Member", { exact: true })
     ).toBeVisible();
+    await visitor.keyboard.press("Escape");
     const onRoster = async () =>
       db`SELECT cm.team_id FROM private.committee_members cm
         JOIN public.members m ON m.id = cm.member_id WHERE m.email = ${person.email} AND cm.committee_id = ${robotics}`;
-    expect(await onRoster()).toEqual([{ team_id: drones }]);
+    await expect.poll(onRoster).toEqual([{ team_id: drones }]);
     await open(board, `${CORE}/admin/administration/committees/${robotics}`);
     const rosterRow = board.getByRole("row").filter({ hasText: person.name });
     await expect(rosterRow).toContainText("Drones Team");
