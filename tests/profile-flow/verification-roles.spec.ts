@@ -318,9 +318,10 @@ test("register in every category, verify an SQU student through rejection and re
     await expect(
       leadership.getByText("You hold no position and have no requests.")
     ).toBeVisible();
+    // Without a dashboard permission the profile says nothing about the dashboard.
     await expect(
-      leadership.getByText(/Dashboard access: None\./)
-    ).toBeVisible();
+      leadership.getByRole("link", { name: "Open the dashboard" })
+    ).toHaveCount(0);
 
     // 4. The member submits SQU evidence and requests a position.
     await squ.getByRole("button", { name: "Submit for verification" }).click();
@@ -344,7 +345,7 @@ test("register in every category, verify an SQU student through rejection and re
         .getByRole("button", { name: "Submit for verification" })
         .click();
       await expect(
-        squ.getByText("Your evidence is with the reviewers.")
+        squ.getByText("Your card has been sent for verification.")
       ).toBeVisible();
       await expect(squ.getByText("Pending review").first()).toBeVisible();
       await expect(squ.getByLabel("SQU student number")).toHaveCount(0);
@@ -379,7 +380,7 @@ test("register in every category, verify an SQU student through rejection and re
       .check({ force: true }); // a styled chip, like the category
     await leadership.getByRole("button", { name: "Send request" }).click();
     await expect(
-      leadership.getByText("Your request is with the reviewers.")
+      leadership.getByText("Your request has been sent.")
     ).toBeVisible();
     await expect(leadership.getByText("Pending review")).toBeVisible();
     await expect(
@@ -484,9 +485,10 @@ test("register in every category, verify an SQU student through rejection and re
     await expect(
       leadership.getByText(`Media Committee → ${TEAM} → Chief`).first()
     ).toBeVisible();
+    // Without a dashboard permission the profile says nothing about the dashboard.
     await expect(
-      leadership.getByText(/Dashboard access: None\./)
-    ).toBeVisible();
+      leadership.getByRole("link", { name: "Open the dashboard" })
+    ).toHaveCount(0);
     const [{ grants }] =
       await db`SELECT count(*)::int AS grants FROM public.administrative_access WHERE user_id = ${MEMBER}`;
     expect(grants).toBe(0);

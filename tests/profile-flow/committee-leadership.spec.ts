@@ -119,7 +119,7 @@ test("committee and team leadership: the request switch, requests at both levels
     await position("Chief").check({ force: true });
     await leadership.getByRole("button", { name: "Send request" }).click();
     await expect(
-      leadership.getByText("Your request is with the reviewers.")
+      leadership.getByText("Your request has been sent.")
     ).toBeVisible();
     await expect(
       leadership.getByText("Finance Committee → Chief", { exact: true })
@@ -256,9 +256,10 @@ test("committee and team leadership: the request switch, requests at both levels
         "Synthetic: the team already has an Assistant Chief in mind."
       )
     ).toBeVisible();
+    // Without a dashboard permission the profile says nothing about the dashboard.
     await expect(
-      leadership.getByText(/Dashboard access: None\./)
-    ).toBeVisible();
+      leadership.getByRole("link", { name: "Open the dashboard" })
+    ).toHaveCount(0);
     const [{ grants }] =
       await db`SELECT count(*)::int AS grants FROM public.administrative_access WHERE user_id = ${MEMBER}`;
     expect(grants).toBe(0);
@@ -310,7 +311,7 @@ test("committee and team leadership: the request switch, requests at both levels
     await expect(phone.locator("html")).toHaveAttribute("dir", "rtl");
     const arLeadership = phone.getByRole("region", { name: "قيادة اللجان" });
     await arLeadership
-      .getByRole("button", { name: "اطلب منصباً قيادياً" })
+      .getByRole("button", { name: "اطلب منصبًا قياديًا" })
       .click();
     await arLeadership
       .getByLabel("اللجنة", { exact: true })

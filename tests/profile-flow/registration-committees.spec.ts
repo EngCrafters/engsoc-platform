@@ -133,15 +133,14 @@ test("two-step registration with a committee and team: settings, discovery, elig
       description_ar: "تبني الروبوتات للمسابقات.",
     });
 
-    // 2. The page note matches the settings in force: approved at once, email confirmation.
+    // 2. The page note names only the member's own step under the settings in force (email
+    // confirmation); it does not explain approval or activation.
     const visitor = await page();
     await open(visitor, `${WEB}/register`);
     const note = visitor.getByTestId("registration-note");
-    await expect(note).toContainText("Membership starts when you register.");
-    await expect(note).toContainText(
-      "Your sign-in account becomes active once you confirm your email address."
+    await expect(note).toHaveText(
+      "After you register, confirm your email address with the link we send you."
     );
-    await expect(note).not.toContainText("no confirmation email");
     await expect(visitor.getByText("Step 1 of 2")).toBeVisible();
 
     // 3. Step 1 is the existing form; Continue checks it and sends nothing.
@@ -165,20 +164,18 @@ test("two-step registration with a committee and team: settings, discovery, elig
       await db`SELECT 1 FROM private.membership_applications WHERE email = ${person.email}`
     ).toHaveLength(0);
 
-    // 4. The committees as cards: descriptions, teams, and what is not accepting applications.
+    // 4. The committees as cards: descriptions, teams, and what is closed to new members.
     const card = visitor.getByRole("article").filter({
       has: visitor.getByRole("heading", { name: "Robotics Committee" }),
     });
     await expect(card).toContainText("Builds robots for competitions.");
     await expect(card).toContainText("Drones Team");
     await expect(card).toContainText("Flies and tunes the drones.");
-    await expect(card.getByText("Not accepting applications")).toBeVisible(); // the Rovers team
+    await expect(card.getByText("Closed to new members")).toBeVisible(); // the Rovers team
     const closedCard = visitor.getByRole("article").filter({
       has: visitor.getByRole("heading", { name: "Archive Committee" }),
     });
-    await expect(
-      closedCard.getByText("Not accepting applications")
-    ).toBeVisible();
+    await expect(closedCard.getByText("Closed to new members")).toBeVisible();
     await expect(closedCard.getByRole("button")).toBeDisabled();
 
     // 5. The searchable choice, then the dependent team choice (the closed team cannot be chosen).
@@ -226,7 +223,7 @@ test("two-step registration with a committee and team: settings, discovery, elig
       "You’ll join Drones Team (Robotics Committee) as soon as your membership starts. You can change it later from your profile."
     );
     await expect(
-      visitor.getByText(/Confirm your email to activate your sign-in account/)
+      visitor.getByText(/One last step: confirm your email/)
     ).toBeVisible();
     // The page note no longer speaks once the result does.
     await expect(note).toHaveCount(0);
@@ -263,7 +260,7 @@ test("two-step registration with a committee and team: settings, discovery, elig
       .getByRole("button", { name: "Submit registration", exact: true })
       .click();
     await expect(
-      second.getByText(/has just stopped accepting applications/)
+      second.getByText(/has just closed to new members/)
     ).toBeVisible();
     expect(
       await db`SELECT 1 FROM private.membership_applications WHERE email = 'late.registrant@example.org'`
@@ -412,15 +409,16 @@ test("the page note follows immediate activation, and never contradicts the resu
     const visitor = await context.newPage();
     await open(visitor, `${WEB}/register`);
     const note = visitor.getByTestId("registration-note");
-    await expect(note).toContainText(
-      "Your sign-in account is active straight away: no confirmation email is needed."
-    );
+    // An immediate account leaves the member no step of their own, so there is no note.
+    await expect(
+      visitor.getByLabel("Full name", { exact: true })
+    ).toBeVisible();
+    await expect(note).toHaveCount(0);
     // Changed on the dashboard, the next visit says so at once (no cached copy).
     await db`UPDATE private.membership_settings SET approval_policy = NULL, account_activation = 'email_confirmation'`;
     await open(visitor, `${WEB}/register`);
-    await expect(note).toContainText("Every application is reviewed.");
-    await expect(note).toContainText(
-      "Your sign-in account becomes active once you confirm your email address."
+    await expect(note).toHaveText(
+      "After you register, confirm your email address with the link we send you."
     );
   } finally {
     await db`UPDATE private.membership_settings SET approval_policy = ${settings.approval_policy},

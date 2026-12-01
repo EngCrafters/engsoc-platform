@@ -125,9 +125,7 @@ test("switch to immediate activation → register → signed in at once with no 
       page.getByText("Your Society membership is approved.")
     ).toBeVisible();
     await expect(
-      page.getByText(
-        "Your account is active and you’re signed in: no confirmation email is needed. Your member profile is ready."
-      )
+      page.getByText("You’re signed in, and your member profile is ready.")
     ).toBeVisible();
     // The page never also asks for a confirmation email (ADR 0036 fix).
     await expect(page.getByText(/Confirm your email/)).toHaveCount(0);
@@ -183,7 +181,7 @@ test("switch to immediate activation → register → signed in at once with no 
     await register(other, existing, "Somebody-else-password-42!");
     await expect(
       other.getByText(
-        "An account with this email already exists, so no new one was created. Sign in with its password."
+        "You already have an account with this email. Sign in with its password."
       )
     ).toBeVisible();
     await expect(

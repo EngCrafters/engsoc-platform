@@ -291,17 +291,16 @@ test("committee permissions reach their leaders, settings are edited by Society 
       )[0].n
     ).toBeNull();
 
-    // 7. The member's profile: which position gives access, and the announcements choice, in
+    // 7. The member's profile: the dashboard button and the announcements choice, in
     // English, then Arabic at phone width.
     const member = await context();
     await websiteLogin(member, LEADER_EMAIL);
     const leadership = member.getByRole("region", {
       name: "Committee leadership",
     });
-    await expect(leadership.getByText(/Gives dashboard access/)).toBeVisible();
     await expect(
-      leadership.getByText(/Access depends on the permissions assigned/)
-    ).toBeVisible();
+      leadership.getByRole("link", { name: "Open the dashboard" })
+    ).toHaveAttribute("href", `${CORE}/admin`);
     const announcements = member.getByLabel(
       "Send me society announcements by email"
     );
@@ -326,7 +325,7 @@ test("committee permissions reach their leaders, settings are edited by Society 
       phone.getByRole("heading", { name: "إعلانات البريد الإلكتروني" })
     ).toBeVisible();
     await expect(
-      phone.getByText(/يمنح الوصول إلى لوحة الإدارة/).first()
+      phone.getByRole("link", { name: "افتح لوحة الإدارة" })
     ).toBeVisible();
     expect(await noHorizontalScroll(phone)).toBe(true);
     const adminPhone = await context({ viewport: { width: 390, height: 844 } });

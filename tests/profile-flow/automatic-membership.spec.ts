@@ -108,7 +108,7 @@ test("register → approved at once → confirm email → member with a profile,
     ).toBeVisible();
     await expect(
       page.getByText(
-        `Confirm your email to activate your sign-in account: we sent a link to ${person.email}. Then sign in.`,
+        `One last step: confirm your email with the link we sent to ${person.email}, then sign in.`,
         { exact: false }
       )
     ).toBeVisible();
