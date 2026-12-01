@@ -278,9 +278,7 @@ test("register → confirm → pending → approved → avatar → profile → e
     ).toHaveCount(1);
     await dialog.getByLabel("Correct value").fill("Profile Flow Member Two");
     await dialog.getByRole("button", { name: "Send request" }).click();
-    await expect(
-      page.getByText("Your request is with the reviewers.")
-    ).toBeVisible();
+    await expect(page.getByText("Your request has been sent.")).toBeVisible();
     await expect(verified).toContainText(
       "Correction requested: Profile Flow Member Two · awaiting review"
     );
