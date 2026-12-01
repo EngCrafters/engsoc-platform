@@ -1,5 +1,23 @@
 # Current work - handoff state
 
+**CURRENT — public statistics and the public leadership sections (December 1, 2026, Muscat):**
+ADR 0039, migration `0049_public_statistics` (requires 0048). The home page's members, visitors,
+projects and events, the About page's events, projects, members and leadership members, and the
+About page's annual record now come from Core (`GET /v1/statistics`), replacing the demonstration
+figures and sample record. Statistics Management — إدارة الإحصائيات (`/admin/statistics`) edits a
+draft: each statistic Automatic, Manual, Combined (a verified historical value up to a date plus
+the platform after it, so nothing is counted twice) or Hidden; the annual record from the
+foundation year (manual, unknown never zero, hidden years and figures, notes, restore automatic);
+each page's sections, order, visibility, English and Arabic labels and the chart; a preview of the
+saved draft and of what is published; publish or discard, audited. `statistics.view` and
+`statistics.manage` (Board Administration, Technical, assignable to committees and teams).
+Website visits are counted once a day per browser (`POST /v1/visits`) by a salted hash deleted
+after two days. The home and About leadership sections show the Board Administration's appointed
+leaders (Chief first). Tested locally (database, unit, route, website and browser). **0049 was applied to staging on 2026-12-01** with the owner's authorization (backup
+`staging-pre-0049-20261201-224511`; 7.0 s; post-flight 7 of 7: on staging the home page shows 10
+members, 1 project and 11 events), and the work was committed and pushed to branch `salim` (not
+`main`, so nothing deploys). Production, and deploying, need the owner's approval.
+
 **CURRENT — committee and team membership without approval (November 30, 2026, Muscat):** ADR
 0038, migration `0048_automatic_committee_membership` (requires 0047). A registration's committee
 or team choice is kept with the application (no join request) and the member joins that roster,

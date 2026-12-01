@@ -112,6 +112,12 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   `certificate_member_filters_failed` with `schemaMismatch`); the finder then says so
   (`SCHEMA_OUTDATED`) and keeps the name search. Fixed on staging on 2026-11-29 by applying 0043;
   production is not at 0043.
+- **Public statistics (ADR 0039), migration 0049 on staging only (2026-12-01).** Production is not
+  at 0049: there this website would show no figures, no annual chart and no Board names on the home
+  and About pages. Website visitors start counting on the day it reaches a host; earlier
+  analytics can only be added as a Combined historical value. A visitor is a browser per day, so
+  one person on two devices counts twice and a shared network with the same browser counts once.
+  The annual record counts projects by their content's year (else the year created).
 - **Committee membership without approval (ADR 0038), migration 0048 on staging only
   (2026-11-30).** Production is not at 0048. Under email confirmation a registrant joins the roster only after confirming;
   the committee page lists them as joining meanwhile. A member joins one committee from the profile

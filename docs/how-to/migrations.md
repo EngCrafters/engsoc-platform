@@ -50,6 +50,7 @@ against production** without explicit owner approval.
 | 0046      | The Technical Team committee removed (its join requests and permission rows with it; audit kept), and registration without a discipline (ADR 0037); applied to staging on 2026-11-30        |
 | 0047      | The discipline optional in the member's own profile: set, change or clear (ADR 0037); applied to staging on 2026-11-30                                                                      |
 | 0048      | Committee and team membership without approval: the registration's choice joins the roster at activation; members change it from their profile (ADR 0038); applied to staging on 2026-11-30 |
+| 0049      | Public statistics: the drafted and published configuration, the annual record, website visits, `statistics.view` and `statistics.manage` (ADR 0039); applied to staging on 2026-12-01       |
 
 ## Commands in the repository
 
@@ -86,11 +87,11 @@ Hosted databases therefore track applied migrations in `supabase_migrations.sche
 
 ## What is applied where
 
-| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                                                                                     | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local tests | Every run replays 0000–0048                                                                                                                                                                                                                                                                                                                                                                                                    | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
-| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, **0045 on 2026-11-29**, **0046, 0047 and 0048 on 2026-11-30**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
-| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                                                                                 | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
+| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                                                                                                             | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local tests | Every run replays 0000–0049                                                                                                                                                                                                                                                                                                                                                                                                                            | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
+| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, **0045 on 2026-11-29**, **0046, 0047 and 0048 on 2026-11-30**, **0049 on 2026-12-01**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
+| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                                                                                                         | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
 
 Never assume production matches `main`. Check `GET /v1/health` on the deployment. With database
 access, `SELECT private.core_schema_version();` and the latest rows of
@@ -464,6 +465,24 @@ Restoring from a logical dump is the only rollback path for most migrations. Thi
   `staging-pre-0048-20261130-231743`; pre-flight all checks: no pending request there, one approved
   and one declined; one transaction with its history row, 6.2 s; post-flight 10 of 10, roster and
   leadership unchanged). Production is untouched.
+
+### Migration 0049 (public statistics)
+
+[ADR 0039](../adr/0039-public-statistics.md). Requires 0048.
+
+- **Changes:** new tables `private.public_statistics_config` (one row: the draft and published
+  configuration, seeded with the default: every statistic automatic, the record from 2000),
+  `site_visit_days`, `site_visit_salts` and `site_visit_seen` (forced RLS, owner-only, no grants);
+  the permission area `statistics` with `statistics.view` and `statistics.manage` (Board
+  Administration and Technical); audit actions `statistics.draft_saved`, `statistics.published`,
+  `statistics.draft_discarded` (also in the administration activity). Internal routines validate,
+  calculate and render the configuration; runtime routines `public_statistics`,
+  `admin_statistics`, `admin_save_statistics_draft`, `admin_publish_statistics`,
+  `admin_discard_statistics_draft` and `record_site_visit`. No existing row changes.
+  `core_schema_version` becomes 49.
+- **Compatibility:** additive; the previous Core release ignores it. This Core release and the
+  website's home and About figures need it.
+- **Status:** replayed and tested locally, then applied to staging on 2026-12-01 with the owner's authorization (backup `staging-pre-0049-20261201-224511`; pre-flight all checks; one transaction with its history row, 7.0 s; post-flight 7 of 7). Production is untouched.
 
 ## Adding a migration
 

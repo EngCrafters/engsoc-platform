@@ -52,6 +52,9 @@ export const PERMISSION_KEYS = [
   "certificates.automation",
   "certificates.revoke",
   "certificates.settings",
+  // ADR 0039: Statistics Management.
+  "statistics.view",
+  "statistics.manage",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -218,6 +221,7 @@ export const PERMISSION_AREAS = [
   ["accounts", "Accounts and access"],
   ["communications", "Communications"],
   ["certificates", "Certificates"],
+  ["statistics", "Public statistics"],
 ] as const;
 
 /** The catalog's labels (migration 0035); a database test keeps them identical. */
@@ -295,6 +299,11 @@ export const PERMISSION_INFO: Record<
   "certificates.settings": {
     area: "certificates",
     label: "Certificate settings",
+  },
+  "statistics.view": { area: "statistics", label: "View public statistics" },
+  "statistics.manage": {
+    area: "statistics",
+    label: "Manage public statistics",
   },
 };
 

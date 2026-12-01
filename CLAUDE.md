@@ -108,6 +108,14 @@ Every member, event, and project is a permanent record. Full explanation:
   while they lead there. Membership never changes leadership or dashboard
   access. Applied to staging on 2026-11-30 with the owner's authorization;
   production, and deploying, need the owner's approval.
+- **Public statistics** (owner request, 2026-12-01): ADR 0039, migration 0049.
+  Live figures and the annual record on the home and About pages, managed in
+  the dashboard's Statistics Management (modes, history, display, preview,
+  publish; `statistics.view` / `statistics.manage`); website visits counted
+  once a day per browser with only daily counts kept; the home and About
+  leadership sections from the Board Administration's appointments. Applied
+  to staging on 2026-12-01 with the owner's authorization; production, and
+  deploying, need the owner's approval.
 
 ## Current build decision: event registration without member accounts
 

@@ -64,6 +64,14 @@ separately where the membership, the account and the committee request stand. Si
 their profile (migration 0047), and a member without one is simply not matched by a discipline
 filter.
 
+**Public statistics** (ADR 0039, migration 0049). The website's home and About figures and the
+About page's annual record come from `GET /v1/statistics`. In Statistics Management a holder of
+`statistics.manage` changes a draft (each statistic's mode, the pages' display, the annual
+record), saves it (validated and recalculated, with a preview of both pages), and publishes it;
+the website follows within about a minute. The home and About pages' leadership sections show the
+Board Administration's appointed leaders from `GET /v1/leadership`. Website visits are counted
+once a day per browser (`POST /v1/visits`), keeping only daily counts.
+
 **Automatic approval** (ADR 0029, migration 0037; the active policy). The submit routine stores a
 valid application as `approved` with `auto_approved = true` and no reviewer, after the same
 validation, address limit and duplicate checks. Nothing else changes: the member record is written
