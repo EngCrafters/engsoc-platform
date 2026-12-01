@@ -82,6 +82,9 @@ Versions are the resolved versions in `package-lock.json`.
 22. [ADR 0038](adr/0038-automatic-committee-membership.md): committee and team membership without
     approval, changed by members from their profile (migration 0048; applied to staging, not
     deployed).
+23. [ADR 0039](adr/0039-public-statistics.md): public statistics, the annual record, website
+    visits and the Board's leaders on the home and About pages (migration 0049; applied to staging,
+    not deployed).
 
 ## Documents by purpose
 

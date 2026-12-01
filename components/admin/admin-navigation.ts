@@ -3,6 +3,7 @@ import {
   Building2,
   CalendarDays,
   CalendarPlus,
+  ChartColumn,
   CircleUserRound,
   Crown,
   IdCard,
@@ -73,6 +74,8 @@ export const adminNavigation = {
       label: "Permissions",
       icon: ShieldCheck,
     },
+    // ADR 0039: Statistics Management — إدارة الإحصائيات.
+    { href: "/admin/statistics", label: "Statistics", icon: ChartColumn },
   ],
 } as const;
 
@@ -216,6 +219,8 @@ export function adminBreadcrumbs(pathname: string): AdminBreadcrumb[] {
     return trail;
   }
   if (pathname === "/admin/account") return [{ label: "Account" }];
+  if (pathname === "/admin/statistics")
+    return [{ label: "Statistics Management" }];
   if (pathname === "/admin/events/new") {
     return [{ label: "Events", href: "/admin/events" }, { label: "New event" }];
   }
@@ -279,6 +284,7 @@ const NAV_PERMISSION: Record<string, PermissionKey[]> = {
   "/admin/administration/members": ["members.view"],
   "/admin/access": ["accounts.view"],
   "/admin/administration/permissions": ["permissions.manage"],
+  "/admin/statistics": ["statistics.view", "statistics.manage"],
 };
 
 export function dashboardNav(manager: {

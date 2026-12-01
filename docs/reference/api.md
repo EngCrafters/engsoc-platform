@@ -125,6 +125,8 @@ Allowed methods and headers by route group:
 | Method and path                                     | Auth                 | Purpose                                                                   |
 | --------------------------------------------------- | -------------------- | ------------------------------------------------------------------------- |
 | `GET /v1/health`                                    | none                 | Database reachable and schema compatible                                  |
+| `GET /v1/statistics`                                | none                 | Published public statistics and the annual record (ADR 0039)              |
+| `POST /v1/visits`                                   | website origin       | One website visit, counted once a day per browser (ADR 0039)              |
 | `GET /v1/events`                                    | API key              | Published events, paginated                                               |
 | `GET /v1/events/{eventId}`                          | API key              | One published event                                                       |
 | `GET /v1/events/{eventId}/image`                    | none                 | Cover image of a public event                                             |
@@ -837,6 +839,35 @@ The Society's current leaders, from the appointments the dashboard manages (ADR 
 must-revalidate`. Storage failure 503 (log `leader_photo_failed`).
 - **Location:** [`app/v1/leadership/[memberId]/photo/route.ts`](../../app/v1/leadership/[memberId]/photo/route.ts)
   → `private.public_leader_photo_key`, then the member-photo bucket.
+
+## Public statistics
+
+The figures the website shows on its home and About pages, managed in Statistics Management
+([ADR 0039](../adr/0039-public-statistics.md), migration 0049).
+
+### `GET /v1/statistics`
+
+- **Auth:** none.
+- **200:** `{"data":{"publishedAt","pages":{"home":{enabled,items:[{key,label:{en,ar},value}]},"about":{…}},"chart":{foundationYear,years:[{year,events,projects}]}|null}}`.
+  Computed from the **published** configuration and live records. `key` is `members`,
+  `visitors`, `projects`, `events` or `leaders`; items are in the configured order, and hidden
+  statistics, hidden items and disabled sections are left out (`enabled` is false when nothing
+  shows). A `label` part is null when the website's own wording applies. In the chart, a year
+  hidden in the dashboard is left out; `events`/`projects` is a number, `"unknown"` (never
+  zero) or null when that figure is hidden for the year. `chart` is null when the chart is off.
+- **Caching:** `public, max-age=0, s-maxage=30, stale-while-revalidate=30`.
+- **Failure:** 503, log `public_statistics_failed`.
+- **Location:** [`app/v1/statistics/route.ts`](../../app/v1/statistics/route.ts) →
+  [`lib/statistics/server.ts`](../../lib/statistics/server.ts) → `private.public_statistics`.
+
+### `POST /v1/visits`
+
+- **Auth:** none; the `Origin` must be an allowed website origin (403 otherwise). No body.
+- **204** always (counted or not). Crawlers, link previews and monitors (by user agent) and a
+  request without a trustworthy client address are not counted. `private.record_site_visit`
+  counts the visitor once a day by a hash of the address and user agent with that day's salt;
+  hashes and salts are deleted after two days, and only the day's count is kept.
+- **Location:** [`app/v1/visits/route.ts`](../../app/v1/visits/route.ts).
 
 ## Projects
 

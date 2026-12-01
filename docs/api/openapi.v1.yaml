@@ -1614,6 +1614,34 @@ paths:
             description: "The link expired (EXPIRED) or the certificate was revoked (REVOKED)",
           }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /statistics:
+    get:
+      operationId: getPublicStatistics
+      summary: The published public statistics and the annual record (ADR 0039)
+      description: |
+        Per page (home, about), whether the section shows and its figures in
+        order (hidden ones left out), and the annual chart (a year's figure is a
+        number, "unknown" or null when hidden). Shared at the edge for 30 seconds.
+      security: []
+      responses:
+        "200": { description: The published statistics }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /visits:
+    post:
+      operationId: recordVisit
+      summary: One website visit, counted once a day per browser (ADR 0039)
+      description: |
+        From an allowed website origin, with no body. Always 204. Only a daily
+        count is kept; the visitor's salted hash is deleted after two days.
+      security: []
+      responses:
+        "204": { description: Received (counted or not) }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    options:
+      operationId: recordVisitPreflight
+      security: []
+      responses:
+        "204": { description: Preflight response }
   /leadership:
     get:
       operationId: getPublicLeadership

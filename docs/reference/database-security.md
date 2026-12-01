@@ -415,6 +415,21 @@ and photo versions of current leaders in live committees and active teams) and
 `public_leader_photo_key` (a photo key only while the member leads). The migration's self-check fails
 if the runtime can call the internal ones or `anon`/`authenticated` can call the public ones.
 
+### Public statistics (0049, ADR 0039)
+
+The four tables have forced RLS, an owner-only policy and no grants. Internal (no grants):
+`statistics_keys`, `statistics_default_config`, `statistics_today`, `statistics_number_ok`,
+`statistics_text_ok`, `statistics_date`, `statistics_config_problem`, `statistics_automatic`,
+`statistics_year_counts`, `statistics_evaluate`, `statistics_public_view`,
+`statistics_changed_sections`. Runtime without an actor: `public_statistics` (published figures
+only) and `record_site_visit` (a count per day; the hash and salt never leave the database).
+Runtime with an actor: `admin_statistics` (`statistics.view` or `statistics.manage`) and
+`admin_save_statistics_draft`, `admin_publish_statistics`, `admin_discard_statistics_draft`
+(`statistics.manage`, taken with `lock_permission`; the draft revision guards concurrent
+editors). The self-check fails if the default document is invalid, if a table lost forced RLS or
+the runtime can read one, if the runtime can call an internal routine, or if `anon` can call a
+public one.
+
 ### Committee membership without approval (0048, ADR 0038)
 
 Internal (no grants): `member_leads_in`, `registration_roster_join`, `application_enrollment_json`,
