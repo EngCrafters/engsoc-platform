@@ -2,6 +2,7 @@ import "server-only";
 
 import { logServerError } from "@/lib/api/log";
 import { renderMessage } from "./format";
+import { SendWindow, type SendLimitNote } from "./limits";
 import { claimDeliveries, completeDelivery } from "./server";
 import { emailConfiguration, type EmailConfiguration } from "./transport";
 import { unsubscribeToken, unsubscribeUrl } from "./unsubscribe";
@@ -19,12 +20,15 @@ export type BatchResult = {
   accepted: number;
   retrying: number;
   failed: number;
+  /** Set when the daily limit or a provider pause held part of the batch back (ADR 0040). */
+  limited?: SendLimitNote | null;
 };
 
 /**
  * Sends one bounded batch of due deliveries (ADR 0028). The database rechecks each campaign's
  * sender and each recipient before handing a delivery out; this function renders, sends through
- * the configured transport and records every outcome. It finishes before returning: nothing relies
+ * the configured transport and records every outcome. It claims no more than the daily budget
+ * allows (ADR 0040): the rest stay queued, unclaimed. It finishes before returning: nothing relies
  * on work continuing after the response. Safe to run concurrently (leases), and safe to repeat.
  */
 export async function dispatchEmailBatch(
@@ -44,17 +48,39 @@ export async function dispatchEmailBatch(
   };
   if (!config.sending) return result;
   const started = Date.now();
+  const capacity = await SendWindow.open(
+    config,
+    Math.min(options.limit ?? BATCH_SIZE, BATCH_SIZE)
+  );
+  if (capacity?.limited) result.limited = capacity.limited;
+  if (!capacity || capacity.size === 0) return result;
+  try {
+    await sendClaimed(capacity, options.campaignId ?? null, started, result);
+  } finally {
+    await capacity.close();
+  }
+  return result;
+}
+
+async function sendClaimed(
+  capacity: SendWindow,
+  campaignId: string | null,
+  started: number,
+  result: BatchResult
+) {
+  const config = capacity.configuration;
   const claimed = await claimDeliveries(
-    Math.min(options.limit ?? BATCH_SIZE, BATCH_SIZE),
+    capacity.size,
     LEASE_SECONDS,
-    options.campaignId ?? null
+    campaignId
   );
   const deliveries =
     claimed.code === "SUCCESS" ? (claimed.deliveries ?? []) : [];
   result.claimed = deliveries.length;
   for (const delivery of deliveries) {
-    // Out of time: leave the rest leased; the lease expires and the next batch takes them.
-    if (Date.now() - started > TIME_BUDGET_MS) break;
+    // Out of time, or the provider paused: leave the rest leased; the lease expires and a later
+    // batch takes them.
+    if (Date.now() - started > TIME_BUDGET_MS || capacity.halted) break;
     const token = unsubscribeToken(delivery.id, config.unsubscribeSecret);
     const link = unsubscribeUrl(token);
     const message = renderMessage(delivery, {
@@ -62,20 +88,23 @@ export async function dispatchEmailBatch(
       unsubscribeUrl: link,
     });
     try {
-      const outcome = await config.transport.send({
-        to: delivery.email,
-        from: config.from,
-        subject: message.subject,
-        html: message.html,
-        text: message.text,
-        headers: link
-          ? {
-              "List-Unsubscribe": `<${link}>`,
-              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-            }
-          : {},
-        idempotencyKey: delivery.id,
-      });
+      const outcome = await capacity.send(
+        {
+          to: delivery.email,
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+          headers: link
+            ? {
+                "List-Unsubscribe": `<${link}>`,
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+              }
+            : {},
+          idempotencyKey: delivery.id,
+        },
+        "campaign",
+        delivery.id
+      );
       if (outcome.kind === "accepted") {
         await completeDelivery(
           delivery.id,
@@ -119,5 +148,4 @@ export async function dispatchEmailBatch(
       result.retrying += 1;
     }
   }
-  return result;
 }

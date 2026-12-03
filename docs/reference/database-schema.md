@@ -633,6 +633,16 @@ Indexes for the audience filters: `members (category, institution_id)`, `members
 | Permissions                                   | Area `statistics`: `statistics.view`, `statistics.manage` (Board Administration and Technical).                                                                                                                                                                                                                                                                                                      |
 | Audit                                         | `statistics.draft_saved` (with the sections changed), `statistics.published`, `statistics.draft_discarded`.                                                                                                                                                                                                                                                                                          |
 
+### Email provider delivery (0050, ADR 0040)
+
+| Table                          | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `private.email_provider_sends` | One row per message a sender is about to hand, or handed, to the provider: `status` (`reserved`, then `accepted` with `source` (`campaign`, `certificate`, `notice`, `test`), `source_id`, the lower-cased `email`, the unique `provider_message_id` and `accepted_at`), and `delivered_at`, `bounced_at`, `complained_at`, `event_detail` from the webhook. Rows of the last 24 hours make the daily budget; rows older than 30 days are deleted. |
+| `private.email_provider_state` | One row: `paused_until` and `pause_reason` after the provider reported its quota used up or refused the configuration.                                                                                                                                                                                                                                                                                                                             |
+
+Both are owned by `uc02_routine_owner` with forced row-level security and no grants; only the
+routines below read or write them.
+
 ### Committee membership without approval (0048, ADR 0038)
 
 | Object                                                    | Rule                                                                                                                                                                                 |

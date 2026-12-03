@@ -351,6 +351,13 @@
       "when": 1794873600000,
       "tag": "0049_public_statistics",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794960000000,
+      "tag": "0050_email_provider_delivery",
+      "breakpoints": true
     }
   ]
 }

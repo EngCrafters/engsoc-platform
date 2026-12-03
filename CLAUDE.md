@@ -116,6 +116,16 @@ Every member, event, and project is a permanent record. Full explanation:
   leadership sections from the Board Administration's appointments. Applied
   to staging on 2026-12-01 with the owner's authorization; production, and
   deploying, need the owner's approval.
+- **Real email delivery through Resend** (owner request, 2026-12-02): ADR
+  0040, migration 0050. `EMAIL_TRANSPORT=resend` (native fetch) for the Email
+  Centre, tests, certificate emails and event notices; a shared daily budget
+  (Resend free plan: 100 a day, 30 kept for Supabase Auth), queued delivery,
+  provider pauses, a signed webhook for delivered/bounced/complained, a staging
+  allowlist (`EMAIL_ALLOWED_RECIPIENTS`), daily Vercel Cron jobs and a Sending
+  status card. Supabase Auth's SMTP settings are unchanged. Implemented and
+  tested locally; 0050 applied to staging on 2026-12-03 with the owner's
+  authorization; production, and deploying, need the owner's approval, and no
+  environment has the Resend variables yet.
 
 ## Current build decision: event registration without member accounts
 

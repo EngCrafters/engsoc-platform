@@ -146,7 +146,8 @@ Allowed methods and headers by route group:
 | `POST /v1/me/leadership/requests`                   | member token         | Request a Chief or Assistant Chief position                               |
 | `GET`, `PATCH /v1/me/email-preferences`             | member token         | Own choice about email announcements                                      |
 | `GET`, `POST /v1/email/unsubscribe?token=`          | signed token (query) | One-click unsubscribe from announcements                                  |
-| `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | One bounded Email Centre delivery batch, then one of event date notices   |
+| `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | Event date notices, then Email Centre batches within the daily budget     |
+| `POST /v1/email/webhooks/resend`                    | Resend signature     | Delivered, bounced and complained reports from Resend                     |
 | `GET /v1/me/events`                                 | member token         | Own registrations                                                         |
 | `POST /v1/me/events/{eventId}/registrations`        | member token         | Member registration                                                       |
 | `GET /v1/me/events/{eventId}/attendance`            | member token         | Check-in state for one event                                              |
@@ -623,12 +624,31 @@ them as two cards, and either can fail without hiding the other.
 - **Auth:** `Authorization: Bearer <secret>`, where the secret is `EMAIL_DISPATCH_SECRET` (or
   `CRON_SECRET`, which Vercel Cron sends), at least 32 characters. Without a configured secret
   every call is refused (401).
-- **200:** `{enabled, claimed, accepted, retrying, failed, eventNotices}` for one batch of at most
-  25 Email Centre deliveries, then (`eventNotices`: `{enabled, claimed, sent, retrying, failed}`)
-  one batch of at most 25 notices of a new event date (ADR 0035), both completed before the
-  response. `enabled: false` while sending is not configured.
-- **Failure:** 503; log line `email_dispatch_failed`. Not scheduled anywhere yet (the provider is
-  deferred); see [Email Centre](../how-to/email-centre.md).
+- **200:** `{enabled, claimed, accepted, retrying, failed, limited, batches, eventNotices}`: one
+  batch of at most 25 notices of a new event date (ADR 0035; `eventNotices`:
+  `{enabled, claimed, sent, retrying, failed}`), then Email Centre batches of at most 25 while full
+  batches keep coming, the daily budget allows (ADR 0040; `limited` says why it stopped early:
+  `daily_limit` or `paused`, with `until`) and 35 seconds have not passed, all completed before
+  the response. `enabled: false` while sending is not configured. Either `EMAIL_DISPATCH_SECRET`
+  or `CRON_SECRET` is accepted.
+- **Failure:** 503; log line `email_dispatch_failed`. Scheduled once a day by Vercel Cron
+  (`vercel.json`); see [Email Centre](../how-to/email-centre.md).
+
+### `POST /v1/email/webhooks/resend`
+
+- **Location:** [`app/v1/email/webhooks/resend/route.ts`](../../app/v1/email/webhooks/resend/route.ts)
+  → [`lib/email/webhook.ts`](../../lib/email/webhook.ts) → `private.email_record_provider_event`
+  (ADR 0040).
+- **Auth:** Resend's Svix signature: `svix-id`, `svix-timestamp` (within five minutes) and
+  `svix-signature` (`v1,<base64 HMAC-SHA256 of id.timestamp.body>` under `RESEND_WEBHOOK_SECRET`),
+  checked in constant time before the body is parsed. Without the secret: 503 for every call.
+- **Body:** Resend's event JSON, at most 256 KiB. `email.delivered`, `email.bounced` and
+  `email.complained` are recorded once each for the message `data.email_id`; other types answer
+  `{ignored: "<type>"}`.
+- **200:** `{recorded, code}`. `NOT_FOUND` for messages Core did not send (Supabase Auth's SMTP
+  shares the Resend account). A bounce or complaint suppresses the address for every sender.
+- **Failure:** 401 bad or stale signature, 400 malformed body, 413 too large, 500 database
+  failure (Resend retries); log line `email_webhook_failed`.
 
 ### `POST /v1/me/verification/squ`
 

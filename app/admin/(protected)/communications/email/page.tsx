@@ -31,9 +31,11 @@ import {
   type CampaignStatus,
   type DeliveryCounts,
 } from "@/lib/email/server";
+import { providerStatus, type ProviderStatus } from "@/lib/email/limits";
 import { emailConfiguration } from "@/lib/email/transport";
 import { createDraftAction } from "./actions";
 import { STATUS_LABELS, when } from "./labels";
+import { ProviderStatusCard, sendingSetup } from "./provider-status";
 import { TemplateList, type TemplateRow } from "./template-list";
 
 export const dynamic = "force-dynamic";
@@ -70,6 +72,7 @@ export default async function EmailCentrePage() {
   const config = emailConfiguration();
   let campaigns: CampaignRow[] | null = null;
   let templates: TemplateRow[] = [];
+  let status: ProviderStatus | null = null;
   try {
     const [list, saved] = await Promise.all([
       listCampaigns(actor.userId, 0),
@@ -79,6 +82,13 @@ export default async function EmailCentrePage() {
     if (saved.code === "SUCCESS") templates = saved.templates as TemplateRow[];
   } catch (error) {
     logServerError("email_centre_failed", error);
+  }
+  // The provider status (ADR 0040) never blocks the page: without it the card says so.
+  try {
+    const result = await providerStatus(actor.userId);
+    if (result.code === "SUCCESS") status = result as unknown as ProviderStatus;
+  } catch (error) {
+    logServerError("email_provider_status_failed", error);
   }
   if (!campaigns)
     return (
@@ -114,6 +124,7 @@ export default async function EmailCentrePage() {
           </AlertDescription>
         </Alert>
       )}
+      <ProviderStatusCard setup={sendingSetup(config)} status={status} />
 
       <Card>
         <CardHeader>

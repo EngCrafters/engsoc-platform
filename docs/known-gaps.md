@@ -73,12 +73,12 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   the Storage queue drains opportunistically.
 - Administrators' Auth sessions cannot be invalidated by Core when access is revoked. Authorization
   still ends on the next request (ADR 0014).
-- **Email Centre delivery is unverified live.** No provider, sender address or secret is
-  configured (owner decision: deferred), so sending is off in every environment. Only the test
-  adapter has sent messages (unit, database and browser tests). Provider webhooks (delivered,
-  bounced, complained) are not wired: `private.email_record_event` exists but nothing calls it, so
-  messages stay "accepted" and bounces are not suppressed automatically. No scheduler calls
-  `/v1/internal/email-dispatch` yet, so a campaign sends only while someone has its page open.
+- **Email Centre delivery through Resend is unverified live** (ADR 0040). The adapter, the daily
+  budget, the signed webhook and the daily Vercel Cron jobs are implemented and tested with a
+  stubbed provider (unit tests) and migration 0050 under the real roles; no environment has the
+  Resend variables yet, 0050 is applied to staging (2026-12-03) but not production, and no message has been sent
+  through Resend from Core. On the free plan the dashboard senders share 70 messages a day by
+  default, so a larger campaign continues over several days; the cron runs once a day (Hobby).
 - **What each personal level includes is fixed** by migration 0035. Changing it needs a new
   migration; Administration → Permissions edits committees and teams only.
 - **Attendance (ADR 0032).** Organizers cannot check in an unregistered member by email under
