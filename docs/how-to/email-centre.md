@@ -1,50 +1,113 @@
 # Email Centre: configuration and going live
 
-The Email Centre ([ADR 0028](../adr/0028-email-centre.md)) is built and tested, but **sending is
-off**: the owner deferred the choice of email provider, the sender address and the Cloudflare
-(DNS) configuration. Until then the page at `/admin/communications/email` lets holders of the
-Email Centre's permissions (`email.view`, `email.compose`, `email.send`, `email.manage`; ADR 0035)
-build audiences, write and preview messages, and keep drafts and templates; the send and test
-buttons stay disabled and the page says why. The same transport sends certificate emails and the
-notices of a new event date (ADR 0035), which wait in the database until sending is on.
+The Email Centre ([ADR 0028](../adr/0028-email-centre.md)) sends through Resend
+([ADR 0040](../adr/0040-resend-email-delivery.md)) once it is configured. The same transport sends
+certificate emails ([ADR 0033](../adr/0033-certificate-management.md)) and the notices of a new
+event date ([ADR 0035](../adr/0035-rescheduling-and-email-centre-permissions.md)). Until the
+configuration is complete, holders of the Email Centre's permissions can build audiences, write and
+preview messages, and keep drafts and templates; the send and test buttons stay disabled and the
+page names what is missing. Supabase Auth's own email (Resend SMTP,
+[AUTH_AND_EMAIL.md](../AUTH_AND_EMAIL.md)) is separate and unchanged.
 
 ## What exists
 
-| Piece                 | Where                                                                                    |
-| --------------------- | ---------------------------------------------------------------------------------------- |
-| Database              | Migration `0036_email_centre`: drafts, templates, deliveries, preferences, suppressions  |
-| Audience and dispatch | `private.email_audience_members`, `email_claim_deliveries`, `email_complete_delivery`    |
-| Message format        | [`lib/email/format.ts`](../../lib/email/format.ts): escaped HTML and plain text          |
-| Transport boundary    | [`lib/email/transport.ts`](../../lib/email/transport.ts): `EmailTransport`, test adapter |
-| Batches               | [`lib/email/dispatch.ts`](../../lib/email/dispatch.ts): 25 per batch, 120 s lease        |
-| Scheduler entry       | `GET`/`POST /v1/internal/email-dispatch` (bearer secret)                                 |
-| Unsubscribe           | `GET`/`POST /v1/email/unsubscribe?token=` and the website profile switch                 |
+| Piece                 | Where                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Database              | Migrations `0036_email_centre` and `0050_email_provider_delivery` (send ledger, pause, events, status)             |
+| Audience and dispatch | `private.email_audience_members`, `email_claim_deliveries`, `email_complete_delivery`                              |
+| Message format        | [`lib/email/format.ts`](../../lib/email/format.ts): escaped HTML and plain text                                    |
+| Transport             | [`lib/email/transport.ts`](../../lib/email/transport.ts) (configuration), [`resend.ts`](../../lib/email/resend.ts) |
+| Daily budget          | [`lib/email/limits.ts`](../../lib/email/limits.ts): `SendWindow`, shared by every sender                           |
+| Batches               | [`lib/email/dispatch.ts`](../../lib/email/dispatch.ts): 25 per batch, 120 s lease                                  |
+| Scheduler entries     | `GET`/`POST /v1/internal/email-dispatch` and `/v1/internal/certificates-dispatch` (bearer secret)                  |
+| Delivery reports      | `POST /v1/email/webhooks/resend` (signed)                                                                          |
+| Unsubscribe           | `GET`/`POST /v1/email/unsubscribe?token=` and the website profile switch                                           |
 
-## Going live (owner decisions first)
+## How sending behaves
 
-1. **Choose the provider** and verify the sending domain and sender address with it (SPF, DKIM,
-   DMARC through the DNS provider). This is outside the repository.
-2. **Add its adapter** in `lib/email/transport.ts`: a class implementing `EmailTransport` whose
-   `send` maps the provider's answer to `accepted` (with its message id), `temporary` (rate limit,
-   timeout, 5xx) or `permanent` (with `invalidAddress` for an address the provider rejects). Pass
-   `idempotencyKey` as the provider's idempotency key and every entry of `headers` as a header. Read
-   the API key from one new server-only variable. Select it when `EMAIL_TRANSPORT` names it.
-3. **Configure** (see [Configuration](../reference/configuration.md#email-centre-adr-0028)):
-   `EMAIL_TRANSPORT`, `EMAIL_FROM`, `EMAIL_UNSUBSCRIBE_SECRET` (32+ random characters),
-   `EMAIL_DISPATCH_SECRET` (32+ random characters) and `APP_ORIGIN`.
-4. **Schedule the dispatch route** so campaigns continue when nobody has the page open, for
-   example a Vercel Cron job calling `/v1/internal/email-dispatch` every few minutes with
-   `CRON_SECRET` set to the same value as `EMAIL_DISPATCH_SECRET`. Each call sends at most one batch
-   and finishes before answering.
-5. **Wire provider events** (optional but recommended): a webhook route that verifies the
-   provider's signature and calls `private.email_record_event(providerMessageId, event, detail)` for
-   `delivered`, `bounced` and `complained`. Only then can the page show messages as delivered, and
-   bounced or complaining addresses are suppressed automatically.
-6. **Verify with a controlled inbox**: send yourself a test from the page, check headers
-   (`List-Unsubscribe`, `List-Unsubscribe-Post`), the unsubscribe link, both languages and the
-   plain-text part. Then a small campaign to a test audience (include or exclude members by hand).
+- **Budget.** `EMAIL_DAILY_LIMIT` (default 100) less `EMAIL_AUTH_RESERVE` (default 30) is shared by
+  campaigns, tests, certificate emails and event notices over any 24 hours (default 70). Messages
+  over it stay queued (not claimed, not retried, not failed) and go out as capacity frees: when the
+  campaign page is open, after a certificate is issued or a date is moved, and from the daily cron.
+- **Pause.** If Resend reports its quota used up or refuses the key, domain or sender, every sender
+  pauses (the Email Centre shows until when and why) instead of failing its queue.
+- **Retries.** Timeouts, rate limits and server errors are retried with the existing backoff (five
+  attempts for campaigns). Resend's `Idempotency-Key` keeps a retried campaign message or notice
+  from being sent twice.
+- **Outcomes.** Accepted means Resend took the message. Delivered, bounced and complaints arrive
+  through the webhook; a bounce or complaint suppresses the address for every sender.
+- **Staging.** Outside the production deployment Resend sends only to `EMAIL_ALLOWED_RECIPIENTS`;
+  without it sending stays off. Member lists on staging are never emailed.
 
-Until step 6 passes, live delivery remains **unverified** ([Known gaps](../known-gaps.md)).
+## Going live
+
+The owner's choices: Resend's free plan, the already verified `auth.essqu.com`, sender
+`Engineering Society <society@auth.essqu.com>`, Vercel Cron once a day.
+
+### 1. Resend
+
+1. **Domain.** Domains → `auth.essqu.com` should already be _Verified_ (Supabase Auth uses it).
+   Leave it as it is. No new domain is needed: any address on it, such as `society@`, can send.
+2. **API key.** API Keys → Create: name `Core (Email Centre)`, permission **Sending access**, domain
+   `auth.essqu.com`. Copy it once into Vercel (step 3). Do not reuse or change the SMTP key Supabase
+   uses.
+3. **Webhook.** Webhooks → Add endpoint: `https://<core production host>/v1/email/webhooks/resend`,
+   events `email.delivered`, `email.bounced`, `email.complained`. Copy its signing secret
+   (`whsec_…`) into Vercel as `RESEND_WEBHOOK_SECRET`. Supabase Auth's emails share the account;
+   their events are acknowledged and ignored.
+4. **Plan.** Stay on Free (100 a day, shared with Auth). The defaults keep 30 for Auth.
+
+### 2. Cloudflare DNS (essqu.com)
+
+Nothing to add for sending: `auth.essqu.com`'s DKIM and SPF records are already verified. Check, do
+not change:
+
+- The records Resend lists for `auth.essqu.com` (DKIM `resend._domainkey.auth`, and the `send.auth`
+  MX and SPF TXT) exist, are **DNS only** (grey cloud) and match Resend.
+- `_dmarc.essqu.com` stays `p=none` for now. Tighten it (`p=quarantine`) only after a few weeks of
+  clean DMARC reports from Auth and the Email Centre.
+
+### 3. Vercel (Core project)
+
+Generate each secret locally, for example
+`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`, and paste it
+straight into Vercel; never commit it or share it.
+
+**Production** environment:
+
+| Variable                   | Value                                                     |
+| -------------------------- | --------------------------------------------------------- |
+| `EMAIL_TRANSPORT`          | `resend`                                                  |
+| `RESEND_API_KEY`           | the new sending key                                       |
+| `EMAIL_FROM`               | `Engineering Society <society@auth.essqu.com>`            |
+| `EMAIL_UNSUBSCRIBE_SECRET` | a new random secret (32+ characters)                      |
+| `CRON_SECRET`              | a new random secret (32+ characters)                      |
+| `EMAIL_DISPATCH_SECRET`    | optional; the same value as `CRON_SECRET`, or omit it     |
+| `RESEND_WEBHOOK_SECRET`    | the webhook's `whsec_…` secret                            |
+| `EMAIL_DAILY_LIMIT`        | optional; `100` is the default                            |
+| `EMAIL_AUTH_RESERVE`       | optional; `30` is the default                             |
+| `EMAIL_ALLOWED_RECIPIENTS` | optional; set it to your own address for the first checks |
+| `APP_ORIGIN`               | already set: Core's production origin                     |
+
+**Preview** (staging): leave `EMAIL_TRANSPORT` unset, so sending is off. To test real delivery
+there, set the same variables with a separate sending key and `EMAIL_ALLOWED_RECIPIENTS` listing
+only controlled inboxes.
+
+Then deploy (production deploys need the owner's approval). Migration 0050 must be applied first.
+`vercel.json` registers the two daily cron jobs; they appear under Settings → Cron Jobs after the
+production deployment.
+
+### 4. Verify with a controlled inbox
+
+1. With `EMAIL_ALLOWED_RECIPIENTS` set to your own address, open the Email Centre: _Sending status_
+   shows Resend, the sender, the limits and "Controlled test recipients only".
+2. Send a test from a draft. Check the inbox, the headers (`List-Unsubscribe`,
+   `List-Unsubscribe-Post`), both languages, the plain-text part and the unsubscribe link.
+3. Within a minute the status shows the message as accepted and then delivered (the webhook works).
+4. Remove `EMAIL_ALLOWED_RECIPIENTS` and redeploy only when the owner approves real campaigns. Start
+   with a small audience.
+
+Until step 4 passes, live delivery remains **unverified** ([Known gaps](../known-gaps.md)).
 
 ## Operating notes
 
@@ -56,3 +119,4 @@ Until step 6 passes, live delivery remains **unverified** ([Known gaps](../known
   skipped, with the reason shown on the campaign page.
 - Rotating `EMAIL_UNSUBSCRIBE_SECRET` invalidates unsubscribe links in messages already sent;
   members can still use the switch on their profile.
+- Moving to a paid Resend plan: raise `EMAIL_DAILY_LIMIT` to the plan's allowance and redeploy.

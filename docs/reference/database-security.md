@@ -430,6 +430,15 @@ editors). The self-check fails if the default document is invalid, if a table lo
 the runtime can read one, if the runtime can call an internal routine, or if `anon` can call a
 public one.
 
+### Email provider delivery (0050, ADR 0040)
+
+`private.email_provider_sends` and `private.email_provider_state`: forced row-level security, a
+`routine_owner` policy only, no grants. Runtime without an actor, called only after Core
+authorized the sender or verified the webhook signature: `email_reserve_sends` (one reservation at
+a time under an advisory lock), `email_settle_send`, `email_release_sends`, `email_pause_sending`,
+`email_record_provider_event` (calls `email_record_event` for campaign deliveries). With an actor:
+`email_provider_status` (any Email Centre permission; counts only, never addresses).
+
 ### Committee membership without approval (0048, ADR 0038)
 
 Internal (no grants): `member_leads_in`, `registration_roster_join`, `application_enrollment_json`,

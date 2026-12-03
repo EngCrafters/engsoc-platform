@@ -15,13 +15,18 @@ export const maxDuration = 60;
  * after attendance, so this is a safety net rather than the only path.
  */
 function authorized(request: Request) {
-  const secret =
-    process.env.EMAIL_DISPATCH_SECRET?.trim() ||
-    process.env.CRON_SECRET?.trim();
-  if (!secret || secret.length < 32) return false;
+  // Either secret: Vercel Cron sends CRON_SECRET (ADR 0040).
   const given = Buffer.from(request.headers.get("authorization") ?? "");
-  const expected = Buffer.from(`Bearer ${secret}`);
-  return given.length === expected.length && timingSafeEqual(given, expected);
+  return [process.env.EMAIL_DISPATCH_SECRET, process.env.CRON_SECRET].some(
+    (value) => {
+      const secret = value?.trim();
+      if (!secret || secret.length < 32) return false;
+      const expected = Buffer.from(`Bearer ${secret}`);
+      return (
+        given.length === expected.length && timingSafeEqual(given, expected)
+      );
+    }
+  );
 }
 
 async function run(request: Request) {

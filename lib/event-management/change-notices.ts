@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { after } from "next/server";
 import { db } from "@/db";
 import { logServerError } from "@/lib/api/log";
+import { SendWindow } from "@/lib/email/limits";
 import {
   emailConfiguration,
   type EmailConfiguration,
@@ -146,26 +147,45 @@ export async function dispatchChangeNotices(
   };
   if (!config.sending) return result;
   const started = Date.now();
-  const claimed = await claimNotices(
-    Math.min(options.limit ?? BATCH_SIZE, BATCH_SIZE),
-    LEASE_SECONDS
+  // Within the daily budget (ADR 0040): notices over it stay pending, unclaimed.
+  const capacity = await SendWindow.open(
+    config,
+    Math.min(options.limit ?? BATCH_SIZE, BATCH_SIZE)
   );
+  if (!capacity || capacity.size === 0) return result;
+  try {
+    await sendNotices(capacity, started, result);
+  } finally {
+    await capacity.close();
+  }
+  return result;
+}
+
+async function sendNotices(
+  capacity: SendWindow,
+  started: number,
+  result: NoticeResult
+) {
+  const claimed = await claimNotices(capacity.size, LEASE_SECONDS);
   const notices = claimed.code === "SUCCESS" ? (claimed.notices ?? []) : [];
   result.claimed = notices.length;
   for (const notice of notices) {
-    // Out of time: the rest stay leased and are claimed again when their lease ends.
-    if (Date.now() - started > TIME_BUDGET_MS) break;
+    // Out of time, or the provider paused: the rest stay leased and are claimed again later.
+    if (Date.now() - started > TIME_BUDGET_MS || capacity.halted) break;
     try {
       const message = changeNoticeEmail(notice, eventPageUrl(notice.eventId));
-      const outcome = await config.transport.send({
-        to: notice.email,
-        from: config.from,
-        subject: message.subject,
-        html: message.html,
-        text: message.text,
-        headers: {},
-        idempotencyKey: `event-change-${notice.id}`,
-      });
+      const outcome = await capacity.send(
+        {
+          to: notice.email,
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+          headers: {},
+          idempotencyKey: `event-change-${notice.id}`,
+        },
+        "notice",
+        notice.id
+      );
       if (outcome.kind === "accepted") {
         await completeNotice(notice.id, "sent", null);
         result.sent++;
@@ -188,7 +208,6 @@ export async function dispatchChangeNotices(
       result.retrying++;
     }
   }
-  return result;
 }
 
 /**

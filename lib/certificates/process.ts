@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { after } from "next/server";
 import { logServerError } from "@/lib/api/log";
+import { SendWindow } from "@/lib/email/limits";
 import { publicWebsiteOrigin } from "@/lib/event-management/qr";
 import {
   emailConfiguration,
@@ -173,10 +174,30 @@ export async function dispatchCertificateEmails(
     failed: 0,
   };
   if (!config.sending) return result;
-  const claimed = await emailClaim(Math.min(options.limit ?? 10, 25));
-  if (claimed.code !== "SUCCESS") return result;
+  // Within the daily budget (ADR 0040): emails over it stay queued, unclaimed.
+  const capacity = await SendWindow.open(
+    config,
+    Math.min(options.limit ?? 10, 25)
+  );
+  if (!capacity || capacity.size === 0) return result;
+  try {
+    await sendCertificateEmails(capacity, result);
+  } finally {
+    await capacity.close();
+  }
+  return result;
+}
+
+async function sendCertificateEmails(
+  capacity: SendWindow,
+  result: EmailResult
+) {
+  const claimed = await emailClaim(capacity.size);
+  if (claimed.code !== "SUCCESS") return;
   result.claimed = claimed.deliveries.length;
   for (const d of claimed.deliveries) {
+    // The provider paused: the rest wait for their lease to end and are claimed again later.
+    if (capacity.halted) break;
     try {
       let link = `${websiteOrigin()}/certificates`;
       if (d.external) {
@@ -190,16 +211,20 @@ export async function dispatchCertificateEmails(
         link = `${websiteOrigin()}/certificates/download#token=${token}`;
       }
       const message = certificateEmail(d, link, claimed.linkDays);
-      const outcome = await config.transport.send({
-        to: d.email,
-        from: config.from,
-        subject: message.subject,
-        html: message.html,
-        text: message.text,
-        headers: {},
-        // One key per send attempt of one round (a resend is a new round).
-        idempotencyKey: `certificate-${d.id}-${d.round}-${d.attempt}`,
-      });
+      const outcome = await capacity.send(
+        {
+          to: d.email,
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+          headers: {},
+          // One key per send attempt of one round (a resend is a new round): each attempt carries
+          // a fresh download link, so a repeated key would be a different message.
+          idempotencyKey: `certificate-${d.id}-${d.round}-${d.attempt}`,
+        },
+        "certificate",
+        d.id
+      );
       if (outcome.kind === "accepted") {
         await emailComplete(d.id, "sent", null);
         result.sent++;
@@ -216,7 +241,6 @@ export async function dispatchCertificateEmails(
       result.retrying++;
     }
   }
-  return result;
 }
 
 /** One pass of both steps, best effort (after attendance, on dashboard pages, from the scheduler). */

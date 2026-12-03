@@ -11,6 +11,7 @@ import { logServerError } from "@/lib/api/log";
 import { can } from "@/lib/auth/permissions";
 import { dispatchEmailBatch, type BatchResult } from "@/lib/email/dispatch";
 import { renderMessage, type RenderedMessage } from "@/lib/email/format";
+import { SendWindow } from "@/lib/email/limits";
 import {
   EMAIL_MESSAGES,
   EMAIL_PERMISSIONS,
@@ -288,15 +289,30 @@ export async function sendTestAction(
       return campaign.code === "NOT_FOUND"
         ? { code: "NOT_FOUND", message: message("NOT_FOUND") }
         : { code: "FORBIDDEN", message: message("FORBIDDEN") };
-    const outcome = await config.transport.send({
-      to: who.email,
-      from: config.from,
-      subject: `[Test] ${rendered.subject}`,
-      html: rendered.html,
-      text: rendered.text,
-      headers: {},
-      idempotencyKey: `test-${id}-${Date.now()}`,
-    });
+    // A test counts against the daily budget like any message (ADR 0040).
+    const capacity = await SendWindow.open(config, 1);
+    if (!capacity || capacity.size === 0)
+      return {
+        code: "SENDING_DISABLED",
+        message:
+          capacity?.limited?.reason === "paused"
+            ? `Sending is paused${capacity.limited.detail ? `: ${capacity.limited.detail}` : ""}. Try again later.`
+            : "The daily sending limit is reached. Try again when capacity frees.",
+      };
+    const outcome = await capacity
+      .send(
+        {
+          to: who.email,
+          subject: `[Test] ${rendered.subject}`,
+          html: rendered.html,
+          text: rendered.text,
+          headers: {},
+          idempotencyKey: `test-${id}-${Date.now()}`,
+        },
+        "test",
+        id
+      )
+      .finally(() => capacity.close());
     await recordTest(
       who.userId,
       id,
@@ -309,7 +325,7 @@ export async function sendTestAction(
         }
       : {
           code: "SERVER_ERROR",
-          message: `The provider refused the test: ${outcome.reason}`,
+          message: `The test was not sent: ${outcome.reason}`,
         };
   } catch (error) {
     logServerError("email_test_failed", error);

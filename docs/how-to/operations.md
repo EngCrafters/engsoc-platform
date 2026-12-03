@@ -33,6 +33,14 @@ proposals that the repository does not record as tested.
 without a key returned 401 `Bearer`. `/v1/projects` returned `SUCCESS`. `/admin/login` responded
 200 on `engsoc-platform.vercel.app`, `admin.essqu.com` and `api.essqu.com`.
 
+### Scheduled jobs
+
+`vercel.json` registers two Vercel Cron jobs, once a day each (the Hobby plan's limit), on
+production deployments only: `/v1/internal/email-dispatch` at 05:00 UTC and
+`/v1/internal/certificates-dispatch` at 05:30 UTC. Vercel sends `Authorization: Bearer
+<CRON_SECRET>`; set `CRON_SECRET` (32+ characters) in Production. Without it both routes answer
+401 and nothing is sent by the scheduler. See [Email Centre](email-centre.md).
+
 ## Rollback
 
 - **Code:** promote the previous Ready deployment in Vercel (Deployments → Promote / Instant

@@ -24,6 +24,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import type { SendLimitNote } from "@/lib/email/limits";
 import type { CampaignDetail } from "@/lib/email/server";
 import { cancelCampaignAction, runBatchAction } from "../actions";
 import { SKIP_LABELS, when } from "../labels";
@@ -49,6 +50,9 @@ export function CampaignProgress({
   const [detail, setDetail] = useState(initial);
   const [busy, start] = useTransition();
   const running = useRef(false);
+  // The daily limit or a provider pause held the last batch back (ADR 0040): ask again less often.
+  const [limited, setLimited] = useState<SendLimitNote | null>(null);
+  const heldUntil = useRef(0);
   const { campaign, counts, problems } = detail;
   const active = ACTIVE.has(campaign.status);
 
@@ -56,11 +60,14 @@ export function CampaignProgress({
     if (!active || !sendingEnabled) return;
     let stopped = false;
     const tick = async () => {
-      if (stopped || running.current) return;
+      if (stopped || running.current || Date.now() < heldUntil.current) return;
       running.current = true;
       try {
         const result = await runBatchAction(campaign.id);
         if (!stopped && result.detail) setDetail(result.detail);
+        const note = result.batch?.limited ?? null;
+        if (!stopped) setLimited(note);
+        heldUntil.current = note ? Date.now() + 60_000 : 0;
       } finally {
         running.current = false;
       }
@@ -113,6 +120,25 @@ export function CampaignProgress({
           <AlertDescription>
             The person who queued this message no longer has the Send email
             permission for its scope, so the remaining messages were not sent.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {active && sendingEnabled && limited ? (
+        <Alert>
+          <AlertTitle>
+            {limited.reason === "paused"
+              ? "The email provider is paused"
+              : "Daily sending limit reached"}
+          </AlertTitle>
+          <AlertDescription>
+            {limited.reason === "paused" && limited.detail
+              ? `${limited.detail} `
+              : ""}
+            The remaining messages stay queued and are sent automatically
+            {limited.until
+              ? ` from about ${new Date(limited.until).toLocaleString("en-GB", { timeZone: "Asia/Muscat", dateStyle: "medium", timeStyle: "short" })} (Oman time)`
+              : " when capacity frees"}
+            . Nothing is marked sent until the provider accepts it.
           </AlertDescription>
         </Alert>
       ) : null}
