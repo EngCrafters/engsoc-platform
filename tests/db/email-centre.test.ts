@@ -127,7 +127,11 @@ describe("Email Centre (0036, real restricted roles)", () => {
       board,
       null,
       t,
-      [{ key: "email.send", scope: "all" }],
+      [
+        { key: "email.send", scope: "all" },
+        // 0051 (ADR 0041): writing to Society-wide recipients is its own permission.
+        { key: "email.audience_society", scope: "all" },
+      ],
       [],
       false,
       null,
@@ -573,6 +577,7 @@ describe("Email Centre (0036, real restricted roles)", () => {
       [
         { key: "email.compose", scope: "all" },
         { key: "email.send", scope: "all" },
+        { key: "email.audience_society", scope: "all" },
       ],
       [],
       false,
@@ -625,6 +630,7 @@ describe("Email Centre (0036, real restricted roles)", () => {
       [
         { key: "email.compose", scope: "all" },
         { key: "email.send", scope: "all" },
+        { key: "email.audience_society", scope: "all" },
       ],
       [],
       false,

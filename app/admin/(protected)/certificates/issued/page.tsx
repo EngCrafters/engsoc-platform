@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getManagerContext } from "@/lib/auth/manager";
+import { canAny } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/admin-events/types";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import {
@@ -9,6 +10,7 @@ import {
   STATUS_TONE,
 } from "@/lib/certificates/labels";
 import { list, type CertificateRow } from "@/lib/certificates/server";
+import { RetryFailedEmails } from "./retry-emails";
 
 const format = (iso: string | null) =>
   iso
@@ -122,6 +124,17 @@ export default async function IssuedPage({
           ? `${data.total} certificate${data.total === 1 ? "" : "s"}`
           : "Certificates could not be loaded."}
       </p>
+      {canAny(manager, "certificates.email_retry") &&
+      rows
+        .slice(0, 50)
+        .some((r) => r.status === "issued" && r.emailStatus === "failed") ? (
+        <RetryFailedEmails
+          ids={rows
+            .slice(0, 50)
+            .filter((r) => r.status === "issued" && r.emailStatus === "failed")
+            .map((r) => r.id)}
+        />
+      ) : null}
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-left text-sm">
           <thead className="border-b bg-muted/40">

@@ -150,6 +150,8 @@ export default async function CertificatePage({
             canRevoke={data.canRevoke}
             canRetry={canIssue}
             hasEmail={Boolean(c.recipientEmail)}
+            emailFailed={c.status === "issued" && c.emailStatus === "failed"}
+            canRetryEmail={canAny(manager, "certificates.email_retry")}
             replaced={Boolean(c.replacedBy)}
             issued={Boolean(c.issuedAt)}
           />

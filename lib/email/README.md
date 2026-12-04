@@ -1,8 +1,9 @@
 # Email Centre library
 
-The Email Centre's server side ([ADR 0028](../../docs/adr/0028-email-centre.md), migration 0036).
-Every routine it calls checks `email.send` (or, for dispatch, runs only after Core authorized the
-caller); nothing here decides who may send.
+The Email Centre's server side ([ADR 0028](../../docs/adr/0028-email-centre.md), migration 0036;
+the Template Studio, [ADR 0041](../../docs/adr/0041-email-template-studio.md), migration 0051).
+Every routine it calls checks the actor's permission (or, for dispatch, runs only after Core
+authorized the caller); nothing here decides who may send.
 
 - `server.ts`: typed wrappers for the `private.email_*` routines and the member's own preference.
 - `format.ts`: the message format. A small Markdown subset rendered to escaped HTML and plain text;
@@ -20,15 +21,29 @@ caller); nothing here decides who may send.
 - `webhook.ts`: Resend's Svix signature check and event parsing for
   `app/v1/email/webhooks/resend/route.ts`.
 - `unsubscribe.ts`: signed one-click unsubscribe tokens (HMAC of the delivery id).
+- `design.ts`: the Template Studio's document (theme, sections, blocks), its parser (which drops
+  anything it cannot trust), the fields, and the renderer to table-based, inline-styled HTML and
+  plain text, English and Arabic with direction. Every value is escaped; links are `https`,
+  `mailto` or a link field. Also `CERTIFICATE_DESIGN`, seeded by 0051. Pure, unit tested.
+- `templates.ts`: typed wrappers for the template, version, image and event-option routines.
+- `render.ts`: a campaign's field values, subject and rendered message from its published version
+  (cached per version), and `assetOrigin()` for images.
+- `certificate-email.ts`: a certificate email's values and the fields each batch kind supplies,
+  rendered from the batch's template or the default one.
+- `images.ts`: template images: checked, re-encoded by sharp, stored under `email-images/` in the
+  event bucket and read for `app/v1/email/images/[id]/route.ts`.
 - `dispatch.ts`: `dispatchEmailBatch()`, one bounded batch (25) that claims leased deliveries,
   renders, sends individually with the delivery id as idempotency key, and records each outcome.
   It finishes before returning.
 
-Callers: `app/admin/(protected)/communications/email/actions.ts`,
+Callers: `app/admin/(protected)/communications/email/actions.ts` and `templates/actions.ts`,
+`lib/certificates/process.ts`, `app/v1/email/images/[id]/route.ts`,
 `app/v1/internal/email-dispatch/route.ts`, `app/v1/email/unsubscribe/route.ts` and
 `app/v1/me/email-preferences/route.ts`.
 
-Tests: `tests/email-resend.test.ts` (Resend configuration, transport, webhook),
+Tests: `tests/email-design.test.ts` (the document, renderer, values and the seeded default),
+`tests/db/email-template-studio.test.ts` (migration 0051 under the real roles),
+`tests/email-resend.test.ts` (Resend configuration, transport, webhook),
 `tests/email-limits.test.ts` (the send window and budgeted batches),
 `tests/db/email-provider.test.ts` (migration 0050 under the real roles),
 `tests/email-centre.test.ts` (format, tokens, configuration, batches, routes),

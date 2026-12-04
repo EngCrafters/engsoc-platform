@@ -52,7 +52,7 @@ export const adminNavigation = {
   certificates: [
     { href: "/admin/certificates", label: "Certificates", icon: Award },
   ],
-  /** Email Centre access is assigned explicitly (email.view, compose, send, manage; ADR 0035). */
+  /** Email Centre access is assigned explicitly (ADR 0035; the Template Studio's keys, ADR 0041). */
   communications: [
     { href: "/admin/communications/email", label: "Email Centre", icon: Mail },
   ],
@@ -264,6 +264,9 @@ const NAV_PERMISSION: Record<string, PermissionKey[]> = {
     "email.compose",
     "email.send",
     "email.manage",
+    "email.templates",
+    "email.templates_publish",
+    "email.history",
   ],
   "/admin/certificates": [
     "certificates.view",

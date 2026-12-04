@@ -1,8 +1,8 @@
 import "server-only";
 
 import { logServerError } from "@/lib/api/log";
-import { renderMessage } from "./format";
 import { SendWindow, type SendLimitNote } from "./limits";
+import { renderCampaignEmail } from "./render";
 import { claimDeliveries, completeDelivery } from "./server";
 import { emailConfiguration, type EmailConfiguration } from "./transport";
 import { unsubscribeToken, unsubscribeUrl } from "./unsubscribe";
@@ -83,11 +83,20 @@ async function sendClaimed(
     if (Date.now() - started > TIME_BUDGET_MS || capacity.halted) break;
     const token = unsubscribeToken(delivery.id, config.unsubscribeSecret);
     const link = unsubscribeUrl(token);
-    const message = renderMessage(delivery, {
-      name: delivery.name,
-      unsubscribeUrl: link,
-    });
     try {
+      // A designed campaign renders from its template version (ADR 0041); a plain one as before.
+      const message = await renderCampaignEmail(delivery, link);
+      if (!message) {
+        await completeDelivery(
+          delivery.id,
+          "retry",
+          null,
+          "The email template could not be loaded.",
+          false
+        );
+        result.retrying += 1;
+        continue;
+      }
       const outcome = await capacity.send(
         {
           to: delivery.email,

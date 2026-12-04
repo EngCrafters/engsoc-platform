@@ -15,6 +15,9 @@ export const EMAIL_PERMISSIONS = [
   "email.compose",
   "email.send",
   "email.manage",
+  "email.templates",
+  "email.templates_publish",
+  "email.history",
 ] as const;
 
 export type Audience = Partial<{
@@ -30,6 +33,15 @@ export type Audience = Partial<{
   teams: string[];
   include: string[];
   exclude: string[];
+  // ADR 0041: members by their registration and attendance at events.
+  events: string[];
+  participation: (
+    | "registered"
+    | "attended"
+    | "registered_not_attended"
+    | "open_attendance"
+    | "all"
+  )[];
 }>;
 
 export type CampaignContent = {
@@ -41,6 +53,10 @@ export type CampaignContent = {
   audience: Audience;
   /** The campaign's scope: null for the Society, or a committee (its members only). */
   committeeId?: string | null;
+  /** ADR 0041: a published designed template (its current version is kept), and custom text. */
+  templateId?: string | null;
+  customTextEn?: string | null;
+  customTextAr?: string | null;
 };
 
 export type CampaignStatus =
@@ -73,6 +89,16 @@ export type Campaign = CampaignContent & {
   haltReason: string | null;
   committeeId: string | null;
   committee: string | null;
+  templateVersionId?: string | null;
+  template?: {
+    id: string;
+    name: string;
+    version: number;
+    fields: string[];
+  } | null;
+  context?: Record<string, unknown> | null;
+  availableFields?: string[];
+  usedFields?: string[];
 };
 
 /** What the signed-in person may do with one campaign (the routines check again). */
@@ -81,6 +107,10 @@ export type CampaignAbilities = {
   send: boolean;
   cancel: boolean;
   templates: boolean;
+  /** ADR 0041: delivery history, event filters, Society-wide recipients. */
+  history?: boolean;
+  events?: boolean;
+  society?: boolean;
 };
 
 export type CampaignDetail = {
@@ -122,6 +152,11 @@ export type Claimed = {
   subjectAr: string | null;
   bodyEn: string | null;
   bodyAr: string | null;
+  // ADR 0041: a designed campaign's template version, custom text and resolved fields.
+  templateVersionId?: string | null;
+  customTextEn?: string | null;
+  customTextAr?: string | null;
+  context?: Record<string, unknown> | null;
 };
 
 type Result = { code: string } & Record<string, unknown>;
@@ -282,6 +317,11 @@ export const EMAIL_MESSAGES: Record<string, string> = {
   EMPTY_AUDIENCE: "No eligible member matches this audience.",
   AUDIENCE_CHANGED:
     "The audience changed since you reviewed it. Check the new count and confirm again.",
+  SOCIETY_AUDIENCE_FORBIDDEN:
+    "Writing to members across the Society needs the Society-wide recipients permission. Choose a committee instead.",
+  EVENT_FILTER_FORBIDDEN:
+    "Event filters need the Event recipient filters permission, and a committee's message may use only its own events.",
+  FIELDS_UNAVAILABLE: "The template uses fields this message cannot supply.",
   SENDING_DISABLED:
     "Sending is not configured yet. Drafts, audiences and previews still work.",
   SERVER_ERROR: "Something went wrong. Try again.",

@@ -1,5 +1,31 @@
 # Current work - handoff state
 
+**CURRENT — Email Template Studio, event recipients and certificate email templates (December 4,
+2026, Muscat):** ADR 0041, migration `0051_email_template_studio` (requires 0050). _Email Centre →
+Email templates_ (`/admin/communications/email/templates`) is a library (search; status, purpose
+and owner filters) and a block editor for templates owned by the Society, a committee or a team:
+headings, text, buttons, images and logos, dividers and spacers in header, body and footer
+sections, reusable header and footer templates, theme and block styles, English and Arabic with
+direction, desktop and mobile preview, drafts, immutable published versions, duplicate, archive and
+restore. The composer uses a published template with English and Arabic custom text; fields a
+message cannot supply are warned about and refused when queuing (`FIELDS_UNAVAILABLE`).
+Recipients can be chosen by event (registered, attended, registered but did not attend,
+open-attendance participants, or all), without a search term, and resolved by the server. When
+issuing certificates by profile and email, a published template is chosen and previewed with the
+first recipient; failed certificate emails are retried without reissuing. Seven permissions
+(`email.templates`, `email.templates_publish`, `email.audience_society`,
+`email.audience_events`, `email.history`, `certificates.email_templates`,
+`certificates.email_retry`), each backfilled from the closest existing one, so nobody loses
+access. Tested locally (database, unit and the full suite, 968 tests); no browser test was run.
+**0051 was applied to staging on 2026-12-04** with the owner's authorization (backup `staging-pre-0051-20261204-152600`; pre-flight all checks; one transaction with its history row, 6.0 s; post-flight 10 of 10: the seven
+permissions backfilled for every holder with the same scope, the default certificate template
+published, the new tables closed). Nothing is committed or deployed; production, committing and
+deploying need the owner's approval.
+
+**Email delivery through Resend (December 3, 2026):** ADR 0040, migration 0050, applied to staging
+on 2026-12-03 with the owner's authorization and pushed to branch `salim`. No environment has the
+Resend variables yet.
+
 **CURRENT — public statistics and the public leadership sections (December 1, 2026, Muscat):**
 ADR 0039, migration `0049_public_statistics` (requires 0048). The home page's members, visitors,
 projects and events, the About page's events, projects, members and leadership members, and the

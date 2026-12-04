@@ -11,17 +11,19 @@ page names what is missing. Supabase Auth's own email (Resend SMTP,
 
 ## What exists
 
-| Piece                 | Where                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Database              | Migrations `0036_email_centre` and `0050_email_provider_delivery` (send ledger, pause, events, status)             |
-| Audience and dispatch | `private.email_audience_members`, `email_claim_deliveries`, `email_complete_delivery`                              |
-| Message format        | [`lib/email/format.ts`](../../lib/email/format.ts): escaped HTML and plain text                                    |
-| Transport             | [`lib/email/transport.ts`](../../lib/email/transport.ts) (configuration), [`resend.ts`](../../lib/email/resend.ts) |
-| Daily budget          | [`lib/email/limits.ts`](../../lib/email/limits.ts): `SendWindow`, shared by every sender                           |
-| Batches               | [`lib/email/dispatch.ts`](../../lib/email/dispatch.ts): 25 per batch, 120 s lease                                  |
-| Scheduler entries     | `GET`/`POST /v1/internal/email-dispatch` and `/v1/internal/certificates-dispatch` (bearer secret)                  |
-| Delivery reports      | `POST /v1/email/webhooks/resend` (signed)                                                                          |
-| Unsubscribe           | `GET`/`POST /v1/email/unsubscribe?token=` and the website profile switch                                           |
+| Piece                 | Where                                                                                                                                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database              | Migrations `0036_email_centre`, `0050_email_provider_delivery` (send ledger, pause, events, status) and `0051_email_template_studio` (designed templates, versions, images, event recipients)                                                   |
+| Audience and dispatch | `private.email_audience_members`, `email_claim_deliveries`, `email_complete_delivery`                                                                                                                                                           |
+| Message format        | [`lib/email/format.ts`](../../lib/email/format.ts): escaped HTML and plain text                                                                                                                                                                 |
+| Designed templates    | [`lib/email/design.ts`](../../lib/email/design.ts) (the block document and its table-based, inline-styled renderer), [`render.ts`](../../lib/email/render.ts) (campaign values), [`certificate-email.ts`](../../lib/email/certificate-email.ts) |
+| Template images       | [`lib/email/images.ts`](../../lib/email/images.ts); public `GET /v1/email/images/{id}`                                                                                                                                                          |
+| Transport             | [`lib/email/transport.ts`](../../lib/email/transport.ts) (configuration), [`resend.ts`](../../lib/email/resend.ts)                                                                                                                              |
+| Daily budget          | [`lib/email/limits.ts`](../../lib/email/limits.ts): `SendWindow`, shared by every sender                                                                                                                                                        |
+| Batches               | [`lib/email/dispatch.ts`](../../lib/email/dispatch.ts): 25 per batch, 120 s lease                                                                                                                                                               |
+| Scheduler entries     | `GET`/`POST /v1/internal/email-dispatch` and `/v1/internal/certificates-dispatch` (bearer secret)                                                                                                                                               |
+| Delivery reports      | `POST /v1/email/webhooks/resend` (signed)                                                                                                                                                                                                       |
+| Unsubscribe           | `GET`/`POST /v1/email/unsubscribe?token=` and the website profile switch                                                                                                                                                                        |
 
 ## How sending behaves
 
@@ -38,6 +40,33 @@ page names what is missing. Supabase Auth's own email (Resend SMTP,
   through the webhook; a bounce or complaint suppresses the address for every sender.
 - **Staging.** Outside the production deployment Resend sends only to `EMAIL_ALLOWED_RECIPIENTS`;
   without it sending stays off. Member lists on staging are never emailed.
+
+## Templates and recipients (ADR 0041)
+
+- **Template Studio** (_Email Centre → Email templates_): build a template from blocks (heading,
+  text with bold (`**…**`), italic (`*…*`) and links (`[text](https://…)`), button, image or logo, divider, spacer) in header, body and
+  footer sections, or reuse a published header or footer template. Each text has English and
+  Arabic; Arabic is written right to left. Preview on desktop and mobile with sample values, then
+  publish: every published version is kept, and campaigns and certificates send a version, never a
+  draft. Archive hides a template from new messages; restore loads an older version into the draft.
+- **Fields.** `{{recipientName}}` and the other fields listed in the studio are filled per recipient.
+  A campaign supplies the recipient, its custom text and its committee; a team's or event's fields
+  only when the audience names exactly one team or one event. Queuing refuses a template that needs
+  a field the campaign cannot supply, and so does issuing certificates, so nobody receives a
+  broken placeholder.
+- **Event recipients.** With `email.audience_events`, choose up to 20 events and who to reach:
+  registered, attended, registered but did not attend, open-attendance participants, or all of
+  them. No search term is needed; add or remove individuals; the count is resolved again by the
+  server when queuing. A committee's message may use only its own events.
+- **Images** load from `APP_ORIGIN`: without it, designed emails go without images. An uploaded
+  image is public by its random link and is never deleted, because sent emails keep showing it.
+- **Republishing** a template does not change drafts already using it: save the draft again to pick
+  up the new version. Queued campaigns keep the version they were queued with.
+- **Certificates.** With _Profile and email_ delivery, holders of `certificates.email_templates`
+  choose a published template (the default certificate email otherwise) and preview it with the
+  first recipient. A failed certificate email is retried from the issued certificate, or for every
+  failed email on the page, with `certificates.email_retry`: the certificate is not issued again,
+  and the email gets a new link.
 
 ## Going live
 
@@ -104,6 +133,8 @@ production deployment.
 2. Send a test from a draft. Check the inbox, the headers (`List-Unsubscribe`,
    `List-Unsubscribe-Post`), both languages, the plain-text part and the unsubscribe link.
 3. Within a minute the status shows the message as accepted and then delivered (the webhook works).
+   Send a test of a draft that uses a designed template too: the logo and any uploaded image must
+   load (`APP_ORIGIN` is set), and the Arabic part must read right to left.
 4. Remove `EMAIL_ALLOWED_RECIPIENTS` and redeploy only when the owner approves real campaigns. Start
    with a small audience.
 

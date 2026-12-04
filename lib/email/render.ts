@@ -1,0 +1,189 @@
+import "server-only";
+
+import { publicWebsiteOrigin } from "@/lib/event-management/qr";
+import {
+  parseDesign,
+  renderDesign,
+  fillText,
+  type Design,
+  type FieldValues,
+  type Section,
+} from "./design";
+import { renderMessage, type RenderedMessage } from "./format";
+import {
+  sharedSections,
+  versionForSend,
+  type TemplateVersion,
+} from "./templates";
+
+/**
+ * Send-time rendering (ADR 0041): a designed campaign or certificate email from its template
+ * version, or a plain campaign as before. Versions never change, so they are cached per process.
+ */
+
+type Loaded = {
+  version: TemplateVersion;
+  design: Design | null;
+  shared: Record<string, Section[]>;
+};
+
+const cache = new Map<string, Promise<Loaded | null>>();
+
+/** A version with its design parsed and its shared headers and footers resolved. */
+export function loadVersion(id: string): Promise<Loaded | null> {
+  let pending = cache.get(id);
+  if (!pending) {
+    pending = (async () => {
+      const result = await versionForSend(id);
+      if (result.code !== "SUCCESS" || !result.version) return null;
+      const design = parseDesign(result.version.design);
+      return {
+        version: result.version,
+        design,
+        shared: design ? await loadShared(design) : {},
+      };
+    })().catch(() => null);
+    cache.set(id, pending);
+    while (cache.size > 50) cache.delete(cache.keys().next().value!);
+    void pending.then((v) => {
+      if (!v) cache.delete(id);
+    });
+  }
+  return pending;
+}
+
+/** Published header and footer sections a design refers to. */
+export async function loadShared(
+  design: Design
+): Promise<Record<string, Section[]>> {
+  const ids = design.sections.flatMap((s) => ("shared" in s ? [s.shared] : []));
+  if (!ids.length) return {};
+  const result = await sharedSections([...new Set(ids)]);
+  if (result.code !== "SUCCESS" || !result.sections) return {};
+  const out: Record<string, Section[]> = {};
+  for (const [id, raw] of Object.entries(result.sections)) {
+    const parsed = parseDesign({ version: 1, sections: raw });
+    if (parsed) out[id] = parsed.sections.filter((s) => "blocks" in s);
+  }
+  return out;
+}
+
+/** Core's own origin, where logos and uploaded images are served; null when unknown. */
+export function assetOrigin(): string | null {
+  const raw = process.env.APP_ORIGIN?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" ||
+      url.hostname === "localhost" ||
+      url.hostname === "127.0.0.1"
+      ? url.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export const formatDate = (
+  iso: string | null | undefined,
+  lang: "en" | "ar"
+) => {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-OM" : "en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Muscat",
+  }).format(date);
+};
+
+export type CampaignDelivery = {
+  email: string;
+  name: string;
+  language: "en" | "ar" | "both";
+  subjectEn: string | null;
+  subjectAr: string | null;
+  bodyEn: string | null;
+  bodyAr: string | null;
+  templateVersionId?: string | null;
+  customTextEn?: string | null;
+  customTextAr?: string | null;
+  context?: Record<string, unknown> | null;
+};
+
+const str = (value: unknown) =>
+  typeof value === "string" && value.trim() ? value : null;
+
+/** The field values of one campaign recipient, per language. */
+export function campaignValues(d: CampaignDelivery): {
+  en: FieldValues;
+  ar: FieldValues;
+} {
+  const c = d.context ?? {};
+  const eventId = str(c.eventId);
+  const base: FieldValues = {
+    recipientName: d.name.trim() || "member",
+    recipientEmail: d.email,
+    eventName: str(c.eventName),
+    eventLink: eventId ? `${publicWebsiteOrigin()}/events/${eventId}` : null,
+  };
+  return {
+    en: {
+      ...base,
+      customText: d.customTextEn ?? null,
+      committeeName: str(c.committeeName),
+      teamName: str(c.teamName),
+      eventDate: formatDate(str(c.eventDate), "en"),
+    },
+    ar: {
+      ...base,
+      recipientName: d.name.trim() || "عضو",
+      customText: d.customTextAr ?? d.customTextEn ?? null,
+      committeeName: str(c.committeeNameAr) ?? str(c.committeeName),
+      teamName: str(c.teamNameAr) ?? str(c.teamName),
+      eventDate: formatDate(str(c.eventDate), "ar"),
+    },
+  };
+}
+
+/** The subject in the campaign's languages, fields filled. */
+export function subjectFor(
+  language: "en" | "ar" | "both",
+  subjectEn: string | null,
+  subjectAr: string | null,
+  values: { en: FieldValues; ar: FieldValues }
+) {
+  return [
+    language !== "ar" && subjectEn ? fillText(subjectEn, values.en) : null,
+    language !== "en" && subjectAr ? fillText(subjectAr, values.ar) : null,
+  ]
+    .filter(Boolean)
+    .join(" | ")
+    .slice(0, 400);
+}
+
+/**
+ * One recipient's campaign email: from the template version when the campaign has one, otherwise
+ * the plain Markdown message (ADR 0028). Null when the version cannot be loaded (retry later).
+ */
+export async function renderCampaignEmail(
+  d: CampaignDelivery,
+  unsubscribeUrl: string | null
+): Promise<RenderedMessage | null> {
+  if (!d.templateVersionId)
+    return renderMessage(d, { name: d.name, unsubscribeUrl });
+  const loaded = await loadVersion(d.templateVersionId);
+  if (!loaded?.design) return null;
+  const values = campaignValues(d);
+  return renderDesign(loaded.design, {
+    language: d.language,
+    subject: subjectFor(d.language, d.subjectEn, d.subjectAr, values),
+    values: values.en,
+    valuesAr: values.ar,
+    assetOrigin: assetOrigin(),
+    unsubscribeUrl,
+    shared: loaded.shared,
+  });
+}

@@ -8,6 +8,7 @@ import {
   resendAction,
   reissueAction,
   retryAction,
+  retryEmailsAction,
   revokeAction,
 } from "../../actions";
 import { certificateErrorMessage } from "@/lib/certificates/labels";
@@ -19,9 +20,13 @@ export function CertificateActions({
   canRevoke,
   canRetry,
   hasEmail,
+  emailFailed = false,
+  canRetryEmail = false,
   replaced,
   issued,
 }: {
+  emailFailed?: boolean;
+  canRetryEmail?: boolean;
   id: string;
   status: string;
   canRevoke: boolean;
@@ -92,6 +97,20 @@ export function CertificateActions({
           }
         >
           Retry
+        </Button>
+      )}
+      {emailFailed && canRetryEmail && hasEmail && (
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() =>
+            void act(
+              () => retryEmailsAction([id]),
+              "The failed email is queued again. The certificate itself is unchanged."
+            )
+          }
+        >
+          Retry failed email
         </Button>
       )}
       {status === "issued" && canRevoke && hasEmail && (

@@ -10,6 +10,12 @@ import {
 import { logServerError } from "@/lib/api/log";
 import { can } from "@/lib/auth/permissions";
 import { dispatchEmailBatch, type BatchResult } from "@/lib/email/dispatch";
+import {
+  SAMPLE_VALUES,
+  parseDesign,
+  renderDesign,
+  type FieldValues,
+} from "@/lib/email/design";
 import { renderMessage, type RenderedMessage } from "@/lib/email/format";
 import { SendWindow } from "@/lib/email/limits";
 import {
@@ -30,6 +36,13 @@ import {
   type CampaignDetail,
   type Recipient,
 } from "@/lib/email/server";
+import {
+  assetOrigin,
+  campaignValues,
+  loadShared,
+  subjectFor,
+} from "@/lib/email/render";
+import { eventOptions, publishedTemplate } from "@/lib/email/templates";
 import { emailConfiguration } from "@/lib/email/transport";
 
 /**
@@ -51,7 +64,13 @@ const scopeOf = (value: unknown): string | null | undefined =>
   value === null ? null : isUuid(value) ? value : undefined;
 const message = (code: string) =>
   EMAIL_MESSAGES[code] ?? EMAIL_MESSAGES.SERVER_ERROR;
-const UUID_LIST_KEYS = ["committees", "teams", "include", "exclude"] as const;
+const UUID_LIST_KEYS = [
+  "committees",
+  "teams",
+  "include",
+  "exclude",
+  "events",
+] as const;
 const TEXT_LIST_KEYS = [
   "categories",
   "institutions",
@@ -60,6 +79,7 @@ const TEXT_LIST_KEYS = [
   "statuses",
   "squ",
   "leadership",
+  "participation",
 ] as const;
 
 /** Shape only (the database validates the values): known keys, bounded arrays of the right type. */
@@ -105,6 +125,14 @@ async function cleanContent(value: unknown): Promise<CampaignContent | null> {
     subjectAr: text(v.subjectAr, 200),
     bodyEn: text(v.bodyEn, 20000),
     bodyAr: text(v.bodyAr, 20000),
+    customTextEn: text(v.customTextEn, 2000),
+    customTextAr: text(v.customTextAr, 2000),
+    templateId:
+      v.templateId === null || v.templateId === undefined
+        ? null
+        : isUuid(v.templateId)
+          ? v.templateId
+          : undefined,
     audience,
     ...(v.committeeId === undefined ? {} : { committeeId }),
   };
@@ -112,9 +140,15 @@ async function cleanContent(value: unknown): Promise<CampaignContent | null> {
     (content.language !== "en" &&
       content.language !== "ar" &&
       content.language !== "both") ||
-    [content.subjectEn, content.subjectAr, content.bodyEn, content.bodyAr].some(
-      (x) => x === undefined
-    ) ||
+    [
+      content.subjectEn,
+      content.subjectAr,
+      content.bodyEn,
+      content.bodyAr,
+      content.customTextEn,
+      content.customTextAr,
+      content.templateId,
+    ].some((x) => x === undefined) ||
     (v.committeeId !== undefined && committeeId === undefined) ||
     !audience
   )
@@ -122,16 +156,21 @@ async function cleanContent(value: unknown): Promise<CampaignContent | null> {
   return content as CampaignContent;
 }
 
-/** A new draft starts in the Society's scope, or in the composer's first committee. */
+/**
+ * A new draft starts in the Society's scope, or in the composer's first committee. A Society draft
+ * also needs Society-wide recipients (ADR 0041); a society-wide composer without them starts in
+ * the first committee.
+ */
 export async function createDraftAction() {
   const who = await composer();
   if (!who) redirect("/admin/communications/email");
   const scope = who.access.permissions["email.compose"];
-  const committeeId = can(who, "email.compose")
-    ? null
-    : Array.isArray(scope) && scope.length
-      ? scope[0]
-      : undefined;
+  const committeeId =
+    can(who, "email.compose") && can(who, "email.audience_society")
+      ? null
+      : Array.isArray(scope)
+        ? scope[0]
+        : who.allCommittees[0]?.id;
   if (committeeId === undefined) redirect("/admin/communications/email");
   const result = await saveCampaign(who.userId, null, null, {
     language: "en",
@@ -245,6 +284,56 @@ export async function memberNamesAction(ids: string[]) {
   }
 }
 
+/** Keeps the real values and fills what a queued campaign would resolve with samples. */
+const withSamples = (values: FieldValues): FieldValues => ({
+  ...SAMPLE_VALUES,
+  ...Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
+});
+
+/**
+ * A draft as a recipient sees it, by the same code that sends: the plain message, or the chosen
+ * published template (ADR 0041) with the draft's subjects and custom text. Fields a queued
+ * campaign resolves (committee, team, event) show sample values here.
+ */
+async function renderDraft(
+  actor: string,
+  content: CampaignContent,
+  recipient: { name: string; email: string },
+  unsubscribeUrl: string | null,
+  origin: string | null
+): Promise<RenderedMessage | null> {
+  if (!content.templateId)
+    return renderMessage(content, { name: recipient.name, unsubscribeUrl });
+  const published = await publishedTemplate(actor, content.templateId);
+  const design =
+    published.code === "SUCCESS" && published.version
+      ? parseDesign(published.version.design)
+      : null;
+  if (!design) return null;
+  const values = campaignValues({
+    ...content,
+    email: recipient.email,
+    name: recipient.name,
+  });
+  return renderDesign(design, {
+    language: content.language,
+    subject: subjectFor(
+      content.language,
+      content.subjectEn,
+      content.subjectAr,
+      {
+        en: withSamples(values.en),
+        ar: withSamples(values.ar),
+      }
+    ),
+    values: withSamples(values.en),
+    valuesAr: withSamples(values.ar),
+    assetOrigin: origin,
+    unsubscribeUrl,
+    shared: await loadShared(design),
+  });
+}
+
 /** The message as a recipient sees it, rendered by the same code that sends it. */
 export async function renderPreviewAction(
   value: unknown
@@ -252,10 +341,40 @@ export async function renderPreviewAction(
   const who = await reader();
   const content = await cleanContent(value);
   if (!who || !content) return null;
-  return renderMessage(content, {
-    name: "Member Name",
-    unsubscribeUrl: "https://example.invalid/unsubscribe (preview)",
-  });
+  try {
+    return await renderDraft(
+      who.userId,
+      content,
+      { name: "Member Name", email: "member@example.org" },
+      "https://example.invalid/unsubscribe (preview)",
+      ""
+    );
+  } catch (error) {
+    logServerError("email_preview_failed", error);
+    return null;
+  }
+}
+
+/** Events the draft's scope may filter by (ADR 0041). */
+export async function eventOptionsAction(
+  committeeId: string | null,
+  search: string
+) {
+  const who = await reader();
+  const scope = scopeOf(committeeId);
+  if (
+    !who ||
+    scope === undefined ||
+    typeof search !== "string" ||
+    search.length > 100
+  )
+    return [];
+  try {
+    const result = await eventOptions(who.userId, scope, search.trim());
+    return result.code === "SUCCESS" ? (result.events ?? []) : [];
+  } catch {
+    return [];
+  }
 }
 
 /** A test goes only to the sender's own sign-in address. */
@@ -276,11 +395,20 @@ export async function sendTestAction(
       code: "VALIDATION_ERROR",
       message: "Your account has no email address.",
     };
-  const rendered = renderMessage(content, {
-    name: "Test recipient",
-    unsubscribeUrl: null,
-  });
   try {
+    const rendered = await renderDraft(
+      who.userId,
+      content,
+      { name: "Test recipient", email: who.email },
+      null,
+      assetOrigin()
+    );
+    if (!rendered)
+      return {
+        code: "VALIDATION_ERROR",
+        message:
+          "The chosen template is no longer published. Choose another one.",
+      };
     // Only a composer of this campaign's scope may send its test: checked before anything is sent.
     const campaign = await getCampaign(who.userId, id);
     const abilities = (campaign as { abilities?: { edit?: boolean } })
@@ -361,7 +489,9 @@ export async function queueCampaignAction(
       message:
         result.code === "SUCCESS"
           ? `Queued for ${result.recipients} recipients. Sending runs in the background.`
-          : message(result.code),
+          : result.code === "FIELDS_UNAVAILABLE" && Array.isArray(result.fields)
+            ? `${message(result.code)} Missing: ${(result.fields as string[]).map((f) => `{{${f}}}`).join(", ")}.`
+            : message(result.code),
       ...(typeof result.count === "number" ? { count: result.count } : {}),
     };
   } catch (error) {

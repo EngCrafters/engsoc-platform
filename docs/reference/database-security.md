@@ -439,6 +439,42 @@ a time under an advisory lock), `email_settle_send`, `email_release_sends`, `ema
 `email_record_provider_event` (calls `email_record_event` for campaign deliveries). With an actor:
 `email_provider_status` (any Email Centre permission; counts only, never addresses).
 
+### Email Template Studio (0051, ADR 0041)
+
+Applied to staging on 2026-12-04; not production. `private.email_template_versions` and
+`private.email_images`: forced row-level security, a `routine_owner` policy only, no grants.
+
+- **Internal (no grants):** `email_template_can` and `email_template_lock` (a Society template
+  needs `email.manage`; a committee's or team's needs the permission in that committee, or
+  `email.manage`), `email_template_visible`, `email_template_json`, `email_template_content`,
+  `email_version_json`, `email_audience_allowed` (event filters need `email.audience_events` in
+  the scope, a committee's own events only; writing a Society campaign needs
+  `email.audience_society`), `email_campaign_fields`, `email_campaign_used_fields`,
+  `cert_email_fields`.
+- **Runtime, with an actor:** `email_templates_list`, `email_template_get`,
+  `email_template_published` (visible templates), `email_template_create`, `email_template_save`,
+  `email_template_duplicate`, `email_template_restore_version` (`email.templates`),
+  `email_template_publish`, `email_template_set_archived` (`email.templates_publish`),
+  `email_image_register`, `email_images_list` (`email.templates`), `email_event_options`
+  (`email.audience_events`), `cert_issue_with_email` (`cert_issue`, then the template under
+  `certificates.email_templates` in the batch's scope, Profile and email delivery and fields the
+  batch can supply, in one subtransaction: a refusal issues nothing), `cert_email_retry`
+  (`certificates.email_retry` for each certificate; failed emails only).
+- **Runtime, without an actor:** `email_template_version_for_send` and `email_shared_sections`
+  (the worker and the preview read published versions), `email_image_get` (the public image route;
+  registered images only).
+- **Replaced:** `email_any` (adds the three new keys), `audience_member_ids`,
+  `email_audience_valid`, `email_audience_preview` (event rules only; reading a Society audience
+  stays with `email.view`), `email_save_campaign` and `email_queue_campaign` (audience rules,
+  template, custom text; queuing refuses `FIELDS_UNAVAILABLE` and stores the context),
+  `email_claim_deliveries`, `email_get_campaign` (template, fields, abilities; the failed
+  recipients need `email.history`), `cert_email_claim` (the certificate's fields and template
+  version). Each keeps its owner and grants.
+
+The self-check fails unless the seven permissions and the default template exist, the new tables
+force row-level security and the runtime cannot read them, `anon` cannot call `email_image_get`,
+and the runtime can call the entry points but not `email_template_can`.
+
 ### Committee membership without approval (0048, ADR 0038)
 
 Internal (no grants): `member_leads_in`, `registration_roster_join`, `application_enrollment_json`,

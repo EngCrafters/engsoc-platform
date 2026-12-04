@@ -56,7 +56,7 @@ export const DELIVERY_LABELS: Record<string, string> = {
 };
 export const EMAIL_LABELS: Record<string, string> = {
   none: "No email",
-  queued: "Email waiting",
+  queued: "Email pending",
   sent: "Email sent",
   failed: "Email failed",
   skipped: "Email cancelled",
@@ -110,6 +110,8 @@ export function describeCertificateAction(
       return `Reissued ${s(d.number)} as ${s(d.newNumber)}: ${s(d.reason)}`;
     case "certificate.resent":
       return `Queued the email for ${s(d.number)} again`;
+    case "certificate.email_retried":
+      return `Retried the failed email for ${s(d.number)}`;
     case "certificate.automation_changed":
       return `${d.enabled ? "Turned on" : "Turned off"} automatic attendance certificates (${DELIVERY_LABELS[s(d.delivery)] ?? ""})`;
     case "certificate.settings_changed":

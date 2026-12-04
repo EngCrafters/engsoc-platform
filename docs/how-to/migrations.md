@@ -24,33 +24,35 @@ against production** without explicit owner approval.
   is the only rollback script: a destructive last resort for the 0025 and 0026 membership
   migrations, never applied automatically. All other migrations are **forward-only**.
 
-| Range     | Theme                                                                                                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0000–0006 | Initial model, rate-limit table, staging anon RLS, UC-02 security foundation (roles, routines, audit, forced RLS)                                                                           |
-| 0007–0015 | Public event reads, admin event and registration routines, counts, export                                                                                                                   |
-| 0016–0023 | Access hierarchy (Committee Manager, Board, Technical), Auth bridge view, Technical ownership, legacy archive, user directory, JWT-claims fix, access lifecycle                             |
-| 0024      | API clients (`private.api_clients`, `verify_api_client`)                                                                                                                                    |
-| 0025–0027 | Membership applications, ID-card Storage, member accounts and linking                                                                                                                       |
-| 0028–0030 | Event media and phone, attendance, member projects, per-minute check-in codes, limits, schema version marker                                                                                |
-| 0031      | Member profiles, photos, corrections                                                                                                                                                        |
-| 0032      | Administration: committee management, rosters, suspension, permanent deletion and erasure, audit guard                                                                                      |
-| 0033      | Development Cycle 2 (ADR 0025): membership categories and institutions, SQU student verification, committee teams, positions and leadership appointments; applied to staging on 2026-11-20  |
-| 0034      | Committee-level leadership and the leadership request switch (ADR 0026); applied to staging on 2026-11-20                                                                                   |
-| 0035      | Configurable committee and team permissions, settings routines (ADR 0027); applied to staging on 2026-11-22                                                                                 |
-| 0036      | Email Centre (ADR 0028); applied to staging on 2026-11-22                                                                                                                                   |
-| 0037      | Automatic membership approval (ADR 0029): the `automatic` policy, `auto_approved`, and the owner's decision recorded as the active policy; applied to staging on 2026-11-22                 |
-| 0038      | Account activation setting (ADR 0030): email confirmation or immediate accounts created by Core; applied to staging on 2026-11-23                                                           |
-| 0039      | Board Administration holds `settings.membership_policy` (ADR 0030, owner decision); applied to staging on 2026-11-23                                                                        |
-| 0040      | Permission management covers the groups you lead (ADR 0031); applied to staging on 2026-11-24                                                                                               |
-| 0041      | Smart QR attendance (ADR 0032): settings, schedule and pause, walk-ins, member passes, statistics, history; applied to staging on 2026-11-28                                                |
-| 0042      | Certificate management (ADR 0033): templates, issuing, automatic attendance certificates, delivery, verification; applied to staging on 2026-11-28                                          |
-| 0043      | Member filters for certificates and the public leadership tree (ADR 0034); applied to staging on 2026-11-29                                                                                 |
-| 0044      | Rescheduling events with registrations (notices, audit) and the Email Centre's four scoped permissions (ADR 0035); applied to staging on 2026-11-29                                         |
-| 0045      | Committee and team enrollment at registration: settings, Arabic texts, join requests (ADR 0036); applied to staging on 2026-11-29                                                           |
-| 0046      | The Technical Team committee removed (its join requests and permission rows with it; audit kept), and registration without a discipline (ADR 0037); applied to staging on 2026-11-30        |
-| 0047      | The discipline optional in the member's own profile: set, change or clear (ADR 0037); applied to staging on 2026-11-30                                                                      |
-| 0048      | Committee and team membership without approval: the registration's choice joins the roster at activation; members change it from their profile (ADR 0038); applied to staging on 2026-11-30 |
-| 0049      | Public statistics: the drafted and published configuration, the annual record, website visits, `statistics.view` and `statistics.manage` (ADR 0039); applied to staging on 2026-12-01       |
+| Range     | Theme                                                                                                                                                                                                                                              |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0000–0006 | Initial model, rate-limit table, staging anon RLS, UC-02 security foundation (roles, routines, audit, forced RLS)                                                                                                                                  |
+| 0007–0015 | Public event reads, admin event and registration routines, counts, export                                                                                                                                                                          |
+| 0016–0023 | Access hierarchy (Committee Manager, Board, Technical), Auth bridge view, Technical ownership, legacy archive, user directory, JWT-claims fix, access lifecycle                                                                                    |
+| 0024      | API clients (`private.api_clients`, `verify_api_client`)                                                                                                                                                                                           |
+| 0025–0027 | Membership applications, ID-card Storage, member accounts and linking                                                                                                                                                                              |
+| 0028–0030 | Event media and phone, attendance, member projects, per-minute check-in codes, limits, schema version marker                                                                                                                                       |
+| 0031      | Member profiles, photos, corrections                                                                                                                                                                                                               |
+| 0032      | Administration: committee management, rosters, suspension, permanent deletion and erasure, audit guard                                                                                                                                             |
+| 0033      | Development Cycle 2 (ADR 0025): membership categories and institutions, SQU student verification, committee teams, positions and leadership appointments; applied to staging on 2026-11-20                                                         |
+| 0034      | Committee-level leadership and the leadership request switch (ADR 0026); applied to staging on 2026-11-20                                                                                                                                          |
+| 0035      | Configurable committee and team permissions, settings routines (ADR 0027); applied to staging on 2026-11-22                                                                                                                                        |
+| 0036      | Email Centre (ADR 0028); applied to staging on 2026-11-22                                                                                                                                                                                          |
+| 0037      | Automatic membership approval (ADR 0029): the `automatic` policy, `auto_approved`, and the owner's decision recorded as the active policy; applied to staging on 2026-11-22                                                                        |
+| 0038      | Account activation setting (ADR 0030): email confirmation or immediate accounts created by Core; applied to staging on 2026-11-23                                                                                                                  |
+| 0039      | Board Administration holds `settings.membership_policy` (ADR 0030, owner decision); applied to staging on 2026-11-23                                                                                                                               |
+| 0040      | Permission management covers the groups you lead (ADR 0031); applied to staging on 2026-11-24                                                                                                                                                      |
+| 0041      | Smart QR attendance (ADR 0032): settings, schedule and pause, walk-ins, member passes, statistics, history; applied to staging on 2026-11-28                                                                                                       |
+| 0042      | Certificate management (ADR 0033): templates, issuing, automatic attendance certificates, delivery, verification; applied to staging on 2026-11-28                                                                                                 |
+| 0043      | Member filters for certificates and the public leadership tree (ADR 0034); applied to staging on 2026-11-29                                                                                                                                        |
+| 0044      | Rescheduling events with registrations (notices, audit) and the Email Centre's four scoped permissions (ADR 0035); applied to staging on 2026-11-29                                                                                                |
+| 0045      | Committee and team enrollment at registration: settings, Arabic texts, join requests (ADR 0036); applied to staging on 2026-11-29                                                                                                                  |
+| 0046      | The Technical Team committee removed (its join requests and permission rows with it; audit kept), and registration without a discipline (ADR 0037); applied to staging on 2026-11-30                                                               |
+| 0047      | The discipline optional in the member's own profile: set, change or clear (ADR 0037); applied to staging on 2026-11-30                                                                                                                             |
+| 0048      | Committee and team membership without approval: the registration's choice joins the roster at activation; members change it from their profile (ADR 0038); applied to staging on 2026-11-30                                                        |
+| 0049      | Public statistics: the drafted and published configuration, the annual record, website visits, `statistics.view` and `statistics.manage` (ADR 0039); applied to staging on 2026-12-01                                                              |
+| 0050      | Email delivery through Resend: the send ledger and daily budget, provider pauses, webhook events, the Sending status (ADR 0040); applied to staging on 2026-12-03                                                                                  |
+| 0051      | The Email Template Studio: designed templates with immutable versions, template images, event recipients, campaign custom text and fields, certificate email templates and retries, seven permissions (ADR 0041); applied to staging on 2026-12-04 |
 
 ## Commands in the repository
 
@@ -87,11 +89,11 @@ Hosted databases therefore track applied migrations in `supabase_migrations.sche
 
 ## What is applied where
 
-| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                                                                                                             | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local tests | Every run replays 0000–0049                                                                                                                                                                                                                                                                                                                                                                                                                            | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
-| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, **0045 on 2026-11-29**, **0046, 0047 and 0048 on 2026-11-30**, **0049 on 2026-12-01**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
-| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                                                                                                         | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
+| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local tests | Every run replays 0000–0051                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
+| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, **0045 on 2026-11-29**, **0046, 0047 and 0048 on 2026-11-30**, **0049 on 2026-12-01**, **0050 on 2026-12-03**, **0051 on 2026-12-04**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
+| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                                                                                                                                                         | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
 
 Never assume production matches `main`. Check `GET /v1/health` on the deployment. With database
 access, `SELECT private.core_schema_version();` and the latest rows of
@@ -483,6 +485,43 @@ Restoring from a logical dump is the only rollback path for most migrations. Thi
 - **Compatibility:** additive; the previous Core release ignores it. This Core release and the
   website's home and About figures need it.
 - **Status:** replayed and tested locally, then applied to staging on 2026-12-01 with the owner's authorization (backup `staging-pre-0049-20261201-224511`; pre-flight all checks; one transaction with its history row, 7.0 s; post-flight 7 of 7). Production is untouched.
+
+### Migration 0050 (email delivery through Resend)
+
+[ADR 0040](../adr/0040-resend-email-delivery.md). Requires 0049.
+
+- **Changes:** new tables `private.email_provider_sends` (the send ledger behind the shared daily
+  budget, kept 30 days) and `private.email_provider_state` (a provider pause), forced RLS,
+  owner-only, no grants; runtime routines `email_reserve_sends`, `email_settle_send`,
+  `email_release_sends`, `email_pause_sending`, `email_record_provider_event` and
+  `email_provider_status`. `core_schema_version` becomes 50.
+- **Compatibility:** additive; the previous Core release ignores it.
+- **Status:** applied to staging on 2026-12-03 with the owner's authorization. Production is
+  untouched.
+
+### Migration 0051 (Email Template Studio)
+
+[ADR 0041](../adr/0041-email-template-studio.md). Requires 0050.
+
+- **Changes:** `private.email_templates` gains an owner (committee, team), a purpose, a
+  description, a block design and its published version; new tables
+  `private.email_template_versions` (immutable published versions; existing templates become
+  version 1) and `private.email_images` (forced RLS, owner-only, no grants); the default
+  certificate template is seeded; `email_campaigns` gains a template version, custom text and the
+  resolved context; `certificate_batches` gains an email template version. Seven permissions,
+  each backfilled from the closest existing one with the same scope; `email.manage` is
+  relabelled. The shared audience gains event registration and attendance filters. New and
+  replaced routines are listed in [Database security](../reference/database-security.md); four
+  audit actions are added. A built-in self-check fails the migration if the permissions, the
+  default template, the row-level security or the grants are not as expected.
+  `core_schema_version` becomes 51.
+- **Compatibility:** additive for data. The previous Core release keeps working with it except that
+  a Society campaign now also needs `email.audience_society` (backfilled to every holder of
+  Society-wide `email.compose`), and campaign details show failed recipients only with
+  `email.history` (backfilled from `email.view`). This Core release needs it.
+- **Status:** replayed and tested locally (database, unit, the full suite, and a rehearsal on a seeded
+  0050 database), then applied to staging on 2026-12-04 with the owner's authorization (backup `staging-pre-0051-20261204-152600`; pre-flight all checks; one transaction with its history row, 6.0 s; post-flight 10 of 10).
+  Production is untouched.
 
 ## Adding a migration
 

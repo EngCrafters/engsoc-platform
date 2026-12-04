@@ -79,6 +79,17 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   Resend variables yet, 0050 is applied to staging (2026-12-03) but not production, and no message has been sent
   through Resend from Core. On the free plan the dashboard senders share 70 messages a day by
   default, so a larger campaign continues over several days; the cron runs once a day (Hobby).
+- **The Email Template Studio is unverified in a browser** (ADR 0041, migration 0051 applied to
+  staging on 2026-12-04, not production; the Core code is not deployed). Database, unit and route
+  tests pass, and the full suite; no browser test
+  of the studio, the composer's template choice or the certificate email preview has been run, and
+  no designed email has been opened in real mail clients (Gmail, Outlook, Apple Mail), so their
+  rendering is **unverified**. Designed emails carry no images until `APP_ORIGIN` is set.
+- **Template Studio limits (ADR 0041).** A team's template is governed by its committee's
+  permissions (there is no team-level email scope). Automatic attendance certificates always use
+  the default certificate email. A draft keeps the template version it was saved with until it is
+  saved again. Uploaded template images are public by their random link and never deleted, because
+  sent emails keep showing them.
 - **What each personal level includes is fixed** by migration 0035. Changing it needs a new
   migration; Administration → Permissions edits committees and teams only.
 - **Attendance (ADR 0032).** Organizers cannot check in an unregistered member by email under

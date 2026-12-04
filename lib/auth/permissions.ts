@@ -42,6 +42,12 @@ export const PERMISSION_KEYS = [
   "email.compose",
   "email.send",
   "email.manage",
+  // ADR 0041: the Template Studio, recipients and history.
+  "email.templates",
+  "email.templates_publish",
+  "email.audience_society",
+  "email.audience_events",
+  "email.history",
   // ADR 0033: the certificate module.
   "certificates.view",
   "certificates.design",
@@ -52,6 +58,9 @@ export const PERMISSION_KEYS = [
   "certificates.automation",
   "certificates.revoke",
   "certificates.settings",
+  // ADR 0041: certificate emails.
+  "certificates.email_templates",
+  "certificates.email_retry",
   // ADR 0039: Statistics Management.
   "statistics.view",
   "statistics.manage",
@@ -281,7 +290,24 @@ export const PERMISSION_INFO: Record<
   "email.view": { area: "communications", label: "View emails" },
   "email.compose": { area: "communications", label: "Compose emails" },
   "email.send": { area: "communications", label: "Send email" },
-  "email.manage": { area: "communications", label: "Manage email templates" },
+  "email.manage": { area: "communications", label: "Society email templates" },
+  "email.templates": {
+    area: "communications",
+    label: "Design email templates",
+  },
+  "email.templates_publish": {
+    area: "communications",
+    label: "Publish email templates",
+  },
+  "email.audience_society": {
+    area: "communications",
+    label: "Society-wide recipients",
+  },
+  "email.audience_events": {
+    area: "communications",
+    label: "Event recipient filters",
+  },
+  "email.history": { area: "communications", label: "Delivery history" },
   "certificates.view": { area: "certificates", label: "View certificates" },
   "certificates.design": { area: "certificates", label: "Design templates" },
   "certificates.publish": { area: "certificates", label: "Publish templates" },
@@ -299,6 +325,14 @@ export const PERMISSION_INFO: Record<
   "certificates.settings": {
     area: "certificates",
     label: "Certificate settings",
+  },
+  "certificates.email_templates": {
+    area: "certificates",
+    label: "Certificate email templates",
+  },
+  "certificates.email_retry": {
+    area: "certificates",
+    label: "Retry certificate emails",
   },
   "statistics.view": { area: "statistics", label: "View public statistics" },
   "statistics.manage": {

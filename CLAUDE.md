@@ -126,6 +126,17 @@ Every member, event, and project is a permanent record. Full explanation:
   tested locally; 0050 applied to staging on 2026-12-03 with the owner's
   authorization; production, and deploying, need the owner's approval, and no
   environment has the Resend variables yet.
+- **Email Template Studio, event recipients and certificate email templates**
+  (owner request, 2026-12-04): ADR 0041, migration 0051. Designed bilingual
+  templates (blocks, styles, shared headers and footers, desktop and mobile
+  preview) with drafts, immutable published versions, duplication, archive and
+  restore, owned by the Society, a committee or a team; dynamic fields checked
+  before sending; recipients by event registration and attendance; a template
+  for certificates issued by email, previews with real details, and retrying
+  failed certificate emails without reissuing. Seven new permissions,
+  backfilled from the closest existing ones. Implemented and tested locally;
+  0051 applied to staging on 2026-12-04 with the owner's authorization;
+  production, and deploying, need the owner's approval.
 
 ## Current build decision: event registration without member accounts
 
