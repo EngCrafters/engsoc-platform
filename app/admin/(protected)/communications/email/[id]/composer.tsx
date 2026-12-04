@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Save, Search, Send, TestTube2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -38,6 +39,7 @@ import {
   type AudienceFilterOptions,
   type AudienceFilterValue,
 } from "@/components/admin/audience-filters";
+import { fieldsUsed } from "@/lib/email/design";
 import type { RenderedMessage } from "@/lib/email/format";
 import type {
   Audience,
@@ -47,6 +49,7 @@ import type {
 } from "@/lib/email/server";
 import type { TemplateRow } from "../template-list";
 import {
+  eventOptionsAction,
   memberNamesAction,
   previewAudienceAction,
   queueCampaignAction,
@@ -73,7 +76,120 @@ type Content = {
   subjectAr: string;
   bodyEn: string;
   bodyAr: string;
+  customTextEn: string;
+  customTextAr: string;
 };
+
+/** A published designed template the composer may use (ADR 0041). */
+export type DesignedTemplate = {
+  id: string;
+  name: string;
+  committeeId: string | null;
+  version: number;
+  fields: string[];
+  subjectEn: string | null;
+  subjectAr: string | null;
+};
+
+const PARTICIPATION = [
+  { value: "registered" as const, label: "Registered" },
+  { value: "attended" as const, label: "Attended" },
+  {
+    value: "registered_not_attended" as const,
+    label: "Registered, did not attend",
+  },
+  { value: "open_attendance" as const, label: "Open-attendance participants" },
+  { value: "all" as const, label: "Everyone of the event" },
+];
+
+/** Events chosen for the audience, with a search over the events the scope may use. */
+function EventPicker({
+  committeeId,
+  ids,
+  names,
+  onName,
+  onChange,
+}: {
+  committeeId: string | null;
+  ids: string[];
+  names: Map<string, string>;
+  onName: (id: string, title: string) => void;
+  onChange: (ids: string[]) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<
+    { id: string; title: string; date: string }[]
+  >([]);
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(async () => {
+      const list = await eventOptionsAction(committeeId, query);
+      if (live) setFound(list);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [committeeId, query]);
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="event-search">Events</Label>
+      {ids.length ? (
+        <div className="flex flex-wrap gap-1">
+          {ids.map((id) => (
+            <Badge key={id} variant="secondary" className="gap-1">
+              {names.get(id) ?? "Event"}
+              <button
+                type="button"
+                aria-label={`Remove ${names.get(id) ?? "event"}`}
+                onClick={() => onChange(ids.filter((x) => x !== id))}
+              >
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      <Input
+        id="event-search"
+        type="search"
+        value={query}
+        placeholder="Search events by title"
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <ul className="flex max-h-40 flex-col overflow-auto rounded-md border text-sm">
+        {found
+          .filter((e) => !ids.includes(e.id))
+          .map((e) => (
+            <li key={e.id}>
+              <button
+                type="button"
+                className="w-full px-3 py-1.5 text-start hover:bg-muted"
+                disabled={ids.length >= 20}
+                onClick={() => {
+                  onName(e.id, e.title);
+                  onChange([...ids, e.id]);
+                }}
+              >
+                {e.title}
+                <span className="text-xs text-muted-foreground">
+                  {" "}
+                  ·{" "}
+                  {new Date(e.date).toLocaleDateString("en-GB", {
+                    timeZone: "Asia/Muscat",
+                    dateStyle: "medium",
+                  })}
+                </span>
+              </button>
+            </li>
+          ))}
+        {found.length === 0 ? (
+          <li className="px-3 py-1.5 text-muted-foreground">No events.</li>
+        ) : null}
+      </ul>
+    </div>
+  );
+}
 
 const PAGE = 25;
 
@@ -173,6 +289,7 @@ export function Composer({
   campaign,
   options,
   templates,
+  designed,
   initialNames,
   sending,
   abilities,
@@ -181,6 +298,7 @@ export function Composer({
   campaign: Campaign;
   options: FilterOptions;
   templates: TemplateRow[];
+  designed: DesignedTemplate[];
   initialNames: { id: string; name: string; email: string }[];
   sending: { enabled: boolean; reason: string | null };
   abilities: CampaignAbilities;
@@ -220,7 +338,14 @@ export function Composer({
     subjectAr: campaign.subjectAr ?? "",
     bodyEn: campaign.bodyEn ?? "",
     bodyAr: campaign.bodyAr ?? "",
+    customTextEn: campaign.customTextEn ?? "",
+    customTextAr: campaign.customTextAr ?? "",
   });
+  // ADR 0041: a published designed template, or a plain message.
+  const [templateId, setTemplateId] = useState<string | null>(
+    campaign.template?.id ?? null
+  );
+  const [eventNames, setEventNames] = useState(() => new Map<string, string>());
   const [audience, setAudience] = useState<Audience>(campaign.audience ?? {});
   const [dirty, setDirty] = useState(false);
   const [names, setNames] = useState(
@@ -293,12 +418,44 @@ export function Composer({
     return () => clearTimeout(timer);
   }, [audience, search, offset, committeeId]);
 
-  const payload = { ...content, audience, committeeId };
+  const payload = { ...content, audience, committeeId, templateId };
   const needsEn = content.language !== "ar";
   const needsAr = content.language !== "en";
   const complete =
-    (!needsEn || (content.subjectEn.trim() && content.bodyEn.trim())) &&
-    (!needsAr || (content.subjectAr.trim() && content.bodyAr.trim()));
+    (!needsEn ||
+      (content.subjectEn.trim() && (templateId || content.bodyEn.trim()))) &&
+    (!needsAr ||
+      (content.subjectAr.trim() && (templateId || content.bodyAr.trim())));
+  // Templates usable in this scope: the Society's, and the committee's own.
+  const usable = designed.filter(
+    (t) => t.committeeId === null || t.committeeId === committeeId
+  );
+  const chosen = designed.find((t) => t.id === templateId) ?? null;
+  // The fields this message can supply (mirrors the database's check when queuing).
+  const available = [
+    "recipientName",
+    "recipientEmail",
+    ...((content.language === "en" && content.customTextEn.trim()) ||
+    (content.language === "ar" && content.customTextAr.trim()) ||
+    (content.language === "both" &&
+      content.customTextEn.trim() &&
+      content.customTextAr.trim())
+      ? ["customText"]
+      : []),
+    ...(committeeId ? ["committeeName"] : []),
+    ...(audience.teams?.length === 1 ? ["teamName"] : []),
+    ...(audience.events?.length === 1
+      ? ["eventName", "eventDate", "eventLink"]
+      : []),
+  ];
+  const missingFields = chosen
+    ? [
+        ...new Set([
+          ...chosen.fields,
+          ...fieldsUsed(null, [content.subjectEn, content.subjectAr]),
+        ]),
+      ].filter((f) => !available.includes(f))
+    : [];
 
   const summary = useMemo(() => {
     const parts: string[] = [];
@@ -359,12 +516,25 @@ export function Composer({
         : "Every eligible member";
     if (parts.length && committeeId) text += ` (members of ${scopeName} only)`;
     text += ` · status: ${status}`;
+    if (audience.events?.length)
+      text += ` · ${
+        audience.participation?.length
+          ? audience.participation
+              .map(
+                (p) =>
+                  PARTICIPATION.find(
+                    (x) => x.value === p
+                  )?.label.toLowerCase() ?? p
+              )
+              .join(" or ")
+          : "registered or attended"
+      } at ${audience.events.length === 1 ? (eventNames.get(audience.events[0]) ?? "the chosen event") : `${audience.events.length} events`}`;
     if (audience.include?.length)
       text += ` · plus ${audience.include.length} chosen`;
     if (audience.exclude?.length)
       text += ` · minus ${audience.exclude.length} excluded`;
     return text;
-  }, [audience, options, committeeId, scopeName]);
+  }, [audience, options, committeeId, scopeName, eventNames]);
 
   async function save(): Promise<number | null> {
     const result = await saveDraftAction(campaign.id, revision, payload);
@@ -454,6 +624,53 @@ export function Composer({
                 setFilter(key, value as Audience[typeof key])
               }
             />
+            {abilities.events ? (
+              <div className="flex flex-col gap-3 rounded-md border p-3">
+                <EventPicker
+                  committeeId={committeeId}
+                  ids={audience.events ?? []}
+                  names={eventNames}
+                  onName={(id, title) =>
+                    setEventNames((m) => new Map(m).set(id, title))
+                  }
+                  onChange={(ids) => {
+                    setAudience((a) => {
+                      const next: Audience = { ...a, events: ids };
+                      if (!ids.length) {
+                        delete next.events;
+                        delete next.participation;
+                      }
+                      return next;
+                    });
+                    setDirty(true);
+                    setOffset(0);
+                  }}
+                />
+                {audience.events?.length ? (
+                  <Chips
+                    label="Who, at these events"
+                    options={PARTICIPATION}
+                    selected={audience.participation ?? []}
+                    onChange={(v) => {
+                      setAudience((a) => {
+                        const next: Audience = { ...a, participation: v };
+                        if (!v.length) delete next.participation;
+                        return next;
+                      });
+                      setDirty(true);
+                      setOffset(0);
+                    }}
+                  />
+                ) : null}
+                <p className="text-xs text-muted-foreground">
+                  From the event&apos;s own registration and attendance records;
+                  only members (not guests) can be emailed.
+                  {committeeId
+                    ? " A committee's message may use its own events."
+                    : ""}
+                </p>
+              </div>
+            ) : null}
             <MemberPicker
               label="Also include"
               ids={audience.include ?? []}
@@ -513,13 +730,32 @@ export function Composer({
                 aria-label="Recipients"
               >
                 {preview.recipients.map((r) => (
-                  <li key={r.id} className="flex flex-col px-3 py-1.5">
-                    <span className="font-medium">{r.name}</span>
-                    <span className="text-xs break-all text-muted-foreground">
-                      {r.email}
-                      {r.squVerified ? " · SQU verified" : ""}
-                      {r.leader ? " · leader" : ""}
-                    </span>
+                  <li
+                    key={r.id}
+                    className="flex items-center gap-2 px-3 py-1.5"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="font-medium">{r.name}</span>
+                      <span className="text-xs break-all text-muted-foreground">
+                        {r.email}
+                        {r.squVerified ? " · SQU verified" : ""}
+                        {r.leader ? " · leader" : ""}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Leave out ${r.name}`}
+                      onClick={() => {
+                        addName({ id: r.id, name: r.name, email: r.email });
+                        setFilter("exclude", [
+                          ...new Set([...(audience.exclude ?? []), r.id]),
+                        ]);
+                      }}
+                    >
+                      Leave out
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -583,7 +819,78 @@ export function Composer({
                 set("language", next);
               }}
             />
-            {templates.length ? (
+            <Chips
+              label="Design"
+              options={[
+                { value: "plain" as const, label: "Plain message" },
+                { value: "designed" as const, label: "Designed template" },
+              ]}
+              selected={[templateId ? "designed" : "plain"]}
+              onChange={(v) => {
+                const next = v.find(
+                  (x) => x !== (templateId ? "designed" : "plain")
+                );
+                if (next === "plain") {
+                  setTemplateId(null);
+                  setDirty(true);
+                  setRendered(null);
+                } else if (next === "designed" && usable[0]) {
+                  const t = usable[0];
+                  setTemplateId(t.id);
+                  setContent((c) => ({
+                    ...c,
+                    subjectEn: c.subjectEn || t.subjectEn || "",
+                    subjectAr: c.subjectAr || t.subjectAr || "",
+                  }));
+                  setDirty(true);
+                  setRendered(null);
+                }
+              }}
+            />
+            {templateId ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="email-designed">Template</Label>
+                <select
+                  id="email-designed"
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                  value={templateId}
+                  onChange={(event) => {
+                    const t = usable.find((x) => x.id === event.target.value);
+                    if (!t) return;
+                    setTemplateId(t.id);
+                    setContent((c) => ({
+                      ...c,
+                      subjectEn: t.subjectEn ?? c.subjectEn,
+                      subjectAr: t.subjectAr ?? c.subjectAr,
+                    }));
+                    setDirty(true);
+                    setRendered(null);
+                  }}
+                >
+                  {chosen && !usable.some((t) => t.id === chosen.id) ? (
+                    <option value={chosen.id}>{chosen.name}</option>
+                  ) : null}
+                  {usable.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} (v{t.version})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            {!templateId && designed.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No published designed template yet:{" "}
+                <Link
+                  className="underline"
+                  href="/admin/communications/email/templates"
+                >
+                  open the Template Studio
+                </Link>
+                .
+              </p>
+            ) : null}
+            {!templateId && templates.length ? (
               <div className="grid gap-1.5">
                 <Label htmlFor="email-template">Start from a template</Label>
                 <select
@@ -629,16 +936,31 @@ export function Composer({
                     onChange={(e) => set("subjectEn", e.target.value)}
                   />
                 </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="body-en">Message (English)</Label>
-                  <Textarea
-                    id="body-en"
-                    rows={12}
-                    value={content.bodyEn}
-                    maxLength={20000}
-                    onChange={(e) => set("bodyEn", e.target.value)}
-                  />
-                </div>
+                {templateId ? (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="custom-en">
+                      Custom text {"{{customText}}"} (English, optional)
+                    </Label>
+                    <Textarea
+                      id="custom-en"
+                      rows={4}
+                      value={content.customTextEn}
+                      maxLength={2000}
+                      onChange={(e) => set("customTextEn", e.target.value)}
+                    />
+                  </div>
+                ) : (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="body-en">Message (English)</Label>
+                    <Textarea
+                      id="body-en"
+                      rows={12}
+                      value={content.bodyEn}
+                      maxLength={20000}
+                      onChange={(e) => set("bodyEn", e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
             ) : null}
             {needsAr ? (
@@ -653,20 +975,49 @@ export function Composer({
                     onChange={(e) => set("subjectAr", e.target.value)}
                   />
                 </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="body-ar">الرسالة (Arabic message)</Label>
-                  <Textarea
-                    id="body-ar"
-                    dir="rtl"
-                    rows={12}
-                    value={content.bodyAr}
-                    maxLength={20000}
-                    onChange={(e) => set("bodyAr", e.target.value)}
-                  />
-                </div>
+                {templateId ? (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="custom-ar">
+                      نص مخصص {"{{customText}}"} (Arabic, optional)
+                    </Label>
+                    <Textarea
+                      id="custom-ar"
+                      dir="rtl"
+                      rows={4}
+                      value={content.customTextAr}
+                      maxLength={2000}
+                      onChange={(e) => set("customTextAr", e.target.value)}
+                    />
+                  </div>
+                ) : (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="body-ar">الرسالة (Arabic message)</Label>
+                    <Textarea
+                      id="body-ar"
+                      dir="rtl"
+                      rows={12}
+                      value={content.bodyAr}
+                      maxLength={20000}
+                      onChange={(e) => set("bodyAr", e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
             ) : null}
           </div>
+          {missingFields.length ? (
+            <Alert variant="destructive">
+              <AlertTitle>
+                This template needs fields this message cannot supply
+              </AlertTitle>
+              <AlertDescription>
+                {missingFields.map((f) => `{{${f}}}`).join(", ")}. Add custom
+                text for each language, choose exactly one team or one event in
+                the audience, or use another template. Sending is refused until
+                then.
+              </AlertDescription>
+            </Alert>
+          ) : null}
           <div className="flex flex-wrap items-end gap-2 border-t pt-4">
             <Button
               type="button"
@@ -681,7 +1032,7 @@ export function Composer({
               <Eye aria-hidden="true" data-icon="inline-start" />
               Preview message
             </Button>
-            {abilities.templates ? (
+            {abilities.templates && !templateId ? (
               <div className="flex flex-wrap items-end gap-2">
                 <div className="grid gap-1.5">
                   <Label htmlFor="template-name">Template name</Label>
@@ -791,6 +1142,7 @@ export function Composer({
               !sending.enabled ||
               !canSend ||
               !complete ||
+              missingFields.length > 0 ||
               !preview ||
               preview.count === 0
             }
@@ -807,7 +1159,7 @@ export function Composer({
           ) : null}
           {!complete ? (
             <p className="w-full text-sm text-muted-foreground">
-              Add a subject and a message for{" "}
+              Add a subject{templateId ? "" : " and a message"} for{" "}
               {content.language === "both"
                 ? "both languages"
                 : content.language === "ar"

@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { after } from "next/server";
 import { logServerError } from "@/lib/api/log";
+import { certificateEmailFromTemplate } from "@/lib/email/certificate-email";
 import { SendWindow } from "@/lib/email/limits";
 import { publicWebsiteOrigin } from "@/lib/event-management/qr";
 import {
@@ -125,12 +126,12 @@ export function certificateEmail(
 ) {
   const what = d.activityName ? `${d.title} — ${d.activityName}` : d.title;
   const subject =
-    `Your certificate: ${what} | شهادتك من الجمعية الهندسية`.slice(0, 300);
+    `Your certificate: ${what} | شهادتك من الجماعة الهندسية`.slice(0, 300);
   const en = d.external
     ? `Dear ${d.name},\n\nThe ${d.committee} of the Engineering Society, Sultan Qaboos University, has issued you a certificate: ${what}.\n\nDownload it (this link works for ${linkDays} days): ${link}\n\nCertificate number: ${d.number}. Anyone can check it at ${verificationUrl(websiteOrigin(), d.number)}.`
     : `Dear ${d.name},\n\nThe ${d.committee} has issued you a certificate: ${what}.\n\nIt is in your profile, under Certificates: ${link}\n\nCertificate number: ${d.number}.`;
   const ar = d.external
-    ? `عزيزنا ${d.name}،\n\nأصدرت لك ${d.committee} في الجمعية الهندسية بجامعة السلطان قابوس شهادة: ${what}.\n\nيمكنك تنزيلها من هذا الرابط (صالح لمدة ${linkDays} يومًا): ${link}\n\nرقم الشهادة: ${d.number}.`
+    ? `عزيزنا ${d.name}،\n\nأصدرت لك ${d.committee} في الجماعة الهندسية بجامعة السلطان قابوس شهادة: ${what}.\n\nيمكنك تنزيلها من هذا الرابط (صالح لمدة ${linkDays} يومًا): ${link}\n\nرقم الشهادة: ${d.number}.`
     : `عزيزنا ${d.name}،\n\nأصدرت لك ${d.committee} شهادة: ${what}.\n\nتجدها في ملفك الشخصي ضمن الشهادات: ${link}\n\nرقم الشهادة: ${d.number}.`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(subject)}</title></head><body style="margin:0;background:#f8fafc;font-family:system-ui,'Segoe UI',Tahoma,Arial,sans-serif;color:#111827"><div style="max-width:600px;margin:0 auto;padding:24px;background:#fff">${[
     ["en", "ltr", en],
@@ -146,7 +147,7 @@ export function certificateEmail(
     )
     .join(
       '<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">'
-    )}<p style="font-size:12px;color:#6b7280">Engineering Society · الجمعية الهندسية</p></div></body></html>`;
+    )}<p style="font-size:12px;color:#6b7280">Engineering Society · الجماعة الهندسية</p></div></body></html>`;
   return { subject, text: `${en}\n\n---\n\n${ar}`, html };
 }
 
@@ -210,7 +211,10 @@ async function sendCertificateEmails(
         if (created.code !== "SUCCESS") throw new Error("link unavailable");
         link = `${websiteOrigin()}/certificates/download#token=${token}`;
       }
-      const message = certificateEmail(d, link, claimed.linkDays);
+      // ADR 0041: the batch's email template, or the default one; the fixed email if neither loads.
+      const message =
+        (await certificateEmailFromTemplate(d, link).catch(() => null)) ??
+        certificateEmail(d, link, claimed.linkDays);
       const outcome = await capacity.send(
         {
           to: d.email,

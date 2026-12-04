@@ -185,9 +185,16 @@ export const memberAudience = (
   call(
     sql`SELECT private.cert_member_audience(${actor}::uuid, ${JSON.stringify(filters)}::text::jsonb, ${search}, ${offset}::integer, ${all}) AS result`
   );
+// ADR 0041: issues through cert_issue, attaching an email template (emailTemplateId) in the same
+// transaction when one is chosen.
 export const issue = (actor: string, spec: Record<string, unknown>) =>
   call(
-    sql`SELECT private.cert_issue(${actor}::uuid, ${JSON.stringify(spec)}::text::jsonb) AS result`
+    sql`SELECT private.cert_issue_with_email(${actor}::uuid, ${JSON.stringify(spec)}::text::jsonb) AS result`
+  );
+/** Requeues failed certificate emails without touching the certificates (ADR 0041). */
+export const emailRetry = (actor: string, ids: string[]) =>
+  call(
+    sql`SELECT private.cert_email_retry(${actor}::uuid, ${JSON.stringify(ids)}::text::jsonb) AS result`
   );
 export const batchProgress = (actor: string, batch: string) =>
   call(
@@ -270,6 +277,11 @@ export const emailClaim = (limit: number) =>
       activityName: string | null;
       committee: string;
       external: boolean;
+      // ADR 0041: the batch's template and the certificate's fields.
+      fields?: Record<string, unknown> | null;
+      issuedAt?: string | null;
+      batchKind?: string | null;
+      templateVersionId?: string | null;
     }[];
     linkDays: number;
   }>(sql`SELECT private.cert_email_claim(${limit}::integer) AS result`);

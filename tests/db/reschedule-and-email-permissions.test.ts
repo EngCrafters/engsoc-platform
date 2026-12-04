@@ -424,7 +424,7 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
       { name: `T ${tag()}`, subjectEn: "S", bodyEn: "B" },
     ]);
 
-  it("has four Email Centre permissions; Board Administration holds all of them society-wide", async () => {
+  it("has the Email Centre permissions; Board Administration holds all of them society-wide", async () => {
     const rows =
       await admin`SELECT key, scopable FROM private.permission_catalog WHERE key LIKE 'email.%' ORDER BY sort_order`;
     expect(rows).toEqual([
@@ -432,13 +432,14 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
       { key: "email.compose", scopable: true },
       { key: "email.send", scopable: true },
       { key: "email.manage", scopable: false },
+      // 0051 (ADR 0041).
+      { key: "email.templates", scopable: true },
+      { key: "email.templates_publish", scopable: true },
+      { key: "email.audience_society", scopable: false },
+      { key: "email.audience_events", scopable: true },
+      { key: "email.history", scopable: true },
     ]);
-    for (const key of [
-      "email.view",
-      "email.compose",
-      "email.send",
-      "email.manage",
-    ])
+    for (const key of rows.map((r) => r.key as string))
       expect(
         (
           await admin`SELECT private.has_permission(${board}::uuid, ${key}) AS ok`
@@ -452,8 +453,15 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
     const sendC = await committee();
     const manageC = await committee();
     await grant(viewC, [{ key: "email.view", scope: "all" }]);
-    await grant(composeC, [{ key: "email.compose", scope: "all" }]);
-    await grant(sendC, [{ key: "email.send", scope: "all" }]);
+    // Society campaigns also need Society-wide recipients (0051, ADR 0041).
+    await grant(composeC, [
+      { key: "email.compose", scope: "all" },
+      { key: "email.audience_society", scope: "all" },
+    ]);
+    await grant(sendC, [
+      { key: "email.send", scope: "all" },
+      { key: "email.audience_society", scope: "all" },
+    ]);
     await grant(manageC, [{ key: "email.manage", scope: "all" }]);
     const viewer = await leader(viewC);
     const composer = await leader(composeC);
@@ -477,6 +485,10 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
       send: false,
       cancel: false,
       templates: false,
+      // 0051 (ADR 0041): each needs its own permission, which a view-only group lacks.
+      history: false,
+      events: false,
+      society: false,
     });
     expect(
       (

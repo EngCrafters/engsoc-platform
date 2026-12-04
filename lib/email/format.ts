@@ -205,8 +205,8 @@ export function renderMessage(
     ? `You receive this as a member of the Engineering Society. Unsubscribe from announcements: ${options.unsubscribeUrl}`
     : "You receive this as a member of the Engineering Society.";
   const footerAr = options.unsubscribeUrl
-    ? `تصلك هذه الرسالة بصفتك عضواً في الجمعية الهندسية. لإلغاء الاشتراك في الإعلانات: ${options.unsubscribeUrl}`
-    : "تصلك هذه الرسالة بصفتك عضواً في الجمعية الهندسية.";
+    ? `تصلك هذه الرسالة بصفتك عضوًا في الجماعة الهندسية. لإلغاء الاشتراك في الإعلانات: ${options.unsubscribeUrl}`
+    : "تصلك هذه الرسالة بصفتك عضوًا في الجماعة الهندسية.";
   const sections = parts
     .map(
       (p) =>
@@ -218,7 +218,7 @@ export function renderMessage(
   const unsubscribe = options.unsubscribeUrl
     ? `<a href="${escapeHtml(options.unsubscribeUrl)}" style="color:#4b5563">Unsubscribe · إلغاء الاشتراك</a>`
     : "";
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;background:#f8fafc;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;color:#111827"><div style="max-width:600px;margin:0 auto;padding:24px;background:#ffffff">${sections}<p style="margin:24px 0 0;font-size:12px;color:#6b7280;line-height:1.5">Engineering Society · الجمعية الهندسية<br>${unsubscribe}</p></div></body></html>`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;background:#f8fafc;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;color:#111827"><div style="max-width:600px;margin:0 auto;padding:24px;background:#ffffff">${sections}<p style="margin:24px 0 0;font-size:12px;color:#6b7280;line-height:1.5">Engineering Society · الجماعة الهندسية<br>${unsubscribe}</p></div></body></html>`;
   const text = [
     ...parts.map((p) => bodyText(p.body)),
     parts.some((p) => p.lang === "en") || parts.length === 0 ? footerEn : "",

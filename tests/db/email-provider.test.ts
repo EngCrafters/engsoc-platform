@@ -52,7 +52,7 @@ describe("email provider delivery (0050, real restricted roles)", () => {
     ).toBe(false);
     expect(
       (await runtime`SELECT private.core_schema_version() AS v`)[0].v
-    ).toBe(50);
+    ).toBeGreaterThanOrEqual(50);
   });
 
   it("grants no more than the budget in any 24 hours, and says when capacity frees", async () => {

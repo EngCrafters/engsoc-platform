@@ -371,7 +371,7 @@ describe("certificate email", () => {
       30
     );
     expect(mail.subject).toBe(
-      "Your certificate: Certificate of Attendance — Solar Day | شهادتك من الجمعية الهندسية"
+      "Your certificate: Certificate of Attendance — Solar Day | شهادتك من الجماعة الهندسية"
     );
     expect(mail.text).toContain(
       "It is in your profile, under Certificates: https://essqu.com/certificates"
@@ -391,7 +391,7 @@ describe("certificate email", () => {
       14
     );
     expect(mail.subject).toBe(
-      "Your certificate: Certificate of Attendance | شهادتك من الجمعية الهندسية"
+      "Your certificate: Certificate of Attendance | شهادتك من الجماعة الهندسية"
     );
     expect(mail.text).toContain(`this link works for 14 days): ${link}`);
     expect(mail.text).toContain("/certificates/verify/ES-26-0001-ABCDE");

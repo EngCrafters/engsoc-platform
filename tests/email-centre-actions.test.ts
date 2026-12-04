@@ -43,6 +43,7 @@ vi.mock("../lib/email/server", () => ({
   memberNames: vi.fn(),
 }));
 vi.mock("../lib/email/transport", () => ({
+  recipientAllowed: () => true,
   emailConfiguration: () => ({
     sending: true,
     transport: { name: "test", send: state.send },
@@ -74,7 +75,7 @@ const who = (permissions: DashboardAccess["permissions"]) => ({
   email: "me@example.org",
   accessLevel: null,
   committees: [],
-  allCommittees: [],
+  allCommittees: [{ id: COMMITTEE, name: "Media" }],
   access: {
     level: null,
     levelCommitteeId: null,
@@ -150,10 +151,18 @@ describe("Email Centre actions", () => {
     expect(state.saveCampaign.mock.calls[0][3]).toMatchObject({
       committeeId: COMMITTEE,
     });
-    state.manager.mockResolvedValue(who({ "email.compose": "all" }));
+    // ADR 0041: a Society draft also needs Society-wide recipients.
+    state.manager.mockResolvedValue(
+      who({ "email.compose": "all", "email.audience_society": "all" })
+    );
     await expect(createDraftAction()).rejects.toThrow("redirect");
     expect(state.saveCampaign.mock.calls[1][3]).toMatchObject({
       committeeId: null,
+    });
+    state.manager.mockResolvedValue(who({ "email.compose": "all" }));
+    await expect(createDraftAction()).rejects.toThrow("redirect");
+    expect(state.saveCampaign.mock.calls[2][3]).toMatchObject({
+      committeeId: COMMITTEE,
     });
   });
 

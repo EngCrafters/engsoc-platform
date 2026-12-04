@@ -145,6 +145,9 @@ describe("certificates (0042, real restricted roles)", () => {
       "certificates.automation",
       "certificates.revoke",
       "certificates.settings",
+      // 0051 (ADR 0041): email templates for issuing, and retrying failed emails.
+      "certificates.email_templates",
+      "certificates.email_retry",
     ]);
     expect(catalog.filter((r) => !r.scopable).map((r) => r.key)).toEqual([
       "certificates.global",

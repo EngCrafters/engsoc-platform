@@ -228,6 +228,24 @@ a committee's message reaches only its roster and current Chiefs and Assistant C
 committee sees only its own messages. Chiefs and Assistant Chiefs of a group receive the same
 permissions. A composer without `email.send` saves the draft for someone who has it.
 
+### Designed templates and event recipients (0051, ADR 0041)
+
+1. **Design.** In the Template Studio a holder of `email.templates` builds a template for the
+   Society (`email.manage`), a committee or a team from blocks, in English and Arabic, and saves
+   drafts. `email.templates_publish` publishes it: Core checks the design and its fields, and the
+   database keeps an immutable version. Templates can be duplicated, archived and restored, and
+   an earlier version loaded back into the draft.
+2. **Compose.** A draft chooses a published template (the Society's or its own committee's) and
+   adds English and Arabic custom text. The preview and the test use the same renderer as sending,
+   with sample values for the fields that are resolved only when queuing.
+3. **Choose recipients.** Besides the member filters, holders of `email.audience_events` pick
+   events and who to reach (registered, attended, registered but did not attend, open-attendance
+   participants, or all). A Society message needs `email.audience_society`; a committee's may use
+   only its own events.
+4. **Queue.** Queuing refuses a template whose fields the message cannot supply
+   (`FIELDS_UNAVAILABLE`), then fixes the version and what the committee, team and event fields
+   resolve to; each recipient's message is rendered from them.
+
 ## Moving an event's date (0044, ADR 0035)
 
 ```mermaid
@@ -414,7 +432,11 @@ flowchart LR
 4. **Deliver.** Issued certificates appear on the member's profile and in `/certificates`. With
    _Profile and email_ (and always for external recipients, who get a link valid for 30 days by
    default) the email is queued and sent through the Email Centre transport; a failed email never
-   changes the certificate. Certificates sent to an email address that later signs in as a member
+   changes the certificate. Since 0051 (ADR 0041) the email is rendered from the batch's published
+   email template, chosen when issuing by holders of `certificates.email_templates` and previewed
+   with the first recipient's details, or the default certificate template. A template needing a
+   field the certificates cannot supply is refused, and nothing is issued. Holders of
+   `certificates.email_retry` send a failed email again without reissuing the certificate. Certificates sent to an email address that later signs in as a member
    are linked to that member (`cert_member_list`, audited `certificate.member_linked`).
 5. **Automatic.** With `certificates.automation`, an organizer turns on automatic attendance
    certificates for an event (template, title, delivery). The registrations trigger issues one in

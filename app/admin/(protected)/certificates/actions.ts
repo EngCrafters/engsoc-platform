@@ -21,6 +21,17 @@ import {
 import { renderCertificatePng } from "@/lib/certificates/render";
 import * as db from "@/lib/certificates/server";
 import {
+  certificateFieldsAvailable,
+  certificateValues,
+  renderCertificateEmail,
+} from "@/lib/email/certificate-email";
+import { parseDesign as parseEmailDesign } from "@/lib/email/design";
+import { loadShared, loadVersion } from "@/lib/email/render";
+import {
+  DEFAULT_CERTIFICATE_VERSION,
+  publishedTemplate,
+} from "@/lib/email/templates";
+import {
   prepareBackground,
   readBackground,
   uploadBackground,
@@ -333,6 +344,8 @@ type IssueSpec = {
   eventId: string | null;
   projectId: string | null;
   delivery: "profile" | "profile_email";
+  /** ADR 0041: a published email template for profile_email (null: the default one). */
+  emailTemplateId?: string | null;
   title: string;
   values: Partial<
     Record<
@@ -373,6 +386,8 @@ function validSpec(spec: IssueSpec) {
     uuidOrNull(spec.committeeId) &&
     uuidOrNull(spec.eventId) &&
     uuidOrNull(spec.projectId) &&
+    uuidOrNull(spec.emailTemplateId) &&
+    (!spec.emailTemplateId || spec.delivery === "profile_email") &&
     ["profile", "profile_email"].includes(spec.delivery) &&
     text(spec.title, 200) !== null &&
     spec.values &&
@@ -608,6 +623,111 @@ export async function resendAction(id: string) {
     if (result.code === "SUCCESS")
       await dispatchCertificateEmails({ limit: 5 });
     return result;
+  });
+}
+
+/** Sends failed certificate emails again, without issuing the certificates again (ADR 0041). */
+export async function retryEmailsAction(ids: string[]) {
+  const actor = await manager();
+  if (
+    !actor ||
+    !Array.isArray(ids) ||
+    ids.length < 1 ||
+    ids.length > 200 ||
+    !ids.every((id) => typeof id === "string" && isUuid(id))
+  )
+    return fail("VALIDATION_ERROR");
+  return guarded("certificate_email_retry_failed", async () => {
+    const result = await db.emailRetry(actor.userId, ids);
+    if (result.code === "SUCCESS")
+      await dispatchCertificateEmails({ limit: 10 });
+    return result;
+  });
+}
+
+/**
+ * The certificate email as its first recipient will see it (ADR 0041): the chosen published
+ * template, or the default one, with this batch's details; and the fields the template uses that a
+ * batch of this kind cannot supply.
+ */
+export async function previewCertificateEmailAction(input: {
+  templateId: string | null;
+  kind: string;
+  title: string;
+  committee: string;
+  activityName: string | null;
+  activityDate: string | null;
+  customText: string | null;
+  recipient: { name: string; email: string };
+}) {
+  const actor = await manager();
+  if (
+    !actor ||
+    !input ||
+    (input.templateId !== null && !isUuid(input.templateId)) ||
+    !["event", "project", "individual", "bulk"].includes(input.kind) ||
+    text(input.title, 200) === null ||
+    text(input.committee, 200) === null ||
+    (input.activityName !== null && text(input.activityName, 300) === null) ||
+    (input.activityDate !== null && text(input.activityDate, 30) === null) ||
+    (input.customText !== null && text(input.customText, 300) === null) ||
+    text(input.recipient?.name, 200) === null ||
+    text(input.recipient?.email, 254) === null
+  )
+    return fail("VALIDATION_ERROR");
+  return guarded("certificate_email_preview_failed", async () => {
+    let version: {
+      design: unknown;
+      subjectEn: string | null;
+      subjectAr: string | null;
+      fields: string[];
+    } | null = null;
+    if (input.templateId) {
+      const published = await publishedTemplate(actor.userId, input.templateId);
+      if (published.code !== "SUCCESS" || !published.version)
+        return fail("NOT_FOUND");
+      version = published.version;
+    } else {
+      const loaded = await loadVersion(DEFAULT_CERTIFICATE_VERSION);
+      if (loaded) version = loaded.version;
+    }
+    const design = version ? parseEmailDesign(version.design) : null;
+    if (!version || !design) return fail("NOT_FOUND");
+    const available = certificateFieldsAvailable(input.kind);
+    const values = certificateValues(
+      {
+        name: input.recipient.name,
+        email: input.recipient.email,
+        number: "ES-27-0001-PREVW",
+        title: input.title,
+        activityName: input.activityName,
+        committee: input.committee,
+        fields: {
+          certificateTitle: input.title,
+          activityName: input.activityName,
+          activityDate: input.activityDate,
+          committeeName: input.committee,
+          customText: input.customText,
+          certificateType: input.title,
+        },
+        issuedAt: new Date().toISOString(),
+        batchKind: input.kind,
+      },
+      "https://example.invalid/certificates (preview)"
+    );
+    const rendered = renderCertificateEmail(
+      design,
+      { en: version.subjectEn, ar: version.subjectAr },
+      values,
+      await loadShared(design),
+      ""
+    );
+    return {
+      code: "SUCCESS",
+      subject: rendered.subject,
+      html: rendered.html,
+      missing: version.fields.filter((f) => !available.includes(f)),
+    };
   });
 }
 

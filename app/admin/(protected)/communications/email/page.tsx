@@ -105,14 +105,21 @@ export default async function EmailCentrePage() {
         title="Email Centre"
         description="Write to eligible members of the Society or of your committee. Each member receives an individual message; unsubscribed and suppressed addresses are always left out."
         actions={
-          canCompose ? (
-            <form action={createDraftAction}>
-              <Button type="submit">
-                <MailPlus aria-hidden="true" data-icon="inline-start" />
-                New message
-              </Button>
-            </form>
-          ) : null
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link href="/admin/communications/email/templates">
+                Email templates
+              </Link>
+            </Button>
+            {canCompose ? (
+              <form action={createDraftAction}>
+                <Button type="submit">
+                  <MailPlus aria-hidden="true" data-icon="inline-start" />
+                  New message
+                </Button>
+              </form>
+            ) : null}
+          </div>
         }
       />
       {config.sending ? null : (
@@ -215,11 +222,11 @@ export default async function EmailCentrePage() {
         <CardHeader>
           <CardTitle>Templates</CardTitle>
           <CardDescription>
-            Reusable subjects and messages. Load one into a draft from the
-            message editor.
+            Reusable plain subjects and messages. Load one into a draft from the
+            message editor; designed templates are under Email templates.
             {canManage
               ? ""
-              : " Managing templates needs the Manage email templates permission."}
+              : " Managing these needs the Society email templates permission."}
           </CardDescription>
         </CardHeader>
         <CardContent>

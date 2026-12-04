@@ -148,6 +148,7 @@ Allowed methods and headers by route group:
 | `GET`, `POST /v1/email/unsubscribe?token=`          | signed token (query) | One-click unsubscribe from announcements                                  |
 | `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | Event date notices, then Email Centre batches within the daily budget     |
 | `POST /v1/email/webhooks/resend`                    | Resend signature     | Delivered, bounced and complained reports from Resend                     |
+| `GET /v1/email/images/{id}`                         | none (public)        | An image uploaded for an email template                                   |
 | `GET /v1/me/events`                                 | member token         | Own registrations                                                         |
 | `POST /v1/me/events/{eventId}/registrations`        | member token         | Member registration                                                       |
 | `GET /v1/me/events/{eventId}/attendance`            | member token         | Check-in state for one event                                              |
@@ -650,6 +651,19 @@ them as two cards, and either can fail without hiding the other.
 - **Failure:** 401 bad or stale signature, 400 malformed body, 413 too large, 500 database
   failure (Resend retries); log line `email_webhook_failed`.
 
+### `GET /v1/email/images/{id}`
+
+- **Location:** [`app/v1/email/images/[id]/route.ts`](../../app/v1/email/images/[id]/route.ts) →
+  `private.email_image_get` → [`readEmailImage`](../../lib/email/images.ts) (ADR 0041).
+- **Auth:** none. Recipients' mail clients load the images of designed emails, so the route is
+  public; it serves only images the Template Studio registered in `private.email_images`, by
+  their random id. No CORS.
+- **200:** the PNG or JPEG bytes, `Cache-Control: public, max-age=31536000, immutable` (a stored
+  image never changes), `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
+default-src 'none'`.
+- **Failure:** 404 for a malformed or unknown id, or a missing object; 503 when the database or
+  Storage fails; log line `email_image_failed`.
+
 ### `POST /v1/me/verification/squ`
 
 - **Location:** [`app/v1/me/verification/squ/route.ts`](../../app/v1/me/verification/squ/route.ts)
@@ -986,6 +1000,9 @@ Found by comparing [`docs/api/openapi.v1.yaml`](../api/openapi.v1.yaml) with the
 3. **Profile fields:** [`docs/api/EVENT_ATTENDANCE.md`](../api/EVENT_ATTENDANCE.md) still
    describes `GET /v1/me/profile` as `{code,name,email,phone}`. The handler returns the full ADR
    0023 profile and `features`.
-4. **GET side effects:** `GET /me/membership`, `GET /me/profile`, `GET /me/events` and
+4. **Email paths:** `/email/unsubscribe`, `/email/webhooks/resend`, `/email/images/{id}` and
+   `/internal/*` are not in the OpenAPI file: they serve mail clients, Resend and the scheduler,
+   not the website.
+5. **GET side effects:** `GET /me/membership`, `GET /me/profile`, `GET /me/events` and
    `GET /me/events/{id}/attendance` can write (linking, activation, email sync). Read the
    OpenAPI's GET semantics with this in mind.

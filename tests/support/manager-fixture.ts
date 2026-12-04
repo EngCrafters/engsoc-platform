@@ -19,6 +19,12 @@ const NOT_TECHNICAL: PermissionKey[] = [
   "email.compose",
   "email.send",
   "email.manage",
+  // 0051 (ADR 0041) backfills its email keys from these, so Technical holds none of them either.
+  "email.templates",
+  "email.templates_publish",
+  "email.audience_society",
+  "email.audience_events",
+  "email.history",
 ];
 // Migration 0039 (ADR 0030): Board Administration holds settings.membership_policy too.
 const NOT_BOARD: PermissionKey[] = [

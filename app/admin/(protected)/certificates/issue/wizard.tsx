@@ -20,6 +20,7 @@ import { MemberFinder } from "./member-finder";
 import {
   automationAction,
   importRecipientsAction,
+  previewCertificateEmailAction,
   issueAction,
   memberSearchAction,
   previewCertificateAction,
@@ -108,12 +109,23 @@ const today = () =>
   new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10);
 const SELECT = "h-9 w-full rounded-md border bg-background px-3 text-sm";
 
+/** A published email template for certificate emails (ADR 0041). */
+export type EmailTemplateOption = {
+  id: string;
+  name: string;
+  committeeId: string | null;
+};
+
 export function IssueWizard({
   options,
   settings,
   initialEvent,
   initialMethod,
+  emailTemplates = [],
+  chooseEmailTemplate = false,
 }: {
+  emailTemplates?: EmailTemplateOption[];
+  chooseEmailTemplate?: boolean;
   options: Options;
   settings: {
     signatoryName: string;
@@ -174,6 +186,22 @@ export function IssueWizard({
   const design = template ? parseDesign(template.design) : null;
   const [title, setTitle] = useState("");
   const [delivery, setDelivery] = useState(options.defaultDelivery);
+  // ADR 0041: the email template ("" is the default certificate template), and its preview.
+  const [emailTemplateId, setEmailTemplateId] = useState("");
+  const [emailPreview, setEmailPreview] = useState<{
+    subject: string;
+    html: string;
+    missing: string[];
+  } | null>(null);
+  const [emailPreviewError, setEmailPreviewError] = useState("");
+  const usableEmailTemplates = emailTemplates.filter(
+    (t) => t.committeeId === null || t.committeeId === scope
+  );
+  const chosenEmailTemplate = usableEmailTemplates.some(
+    (t) => t.id === emailTemplateId
+  )
+    ? emailTemplateId
+    : "";
   const [values, setValues] = useState({
     activityName: "",
     activityDate: "",
@@ -376,6 +404,10 @@ export function IssueWizard({
         eventId: method === "event" ? eventId : null,
         projectId: method === "project" ? projectId : null,
         delivery,
+        emailTemplateId:
+          delivery === "profile_email" && chosenEmailTemplate
+            ? chosenEmailTemplate
+            : null,
         title,
         values: Object.fromEntries(
           Object.entries(values).filter(([, v]) => v.trim())
@@ -399,6 +431,10 @@ export function IssueWizard({
     if (data.code === "NOTHING_TO_ISSUE")
       return setError(
         `Nothing to issue: ${(data.skipped as { reason: string }[]).map((s) => SKIP[s.reason] ?? s.reason).join("; ")}.`
+      );
+    if (data.code === "FIELDS_UNAVAILABLE" && Array.isArray(data.fields))
+      return setError(
+        `Nothing was issued: the email template uses fields these certificates cannot supply (${(data.fields as string[]).map((f) => `{{${f}}}`).join(", ")}). Choose another email template.`
       );
     if (data.code !== "SUCCESS")
       return setError(
@@ -701,6 +737,98 @@ export function IssueWizard({
               email (when email sending is set up). An email that fails never
               affects the certificate.
             </p>
+            {delivery === "profile_email" ? (
+              <div className="mt-2 grid gap-2 rounded-md border p-3">
+                {chooseEmailTemplate ? (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="email-template">Email template</Label>
+                    <select
+                      id="email-template"
+                      className={SELECT}
+                      value={chosenEmailTemplate}
+                      onChange={(e) => {
+                        setEmailTemplateId(e.target.value);
+                        setEmailPreview(null);
+                      }}
+                    >
+                      <option value="">Default certificate email</option>
+                      {usableEmailTemplates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <p className="text-sm">
+                    The default certificate email is used.
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
+                  disabled={!method}
+                  onClick={async () => {
+                    setEmailPreviewError("");
+                    const fp = fieldPreview(chosen[0]);
+                    const data = await previewCertificateEmailAction({
+                      templateId: chosenEmailTemplate || null,
+                      kind: method ?? "individual",
+                      title: fp.certificateTitle || "Certificate",
+                      committee: fp.committeeName || "Engineering Society",
+                      activityName: fp.activityName || null,
+                      activityDate: fp.activityDate || null,
+                      customText: values.customText.trim() || null,
+                      recipient: {
+                        name: chosen[0]?.name || "Recipient",
+                        email: chosen[0]?.email || "recipient@example.org",
+                      },
+                    });
+                    if (data.code === "SUCCESS")
+                      setEmailPreview({
+                        subject: String(data.subject ?? ""),
+                        html: String(data.html ?? ""),
+                        missing: (data.missing as string[]) ?? [],
+                      });
+                    else
+                      setEmailPreviewError(
+                        "The email preview could not be prepared."
+                      );
+                  }}
+                >
+                  Preview the email{chosen[0] ? ` to ${chosen[0].name}` : ""}
+                </Button>
+                {emailPreviewError ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {emailPreviewError}
+                  </p>
+                ) : null}
+                {emailPreview ? (
+                  <div className="grid gap-2">
+                    {emailPreview.missing.length ? (
+                      <p role="alert" className="text-sm text-destructive">
+                        This template uses fields these certificates cannot
+                        supply:{" "}
+                        {emailPreview.missing.map((f) => `{{${f}}}`).join(", ")}
+                        . They would be empty; choose another template.
+                      </p>
+                    ) : null}
+                    <p className="text-sm">
+                      <span className="text-muted-foreground">Subject: </span>
+                      <span dir="auto">{emailPreview.subject}</span>
+                    </p>
+                    <iframe
+                      title="Certificate email preview"
+                      sandbox=""
+                      srcDoc={emailPreview.html}
+                      className="h-[28rem] w-full rounded-md border bg-white"
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </fieldset>
           <details
             className="rounded-md border p-3"

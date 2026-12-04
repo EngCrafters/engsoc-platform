@@ -15,10 +15,18 @@ import {
   memberNames,
   type CampaignDetail,
 } from "@/lib/email/server";
+import {
+  listTemplates as listStudioTemplates,
+  publishedTemplate,
+} from "@/lib/email/templates";
 import { emailConfiguration } from "@/lib/email/transport";
 import { STATUS_LABELS } from "../labels";
 import type { TemplateRow } from "../template-list";
-import { Composer, type FilterOptions } from "./composer";
+import {
+  Composer,
+  type DesignedTemplate,
+  type FilterOptions,
+} from "./composer";
 import { CampaignProgress } from "./campaign-progress";
 import { DraftView } from "./draft-view";
 
@@ -50,6 +58,7 @@ export default async function EmailMessagePage({
   let detail: CampaignDetail | null = null;
   let options: FilterOptions | null = null;
   let templates: TemplateRow[] = [];
+  let designed: DesignedTemplate[] = [];
   let names: { id: string; name: string; email: string }[] = [];
   try {
     const result = await getCampaign(actor.userId, id);
@@ -64,6 +73,35 @@ export default async function EmailMessagePage({
         ids.length ? memberNames(actor.userId, ids) : Promise.resolve(null),
       ]);
       if (opts.code === "SUCCESS") options = opts as unknown as FilterOptions;
+      // ADR 0041: a Society message also needs Society-wide recipients.
+      if (options && !detail.abilities.society)
+        options = { ...options, composeSociety: false, sendSociety: false };
+      // Published designed templates, with the fields each needs (one call per template).
+      const studio = await listStudioTemplates(actor.userId, {
+        status: "published",
+        purpose: "messages",
+      });
+      const rows = (studio.templates ?? []).filter(
+        (t) => t.kind === "designed"
+      );
+      const versions = await Promise.all(
+        rows.slice(0, 60).map((t) => publishedTemplate(actor.userId, t.id))
+      );
+      designed = versions.flatMap((v) =>
+        v.code === "SUCCESS" && v.version
+          ? [
+              {
+                id: v.version.templateId,
+                name: v.version.name,
+                committeeId: v.version.committeeId,
+                version: v.version.version,
+                fields: v.version.fields,
+                subjectEn: v.version.subjectEn,
+                subjectAr: v.version.subjectAr,
+              },
+            ]
+          : []
+      );
       if (saved.code === "SUCCESS")
         templates = saved.templates as TemplateRow[];
       names = named?.members ?? [];
@@ -117,6 +155,7 @@ export default async function EmailMessagePage({
           campaign={campaign}
           options={options!}
           templates={templates}
+          designed={designed}
           initialNames={names}
           sending={
             config.sending
