@@ -436,6 +436,10 @@ export function IssueWizard({
       return setError(
         `Nothing was issued: the email template uses fields these certificates cannot supply (${(data.fields as string[]).map((f) => `{{${f}}}`).join(", ")}). Choose another email template.`
       );
+    if (data.code === "FORBIDDEN" && data.field === "delivery")
+      return setError(
+        "Nothing was issued: sending certificates by email needs the “Send certificate emails” permission for this committee. Choose “Profile only”, or ask an administrator."
+      );
     if (data.code !== "SUCCESS")
       return setError(
         data.code === "TEMPLATE_UNAVAILABLE"

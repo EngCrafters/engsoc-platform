@@ -8,3 +8,7 @@ ADR 0032 (migration 0041): `attendance.ts` holds the pure attendance helpers (Om
 inputs, the member-pass format, history and scan wording); `xlsx.ts` writes the Excel export
 without a dependency; `qr.ts` also renders member passes. Sessions, settings, passes and the
 history are database routines called from `server.ts`.
+
+`change-notices.ts` (ADR 0035) sends the date-change notices queued before migration 0052; since
+then a new date or location is announced only when the organizer chooses to, through event
+communications (`lib/event-comms/`, ADR 0042).

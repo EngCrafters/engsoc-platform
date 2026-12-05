@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { Save } from "lucide-react";
-import { saveEventAction } from "./actions";
+import { saveEventAction, type ChangeNotification } from "./actions";
+import {
+  ChangeNoticeDialog,
+  type NotifyContext,
+  type PendingChange,
+} from "./change-notice-dialog";
 import { EventFormSection } from "@/components/admin/event-form-section";
 import { EventStatusBadge } from "@/components/admin/event-status-badge";
 import { ConflictAlert } from "@/components/admin/conflict-alert";
@@ -61,17 +66,71 @@ function muscatDateTimeValue(value: string) {
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 
+/** What happened to the change notice after a save (ADR 0042): only what really happened. */
+function NotificationResult({
+  notification,
+  sendingOn,
+}: {
+  notification: ChangeNotification;
+  sendingOn: boolean;
+}) {
+  if (notification.code === "SUCCESS")
+    return (
+      <Alert>
+        <AlertTitle>Participants are being notified</AlertTitle>
+        <AlertDescription>
+          The notice is queued for {notification.recipients ?? 0}{" "}
+          {notification.recipients === 1 ? "person" : "people"}
+          {notification.excluded
+            ? ` (${notification.excluded} already had it)`
+            : ""}
+          .{" "}
+          {sendingOn
+            ? "Its delivery, recipient by recipient, is on the Communications tab."
+            : "Email sending is turned off here, so it stays queued until sending is configured; the Communications tab shows it as waiting."}
+        </AlertDescription>
+      </Alert>
+    );
+  if (notification.code === "SKIPPED")
+    return (
+      <Alert>
+        <AlertTitle>Participants were not emailed</AlertTitle>
+        <AlertDescription>
+          You saved without a notice. You can send one later from the
+          Communications tab.
+        </AlertDescription>
+      </Alert>
+    );
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>The event was saved, but nobody was emailed</AlertTitle>
+      <AlertDescription>
+        {notification.message ?? "The notice could not be queued."} Send it from
+        the Communications tab.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function EventForm({
   committees,
   event,
   eventStatus,
+  notify = null,
 }: {
   committees: readonly { id: string; name: string }[];
   event?: EventValues;
   eventStatus?: EventLifecycleStatus;
+  /** For the change notice; null when the viewer cannot see event communications. */
+  notify?: NotifyContext | null;
 }) {
   const router = useRouter();
   const failedSubmission = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const notifyRef = useRef<HTMLInputElement>(null);
+  const confirmedSubmit = useRef(false);
+  const [change, setChange] = useState<PendingChange | null>(null);
+  const participants = event ? event.confirmedCount + event.waitlistedCount : 0;
   const [state, action, pending] = useActionState(
     async (_: unknown, form: FormData) => {
       failedSubmission.current = false;
@@ -103,7 +162,43 @@ export function EventForm({
   return (
     <form
       id="event-form"
+      ref={formRef}
       action={action}
+      onSubmit={(submit) => {
+        // A new date or location of an event with participants is confirmed first (ADR 0042).
+        if (notifyRef.current && !confirmedSubmit.current)
+          notifyRef.current.value = "";
+        if (confirmedSubmit.current) {
+          confirmedSubmit.current = false;
+          return;
+        }
+        if (
+          !event ||
+          participants === 0 ||
+          (eventStatus !== "published" && eventStatus !== "full")
+        )
+          return;
+        const data = new FormData(submit.currentTarget);
+        const local = String(data.get("eventDate") ?? "");
+        const newDate = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)
+          ? `${local}:00+04:00`
+          : null;
+        const newLocation = String(data.get("location") ?? "").trim() || null;
+        const dateChanged =
+          newDate !== null &&
+          Date.parse(newDate) !== Date.parse(event.eventDate);
+        const locationChanged = newLocation !== (event.location ?? null);
+        if (!dateChanged && !locationChanged) return;
+        submit.preventDefault();
+        setChange({
+          dateChanged,
+          locationChanged,
+          oldDate: event.eventDate,
+          newDate: newDate ?? event.eventDate,
+          oldLocation: event.location,
+          newLocation,
+        });
+      }}
       onResetCapture={(event) => {
         // Capture before form-control reset listeners so a failed image save
         // also preserves controlled switches and their dependent inputs.
@@ -119,6 +214,7 @@ export function EventForm({
         <>
           <input type="hidden" name="eventId" value={event.id} />
           <input type="hidden" name="revision" value={event.revision} />
+          <input type="hidden" name="notify" ref={notifyRef} defaultValue="" />
         </>
       ) : (
         <input type="hidden" name="committeeId" value={committeeId} />
@@ -145,7 +241,33 @@ export function EventForm({
               </motion.div>
             ) : null}
           </AnimatePresence>
+          {state?.code === "SUCCESS" &&
+          "notification" in state &&
+          state.notification ? (
+            <NotificationResult
+              notification={state.notification as ChangeNotification}
+              sendingOn={notify?.sending.on ?? false}
+            />
+          ) : null}
         </div>
+        {change && event ? (
+          <ChangeNoticeDialog
+            eventId={event.id}
+            change={change}
+            participants={participants}
+            notify={notify}
+            onCancel={() => setChange(null)}
+            onConfirm={(notice) => {
+              setChange(null);
+              if (notifyRef.current)
+                notifyRef.current.value = notice
+                  ? JSON.stringify(notice)
+                  : "skip";
+              confirmedSubmit.current = true;
+              formRef.current?.requestSubmit();
+            }}
+          />
+        ) : null}
 
         <div className="flex flex-col divide-y">
           <EventFormSection
@@ -240,8 +362,8 @@ export function EventForm({
                 </p>
               ) : eventStatus === "published" || eventStatus === "full" ? (
                 <p className="text-xs text-muted-foreground">
-                  {event && event.confirmedCount + event.waitlistedCount > 0
-                    ? `Moving the date keeps every registration and attendance record. The ${event.confirmedCount + event.waitlistedCount} confirmed and waitlisted participant${event.confirmedCount + event.waitlistedCount === 1 ? " is" : "s are"} emailed the new date. `
+                  {participants > 0
+                    ? `Moving the date or the location keeps every registration and attendance record. When you save, you choose whether to email the ${participants} confirmed and waitlisted participant${participants === 1 ? "" : "s"}, and see who would receive it first. `
                     : ""}
                   Capacity cannot be reduced below confirmed registrations.
                 </p>

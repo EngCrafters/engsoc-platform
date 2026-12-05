@@ -1,7 +1,10 @@
 # Email Centre library
 
 The Email Centre's server side ([ADR 0028](../../docs/adr/0028-email-centre.md), migration 0036;
-the Template Studio, [ADR 0041](../../docs/adr/0041-email-template-studio.md), migration 0051).
+the Template Studio, [ADR 0041](../../docs/adr/0041-email-template-studio.md), migration 0051). It
+also sends event emails ([ADR 0042](../../docs/adr/0042-event-communications.md), migration 0052;
+`lib/event-comms/`), which are campaigns with an event. Template images come from the shared media
+library ([ADR 0043](../../docs/adr/0043-media-library-and-visual-studio.md), `lib/media/`).
 Every routine it calls checks the actor's permission (or, for dispatch, runs only after Core
 authorized the caller); nothing here decides who may send.
 
@@ -23,20 +26,30 @@ authorized the caller); nothing here decides who may send.
 - `unsubscribe.ts`: signed one-click unsubscribe tokens (HMAC of the delivery id).
 - `design.ts`: the Template Studio's document (theme, sections, blocks), its parser (which drops
   anything it cannot trust), the fields, and the renderer to table-based, inline-styled HTML and
-  plain text, English and Arabic with direction. Every value is escaped; links are `https`,
-  `mailto` or a link field. Also `CERTIFICATE_DESIGN`, seeded by 0051. Pure, unit tested.
-- `templates.ts`: typed wrappers for the template, version, image and event-option routines.
+  plain text, English and Arabic with direction. With both languages a header or footer shows its
+  images, dividers and spacers once and its text in English then Arabic, and the bodies follow in
+  English, then Arabic right to left (ADR 0043). Images are built-in logos, library images
+  (`media`, by their stored URL) or images uploaded before the library. Every value is escaped;
+  links are `https`, `mailto` or a link field. `renderBlockRow` is shared with the studio's canvas.
+  Also `CERTIFICATE_DESIGN`, seeded by 0051. Pure, unit tested.
+- `templates.ts`: typed wrappers for the template, version, image-serving and event-option
+  routines.
 - `render.ts`: a campaign's field values, subject and rendered message from its published version
-  (cached per version), and `assetOrigin()` for images.
+  (cached per version), and `assetOrigin()` for images. An event email's values include the
+  event's time and location, the registration's status and the previous date or location.
 - `certificate-email.ts`: a certificate email's values and the fields each batch kind supplies,
   rendered from the batch's template or the default one.
-- `images.ts`: template images: checked, re-encoded by sharp, stored under `email-images/` in the
-  event bucket and read for `app/v1/email/images/[id]/route.ts`.
+- `images.ts`: template images uploaded before the media library (under `email-images/` in the
+  event bucket): read for `app/v1/email/images/[id]/route.ts`, and deleted by the library when
+  nothing uses them. New images are uploaded into the library.
 - `dispatch.ts`: `dispatchEmailBatch()`, one bounded batch (25) that claims leased deliveries,
-  renders, sends individually with the delivery id as idempotency key, and records each outcome.
-  It finishes before returning.
+  renders, sends individually with the delivery id (and its retry round) as idempotency key, and
+  records each outcome. Event emails carry no unsubscribe link. It finishes before returning.
+  `scheduleEmailDispatch()` runs one after the current response (never throws).
 
 Callers: `app/admin/(protected)/communications/email/actions.ts` and `templates/actions.ts`,
+`app/admin/(protected)/events/[id]/communications/actions.ts` and the registration routes (event
+emails),
 `lib/certificates/process.ts`, `app/v1/email/images/[id]/route.ts`,
 `app/v1/internal/email-dispatch/route.ts`, `app/v1/email/unsubscribe/route.ts` and
 `app/v1/me/email-preferences/route.ts`.

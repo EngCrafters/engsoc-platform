@@ -32,6 +32,8 @@ changing them requires a new build.
 | `CORE_API_HOST_ENFORCEMENT`                                                                                | No (off unless exactly `true`)                                                                                                    | Server only                              | Runtime                                    | `lib/api/host-policy.ts` via `proxy.ts`                                                                                                                       |
 | `DATABASE_URL`                                                                                             | Only to run migrations with Drizzle                                                                                               | Local operator only, **secret**          | Command line                               | `drizzle.config.ts`. **Never a runtime fallback.**                                                                                                            |
 | `RESEND_API_KEY`                                                                                           | With `EMAIL_TRANSPORT=resend`                                                                                                     | Server only, **secret**                  | Runtime                                    | `lib/email/resend.ts` (ADR 0040): a sending-access key for Core, separate from the Supabase SMTP key. Never shown or logged.                                  |
+| `BLOB_READ_WRITE_TOKEN`                                                                                    | For uploads to the media library (ADR 0043)                                                                                       |
+| `MEDIA_STORAGE`                                                                                            | No; `test` only for local development and the browser tests                                                                       |
 | `VERCEL`, `VERCEL_ENV`, `NODE_ENV`                                                                         | Set by the platform                                                                                                               | n/a                                      | Build and runtime                          | Release gate, storage endpoint rules, QR origin rules, cookie `secure` flag, dev-only pages                                                                   |
 | `ESSQU_EVENT_FLOW`                                                                                         | Test harness only                                                                                                                 | n/a                                      | Build                                      | `next.config.ts` (`distDir: .next-event-flow`)                                                                                                                |
 | `UC02_LOCAL_REVIEW_DATABASE_URL`                                                                           | Local visual review only                                                                                                          | Local shell only                         | Runtime                                    | `lib/auth/local-review.ts`. Inert when `VERCEL` is set or the host is not loopback.                                                                           |
@@ -125,7 +127,7 @@ explicit confirmation (`RETENTION_CONFIRMATION_REQUIRED`); saving deletes nothin
 ### Email Centre (ADR 0028, ADR 0040)
 
 Sending stays **off** until all of these are set and valid; drafts, audiences and previews work
-without them. The same settings send certificate emails and event date-change notices. Setup steps:
+without them. The same settings send certificate emails and event emails (ADR 0042). Setup steps:
 [Email Centre: configuration and going live](../how-to/email-centre.md).
 
 | Variable                   | Meaning                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -143,10 +145,24 @@ without them. The same settings send certificate emails and event date-change no
 | `EMAIL_TEST_OUTBOX`        | Test adapter only: a file that receives each message as one JSON line (the browser harness uses it).                                                                                                                                                                                                                                                                                     |
 | `APP_ORIGIN`               | Already used; the base of the unsubscribe links (`/v1/email/unsubscribe`) and of the images in designed templates (logos under `/certificates/logos/`, uploads under `/v1/email/images/{id}`; ADR 0041). Without it messages carry no unsubscribe link and designed emails are sent without images, so set it before going live. Only `https` (or loopback) origins are used for images. |
 
-### Certificates (ADR 0033)
+### Media library (ADR 0043)
+
+`BLOB_READ_WRITE_TOKEN` is the read-write token of a Vercel Blob store
+(`vercel_blob_rw_<store>_<secret>`), added to the project when a Blob store is connected in the
+Vercel dashboard (Storage → Blob). Core uploads and deletes images with it on the server; it is
+never sent to the browser. Without it the library still lists existing images and every upload is
+refused with "Media uploads are not set up on this server yet"; a value of another shape is
+reported as not a Blob read-write token. The store's files are public (mail clients load them).
+
+`MEDIA_STORAGE=test` replaces Blob with a folder in the operating system's temporary directory,
+served at `/v1/media/test/…`, for local development and the browser tests. It is refused when
+`VERCEL=1` or `VERCEL_ENV=production`. The storage limit, upload size, warning level, formats and
+the upload switch are not environment variables: they are edited in Administration → Storage &
+media (`private.media_settings`).
 
 No new variable. Certificate emails use the Email Centre's transport settings and stay off until
-they are configured; backgrounds use `SUPABASE_S3_EVENT_BUCKET`; links and QR codes use
+they are configured; backgrounds and images come from the media library (backgrounds uploaded
+before 0053 stay in `SUPABASE_S3_EVENT_BUCKET`); links and QR codes use
 `PUBLIC_WEBSITE_ORIGIN`. `next.config.ts` adds `outputFileTracingIncludes` so the bundled fonts
 and logos in `public/certificates/` ship with the `/admin/**` and `/v1/**` functions that render
 PDFs.
@@ -198,16 +214,17 @@ release gate skips outside Vercel.
 
 ## Per-environment checklist
 
-| Variable                    | Local                                             | Preview                                   | Production                                                                             |
-| --------------------------- | ------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_*`    | Staging project (README) or a local stack         | Staging project                           | Production project                                                                     |
-| `APP_RUNTIME_DATABASE_URL`  | Staging `app_runtime` or a local database         | Staging `app_runtime`                     | Production `app_runtime` (pooler, TLS)                                                 |
-| `SUPABASE_SERVICE_ROLE_KEY` | Not needed for public work                        | Only if testing user administration       | Required (sensitive)                                                                   |
-| `CORE_API_ALLOWED_ORIGINS`  | `http://localhost:3000` (website origin)          | The website's Preview origin              | `https://essqu.com`, `https://www.essqu.com`, `https://essqu-web.vercel.app` as served |
-| `APP_ORIGIN`                | Optional                                          | The Preview origin, if exports are tested | The dashboard's canonical origin                                                       |
-| `AUTH_REDIRECT_ORIGIN`      | `http://localhost:3000` (staging allow-list only) | The Preview origin, if recovery is tested | The production dashboard origin                                                        |
-| `PUBLIC_WEBSITE_ORIGIN`     | The local website origin                          | The website's Preview origin              | `https://essqu.com`                                                                    |
-| `SUPABASE_S3_*`             | Staging buckets or unset                          | Staging buckets                           | Production buckets, each private                                                       |
+| Variable                    | Local                                             | Preview                                         | Production                                                                             |
+| --------------------------- | ------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_*`    | Staging project (README) or a local stack         | Staging project                                 | Production project                                                                     |
+| `APP_RUNTIME_DATABASE_URL`  | Staging `app_runtime` or a local database         | Staging `app_runtime`                           | Production `app_runtime` (pooler, TLS)                                                 |
+| `SUPABASE_SERVICE_ROLE_KEY` | Not needed for public work                        | Only if testing user administration             | Required (sensitive)                                                                   |
+| `CORE_API_ALLOWED_ORIGINS`  | `http://localhost:3000` (website origin)          | The website's Preview origin                    | `https://essqu.com`, `https://www.essqu.com`, `https://essqu-web.vercel.app` as served |
+| `APP_ORIGIN`                | Optional                                          | The Preview origin, if exports are tested       | The dashboard's canonical origin                                                       |
+| `AUTH_REDIRECT_ORIGIN`      | `http://localhost:3000` (staging allow-list only) | The Preview origin, if recovery is tested       | The production dashboard origin                                                        |
+| `PUBLIC_WEBSITE_ORIGIN`     | The local website origin                          | The website's Preview origin                    | `https://essqu.com`                                                                    |
+| `SUPABASE_S3_*`             | Staging buckets or unset                          | Staging buckets                                 | Production buckets, each private                                                       |
+| `BLOB_READ_WRITE_TOKEN`     | Unset, or `MEDIA_STORAGE=test`                    | A Blob store for testing, if uploads are tested | The production Blob store's token (sensitive)                                          |
 
 **Deployed** (2026-10-24, read-only): the client JavaScript served by
 `https://engsoc-platform.vercel.app`, `https://admin.essqu.com` and `https://api.essqu.com`

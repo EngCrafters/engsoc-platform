@@ -43,6 +43,15 @@ const MANAGER: PermissionKey[] = [
   "certificates.view",
   "certificates.issue_linked",
   "certificates.automation",
+  // 0053 (ADR 0043): issuing for events sends their certificates by email too.
+  "certificates.email_send",
+  // 0052 (ADR 0042): event communications, backfilled from events.edit and registrations.view.
+  "events.comms_view",
+  "events.comms_send",
+  "events.comms_reminders",
+  "events.comms_templates",
+  "events.comms_history",
+  "events.comms_retry",
 ];
 const SOCIETY_AFFAIRS: PermissionKey[] = [
   "membership.view",

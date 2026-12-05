@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAnyPermission } from "@/lib/administration/access";
 import { logServerError } from "@/lib/api/log";
-import { can } from "@/lib/auth/permissions";
 import {
   designProblems,
   fieldsUsed,
@@ -12,15 +11,14 @@ import {
   unknownFields,
   type Section,
 } from "@/lib/email/design";
-import { prepareEmailImage, uploadEmailImage } from "@/lib/email/images";
 import { loadShared } from "@/lib/email/render";
+import { normalizeEmailMedia } from "@/lib/media/designs";
 import { EMAIL_PERMISSIONS } from "@/lib/email/server";
 import {
   createTemplate,
   duplicateTemplate,
   getTemplate,
   publishTemplate,
-  registerImage,
   restoreTemplateVersion,
   saveTemplate,
   setTemplateArchived,
@@ -168,6 +166,16 @@ export async function saveStudioTemplateAction(
   if (!isUuid(id) || !Number.isSafeInteger(revision) || !content)
     return { code: "VALIDATION_ERROR", message: message("VALIDATION_ERROR") };
   try {
+    // Library images carry the library's own URLs (ADR 0043).
+    if (content.design) {
+      const checked = await normalizeEmailMedia(
+        who.userId,
+        content.design as NonNullable<ReturnType<typeof parseDesign>>
+      );
+      if ("problem" in checked)
+        return { code: "VALIDATION_ERROR", message: checked.problem };
+      content.design = checked.design;
+    }
     const result = await saveTemplate(who.userId, id, revision, content);
     if (result.code === "SUCCESS")
       revalidatePath(`/admin/communications/email/templates/${id}`);
@@ -328,53 +336,6 @@ export async function restoreStudioVersionAction(
     };
   } catch (error) {
     logServerError("email_template_restore_failed", error);
-    return { code: "SERVER_ERROR", message: message("SERVER_ERROR") };
-  }
-}
-
-/** Uploads an image for a template of `committee` (null: the Society). */
-export async function uploadStudioImageAction(
-  committee: string | null,
-  formData: FormData
-): Promise<StudioState> {
-  const who = await reader();
-  if (!who) return { code: "FORBIDDEN", message: message("FORBIDDEN") };
-  const file = formData.get("image");
-  if ((committee !== null && !isUuid(committee)) || !(file instanceof File))
-    return { code: "VALIDATION_ERROR", message: message("VALIDATION_ERROR") };
-  // Nothing is stored for someone who may not design these templates; the routine checks again.
-  if (
-    !can(who, "email.manage") &&
-    !(committee !== null && can(who, "email.templates", committee))
-  )
-    return { code: "FORBIDDEN", message: message("FORBIDDEN") };
-  try {
-    const image = await prepareEmailImage(file);
-    await uploadEmailImage(image);
-    const result = await registerImage(who.userId, committee, {
-      key: image.key,
-      type: image.type,
-      width: image.width,
-      height: image.height,
-      bytes: image.bytes.length,
-    });
-    return {
-      code: result.code,
-      message:
-        result.code === "SUCCESS" ? "Image uploaded." : message(result.code),
-      id: result.id,
-    };
-  } catch (error) {
-    const code = (error as Error).message;
-    if (code === "INVALID_IMAGE" || code === "IMAGE_TOO_LARGE")
-      return {
-        code: "VALIDATION_ERROR",
-        message:
-          code === "IMAGE_TOO_LARGE"
-            ? "The image is still larger than 2 MB after resizing. Use a smaller image."
-            : "Choose a PNG or JPEG image of up to 8 MB.",
-      };
-    logServerError("email_image_upload_failed", error);
     return { code: "SERVER_ERROR", message: message("SERVER_ERROR") };
   }
 }

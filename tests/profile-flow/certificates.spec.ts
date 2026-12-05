@@ -322,7 +322,8 @@ test("certificates: studio, issuing four ways, automatic attendance certificates
     await expect(layers).toContainText("Recognized {{customText}}");
     await expect(layers).toContainText("Sparkle");
 
-    // A background image, stored in the existing event bucket and served to the studio.
+    // A background image from the shared media library (ADR 0043): uploaded in the picker (to the
+    // harness's local test storage), chosen, inserted and served to the studio.
     const png = await sharp({
       create: {
         width: 1684,
@@ -334,27 +335,42 @@ test("certificates: studio, issuing four ways, automatic attendance certificates
       .png()
       .toBuffer();
     await board
-      .getByLabel("Upload a background image", { exact: true })
+      .getByRole("button", { name: "Choose a background image", exact: true })
+      .click();
+    const picker = board.getByRole("dialog", {
+      name: "Choose a background image",
+    });
+    await picker
+      .getByLabel("Upload an image to the library", { exact: true })
       .setInputFiles({
         name: "background.png",
         mimeType: "image/png",
         buffer: png,
       });
     await expect(
-      board.getByLabel("Background fit", { exact: true })
+      picker.getByRole("button", { name: /^background/, pressed: true })
     ).toBeVisible({ timeout: 30_000 });
+    await picker.getByRole("button", { name: "Insert", exact: true }).click();
+    await expect(
+      board.getByLabel("Background fit", { exact: true })
+    ).toBeVisible();
     await board
       .getByRole("button", { name: "Save draft", exact: true })
       .click();
     await expect(
       board.getByText("Draft saved.", { exact: true })
     ).toBeVisible();
-    const imageKey = (
-      (await draft()).draft as { background: { imageKey: string } }
-    ).background.imageKey;
-    expect(imageKey).toMatch(/^certificate-backgrounds\/[0-9a-f-]{36}\.png$/);
+    const background = (
+      (await draft()).draft as {
+        background: { imageKey: string | null; imageAsset: { url: string } };
+      }
+    ).background;
+    expect(background.imageKey).toBeNull();
+    expect(background.imageAsset.url).toMatch(
+      /^\/v1\/media\/test\/media\/[0-9a-f-]{36}\/original-[a-z0-9]+\.png$/
+    );
     const served = await board.request.get(
-      `${CORE}/admin/certificates/backgrounds?key=${encodeURIComponent(imageKey)}`
+      `${CORE}${background.imageAsset.url}`
     );
     expect(served.status()).toBe(200);
     expect(served.headers()["content-type"]).toBe("image/png");

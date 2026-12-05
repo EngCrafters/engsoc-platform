@@ -80,6 +80,7 @@ const TEXT_LIST_KEYS = [
   "squ",
   "leadership",
   "participation",
+  "selection",
 ] as const;
 
 /** Shape only (the database validates the values): known keys, bounded arrays of the right type. */
@@ -219,10 +220,12 @@ export async function previewAudienceAction(
   value: unknown,
   search: string,
   offset: number,
-  committeeId: string | null = null
+  committeeId: string | null = null,
+  show: "all" | "selected" | "unselected" = "all"
 ): Promise<
   EmailActionState & {
     count?: number;
+    listed?: number;
     matching?: number;
     recipients?: Recipient[];
   }
@@ -237,7 +240,8 @@ export async function previewAudienceAction(
     typeof search !== "string" ||
     search.length > 100 ||
     !Number.isSafeInteger(offset) ||
-    offset < 0
+    offset < 0 ||
+    !["all", "selected", "unselected"].includes(show)
   )
     return { code: "VALIDATION_ERROR", message: message("VALIDATION_ERROR") };
   try {
@@ -246,12 +250,14 @@ export async function previewAudienceAction(
       audience,
       search.trim() || null,
       offset,
-      scope
+      scope,
+      show
     );
     return {
       code: result.code,
       message: message(result.code),
       count: result.count,
+      listed: result.listed,
       matching: result.matching,
       recipients: result.recipients,
     };

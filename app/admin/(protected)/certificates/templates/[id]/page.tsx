@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getManagerContext } from "@/lib/auth/manager";
+import { can } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/admin-events/types";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { templateGet, templatesList } from "@/lib/certificates/server";
@@ -48,6 +49,14 @@ export default async function TemplateStudioPage({
         initialDesign={data.draft}
         versions={data.versions}
         committees={committees}
+        mediaOwners={[
+          ...(can(manager, "media.upload")
+            ? [{ value: "", label: "The Society" }]
+            : []),
+          ...manager.allCommittees
+            .filter((c) => !c.archived && can(manager, "media.upload", c.id))
+            .map((c) => ({ value: c.id, label: c.name })),
+        ]}
       />
     </>
   );

@@ -26,6 +26,8 @@ import {
   type FieldKey,
   type LogoId,
 } from "@/lib/certificates/design";
+import { droppedImage } from "@/components/admin/media/media-picker";
+import { MEDIA_DRAG_TYPE, type PickedImage } from "@/lib/media/types";
 
 // The studio canvas (ADR 0033). Every element is a node at its top-left origin, rotated clockwise
 // about it, exactly as lib/certificates/render.ts draws the PDF. Dragging snaps to the page's edges
@@ -54,6 +56,15 @@ function Logo({
   ...props
 }: { src: LogoId } & Omit<Konva.ImageConfig, "image">) {
   const image = useHtmlImage(`/certificates/logos/${LOGOS[src].file}`);
+  return <KImage {...props} image={image ?? undefined} />;
+}
+
+/** A media library image (ADR 0043), loaded from its public URL. */
+function MediaImage({
+  url,
+  ...props
+}: { url: string } & Omit<Konva.ImageConfig, "image">) {
+  const image = useHtmlImage(url);
   return <KImage {...props} image={image ?? undefined} />;
 }
 
@@ -101,6 +112,8 @@ export type CanvasProps = {
   onSelect: (id: string | null) => void;
   onChange: (id: string, patch: Partial<DesignElement>) => void;
   onDropItem: (itemId: string, x: number, y: number) => void;
+  /** An image dragged from the media library (ADR 0043). */
+  onDropImage?: (image: PickedImage, x: number, y: number) => void;
 };
 
 export function StudioCanvas(props: CanvasProps) {
@@ -301,6 +314,16 @@ export function StudioCanvas(props: CanvasProps) {
             height={e.height}
           />
         );
+      case "media":
+        return (
+          <MediaImage
+            key={e.id}
+            {...c}
+            url={e.asset.url}
+            width={e.width}
+            height={e.height}
+          />
+        );
       case "qr":
         return (
           <Group key={e.id} {...c}>
@@ -326,18 +349,23 @@ export function StudioCanvas(props: CanvasProps) {
       onDragOver={(ev) => {
         if (
           !readOnly &&
-          ev.dataTransfer.types.includes("application/x-certificate-item")
+          (ev.dataTransfer.types.includes("application/x-certificate-item") ||
+            ev.dataTransfer.types.includes(MEDIA_DRAG_TYPE))
         )
           ev.preventDefault();
       }}
       onDrop={(ev) => {
-        const item = ev.dataTransfer.getData("application/x-certificate-item");
         const stage = stageRef.current;
-        if (!item || !stage || readOnly) return;
+        if (!stage || readOnly) return;
+        const image = droppedImage(ev);
+        const item = ev.dataTransfer.getData("application/x-certificate-item");
+        if (!image && !item) return;
         ev.preventDefault();
         stage.setPointersPositions(ev.nativeEvent);
         const p = stage.getPointerPosition();
-        if (p) props.onDropItem(item, p.x / zoom, p.y / zoom);
+        if (!p) return;
+        if (image) props.onDropImage?.(image, p.x / zoom, p.y / zoom);
+        else props.onDropItem(item, p.x / zoom, p.y / zoom);
       }}
       className="inline-block shadow-md"
     >
@@ -368,7 +396,7 @@ export function StudioCanvas(props: CanvasProps) {
               ]}
             />
           ) : null}
-          {background && box && bg.imageKey ? (
+          {background && box && (bg.imageKey || bg.imageAsset) ? (
             <KImage
               image={background}
               x={box.x}
@@ -397,11 +425,11 @@ export function StudioCanvas(props: CanvasProps) {
             ref={trRef}
             rotateEnabled
             rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
-            keepRatio={kind === "image" || kind === "qr"}
+            keepRatio={kind === "image" || kind === "media" || kind === "qr"}
             enabledAnchors={
               kind === "line"
                 ? ["middle-left", "middle-right"]
-                : kind === "image" || kind === "qr"
+                : kind === "image" || kind === "media" || kind === "qr"
                   ? ["top-left", "top-right", "bottom-left", "bottom-right"]
                   : kind === "text"
                     ? [

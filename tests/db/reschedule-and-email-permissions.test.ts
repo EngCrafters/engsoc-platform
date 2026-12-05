@@ -4,7 +4,7 @@ import type { Sql } from "postgres";
 import { adminDb, close, runtimeDb } from "./helpers";
 
 // Migration 0044 (ADR 0035) under the real restricted roles: moving an event with registrations,
-// its notices and audit, and the Email Centre's four permissions with their scopes. app_runtime
+// its audit and the notices queued before 0052 (which stopped queuing them, ADR 0042), and the Email Centre's four permissions with their scopes. app_runtime
 // calls the routines exactly as Core does; the owner connection only arranges fixtures.
 describe("rescheduling and Email Centre permissions (0044, real restricted roles)", () => {
   const admin = adminDb();
@@ -138,12 +138,24 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
     return { email, id: result.registrationId as string };
   }
 
-  it("moves an event with registrations, keeps every record, notifies each participant once and audits the move", async () => {
+  /** A notice as 0044 queued it, before 0052 stopped queuing them (ADR 0042). */
+  async function legacyNotice(
+    eventId: string,
+    reg: { id: string; email: string },
+    previous: Date,
+    next: Date
+  ) {
+    await admin`INSERT INTO private.event_change_notices(event_id, change_id, registration_id, email, name,
+        previous_date, new_date, created_by)
+      VALUES(${eventId}, ${randomUUID()}, ${reg.id}, ${reg.email}, 'Guest Attendee', ${previous}, ${next}, ${board})`;
+  }
+
+  it("moves an event with registrations, keeps every record, queues no fixed notice and audits the move (ADR 0042)", async () => {
     const c = await committee();
     const eventId = await publishedEvent(c);
     const original = (await eventRow(eventId)).event_date;
     const confirmed = await guest(eventId);
-    const second = await guest(eventId);
+    await guest(eventId);
     const cancelled = await guest(eventId);
     await admin`UPDATE public.registrations SET status = 'superseded', superseded_by = ${confirmed.id} WHERE id = ${cancelled.id}`;
     const before = await admin`SELECT * FROM public.registrations
@@ -151,33 +163,27 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
 
     const to = new Date(Date.now() + 20 * DAY);
     const result = await move(board, eventId, to);
-    expect(result).toMatchObject({ code: "SUCCESS", eventId, notices: 2 });
+    expect(result).toMatchObject({ code: "SUCCESS", eventId, notices: 0 });
     expect((await eventRow(eventId)).event_date.getTime()).toBe(to.getTime());
     // Every registration exactly as it was: same rows, statuses, attendance and identities.
+    expect(
+      await admin`SELECT * FROM private.event_change_notices WHERE event_id = ${eventId}`
+    ).toHaveLength(0);
     expect(
       await admin`SELECT * FROM public.registrations
         WHERE event_id = ${eventId} ORDER BY id`
     ).toEqual(before);
-    const queued = await notices(eventId);
-    expect(queued.map((n) => n.email).sort()).toEqual(
-      [confirmed.email, second.email].sort()
-    );
-    for (const n of queued) {
-      expect(n.status).toBe("pending");
-      expect(n.previous_date.getTime()).toBe(original.getTime());
-      expect(n.new_date.getTime()).toBe(to.getTime());
-    }
+    // Nothing is emailed unless an organizer chooses to (event communications).
+    expect(
+      await admin`SELECT id FROM private.email_campaigns WHERE event_id = ${eventId}`
+    ).toHaveLength(0);
     const [audit] =
       await admin`SELECT actor_user_id, changes FROM private.uc02_audit
         WHERE event_id = ${eventId} AND action = 'event.rescheduled'`;
     expect(audit.actor_user_id).toBe(board);
-    expect(audit.changes).toMatchObject({
-      registrations: 2,
-      notices: 2,
-      changeId: queued[0].change_id,
-    });
+    expect(audit.changes).toMatchObject({ registrations: 2, notices: 0 });
     expect(new Date(audit.changes.from).getTime()).toBe(original.getTime());
-    // The ordinary edit audit still records before and after.
+    // The ordinary edit audit records before and after (event communications read it).
     expect(
       (
         await admin`SELECT count(*)::int AS n FROM private.uc02_audit
@@ -186,42 +192,31 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
     ).toBeGreaterThanOrEqual(1);
   });
 
-  it("replaces unsent notices on a second move and sends nothing when the date returns to what participants know", async () => {
+  it("supersedes notices still waiting from before 0052 when the event moves again", async () => {
     const c = await committee();
     const eventId = await publishedEvent(c);
     const original = (await eventRow(eventId)).event_date;
-    await guest(eventId);
-    const first = new Date(Date.now() + 15 * DAY);
-    const second = new Date(Date.now() + 16 * DAY);
-    expect((await move(board, eventId, first)).notices).toBe(1);
-    expect((await move(board, eventId, second)).notices).toBe(1);
-    let rows = await notices(eventId);
-    expect(rows.map((r) => r.status)).toEqual(["superseded", "pending"]);
-    // Never told of the first move, so the notice is from the original date.
-    expect(rows[1].previous_date.getTime()).toBe(original.getTime());
-    expect(rows[1].new_date.getTime()).toBe(second.getTime());
-    // Back to the original before anything was sent: nobody needs a notice.
-    const back = await move(board, eventId, original);
-    expect(back).toMatchObject({ code: "SUCCESS", notices: 0 });
-    rows = await notices(eventId);
-    expect(rows.filter((r) => r.status === "pending")).toHaveLength(0);
+    const reg = await guest(eventId);
+    await legacyNotice(eventId, reg, new Date(Date.now() + DAY), original);
     expect(
-      (
-        await admin`SELECT count(*)::int AS n FROM private.uc02_audit
-          WHERE event_id = ${eventId} AND action = 'event.rescheduled'`
-      )[0].n
-    ).toBe(3);
+      (await move(board, eventId, new Date(Date.now() + 16 * DAY))).notices
+    ).toBe(0);
+    expect((await notices(eventId)).map((r) => r.status)).toEqual([
+      "superseded",
+    ]);
   });
 
-  it("sends through leases: one claim, idempotent completion, skips for suppressed and cancelled, retries then fails", async () => {
+  it("still sends notices queued before 0052 through leases: one claim, idempotent completion, skips, retries then fails", async () => {
     const c = await committee();
     const eventId = await publishedEvent(c);
+    const original = (await eventRow(eventId)).event_date;
+    const previous = new Date(original.getTime() - DAY);
     const ok = await guest(eventId);
     const suppressed = await guest(eventId);
     const leaving = await guest(eventId);
     await admin`INSERT INTO private.email_suppressions(email, reason) VALUES(${suppressed.email}, 'bounced')`;
-    const to = new Date(Date.now() + 25 * DAY);
-    expect((await move(board, eventId, to)).notices).toBe(3);
+    for (const reg of [ok, suppressed, leaving])
+      await legacyNotice(eventId, reg, previous, original);
     await admin`UPDATE public.registrations SET status = 'superseded', superseded_by = ${ok.id} WHERE id = ${leaving.id}`;
     // Only this event's notices are due (others belong to other suites' events, left as they are).
     await admin`UPDATE private.event_change_notices SET next_attempt_at = now() + interval '1 day'
@@ -230,7 +225,7 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
     expect(claim.code).toBe("SUCCESS");
     const mine = claim.notices.filter((n: Result) => n.eventId === eventId);
     expect(mine.map((n: Result) => n.email)).toEqual([ok.email]);
-    expect(mine[0]).toMatchObject({ attempt: 1, title: "Moved workshop" });
+    expect(mine[0]).toMatchObject({ attempt: 1 });
     // A second worker gets nothing: the notice is leased.
     expect(
       (await call("event_change_notice_claim", [10, 60])).notices.filter(
@@ -258,16 +253,13 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
       skip_reason: "not_registered",
     });
 
-    // A participant told of this date is told of the next one from it, not from the original.
-    const later = new Date(Date.now() + 26 * DAY);
-    expect((await move(board, eventId, later)).notices).toBe(2);
-    const fresh = (await notices(eventId)).filter(
-      (r) => r.status === "pending"
-    );
-    const told = fresh.find((r) => r.email === ok.email)!;
-    expect(told.previous_date.getTime()).toBe(to.getTime());
-
     // Temporary failures back off, then give up after five attempts.
+    await legacyNotice(
+      eventId,
+      ok,
+      new Date(original.getTime() - 2 * DAY),
+      original
+    );
     const id = (
       await admin`SELECT id FROM private.event_change_notices WHERE event_id = ${eventId}
         AND email = ${ok.email} AND status = 'pending'`
@@ -283,11 +275,17 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
     expect(final).toMatchObject({ status: "failed", attempts: 5 });
   });
 
-  it("supersedes a claimed notice whose event moved again, and keeps a started event's date locked", async () => {
+  it("supersedes a waiting notice whose event moved since, and keeps a started event's date locked", async () => {
     const c = await committee();
     const eventId = await publishedEvent(c);
-    await guest(eventId);
-    await move(board, eventId, new Date(Date.now() + 30 * DAY));
+    const original = (await eventRow(eventId)).event_date;
+    const reg = await guest(eventId);
+    await legacyNotice(
+      eventId,
+      reg,
+      new Date(original.getTime() - DAY),
+      original
+    );
     // The date drifts without a notice (as a concurrent change would): the stale notice is not sent.
     await admin`UPDATE public.events SET event_date = event_date + interval '1 hour' WHERE id = ${eventId}`;
     await admin`UPDATE private.event_change_notices SET next_attempt_at = now() + interval '1 day'
@@ -379,12 +377,12 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
     expect(await notices(eventId)).toHaveLength(0);
     expect(
       (await move(own, eventId, new Date(Date.now() + 40 * DAY))).notices
-    ).toBe(1);
+    ).toBe(0);
     const summary = await call("event_change_notice_summary", [own, eventId]);
     expect(summary).toMatchObject({
       code: "SUCCESS",
       reschedules: 1,
-      counts: { waiting: 1, sent: 0, failed: 0, skipped: 0 },
+      counts: { waiting: 0, sent: 0, failed: 0, skipped: 0 },
     });
     expect(
       (await call("event_change_notice_summary", [outsider, eventId])).code

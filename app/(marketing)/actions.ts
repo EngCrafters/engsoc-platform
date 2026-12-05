@@ -13,6 +13,7 @@
 import { headers } from "next/headers";
 import { resolveClientIp } from "@/lib/client-ip/server";
 import { registerForEvent } from "@/lib/registrations";
+import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 import type { RegisterActionState } from "./action-state";
 
 // The client address is a security input: it keys the database rate limiter.
@@ -82,5 +83,7 @@ export async function registerForEventAction(
   if (!result.ok) {
     return { status: "error", error: result.error };
   }
+  // An automatic confirmation or waitlist email may have been queued (ADR 0042).
+  scheduleEmailDispatch();
   return { status: "success", waitlisted: result.waitlisted === true };
 }

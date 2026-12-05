@@ -23,6 +23,7 @@ export function StudioLoader(props: {
   initialDesign: unknown;
   versions: StudioVersion[];
   committees: { id: string; name: string }[];
+  mediaOwners?: { value: string; label: string }[];
 }) {
   return <TemplateStudio {...props} />;
 }

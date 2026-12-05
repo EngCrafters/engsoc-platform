@@ -99,6 +99,33 @@ export const formatDate = (
   }).format(date);
 };
 
+/** The time of day in Muscat, e.g. "6:00 pm" or its Arabic form. */
+export const formatTime = (
+  iso: string | null | undefined,
+  lang: "en" | "ar"
+) => {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-OM" : "en-GB", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Muscat",
+  }).format(date);
+};
+
+const REGISTRATION_STATUS = {
+  confirmed: { en: "Confirmed", ar: "مؤكد" },
+  waitlisted: { en: "On the waitlist", ar: "في قائمة الانتظار" },
+} as const;
+
+/** A registration's status in words, or null for anything else. */
+export const statusLabel = (status: unknown, lang: "en" | "ar") =>
+  status === "confirmed" || status === "waitlisted"
+    ? REGISTRATION_STATUS[status][lang]
+    : null;
+
 export type CampaignDelivery = {
   email: string;
   name: string;
@@ -116,7 +143,11 @@ export type CampaignDelivery = {
 const str = (value: unknown) =>
   typeof value === "string" && value.trim() ? value : null;
 
-/** The field values of one campaign recipient, per language. */
+/**
+ * The field values of one campaign recipient, per language. An event email's context (ADR 0042)
+ * carries the event's current name, date, location and committee, the registration's status and,
+ * for a change notice, the previous date or location.
+ */
 export function campaignValues(d: CampaignDelivery): {
   en: FieldValues;
   ar: FieldValues;
@@ -136,6 +167,7 @@ export function campaignValues(d: CampaignDelivery): {
       committeeName: str(c.committeeName),
       teamName: str(c.teamName),
       eventDate: formatDate(str(c.eventDate), "en"),
+      ...eventValues(c, "en"),
     },
     ar: {
       ...base,
@@ -144,7 +176,22 @@ export function campaignValues(d: CampaignDelivery): {
       committeeName: str(c.committeeNameAr) ?? str(c.committeeName),
       teamName: str(c.teamNameAr) ?? str(c.teamName),
       eventDate: formatDate(str(c.eventDate), "ar"),
+      ...eventValues(c, "ar"),
     },
+  };
+}
+
+function eventValues(
+  c: Record<string, unknown>,
+  lang: "en" | "ar"
+): FieldValues {
+  return {
+    eventTime: formatTime(str(c.eventDate), lang),
+    eventLocation: str(c.eventLocation),
+    registrationStatus: statusLabel(c.registrationStatus, lang),
+    previousEventDate: formatDate(str(c.previousEventDate), lang),
+    previousEventTime: formatTime(str(c.previousEventDate), lang),
+    previousEventLocation: str(c.previousEventLocation),
   };
 }
 

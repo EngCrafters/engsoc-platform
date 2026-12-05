@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import postgres from "postgres";
 
-// Migration 0044 (ADR 0035) through both real apps, the real database and the synthetic Auth
-// service: an organizer moves an event that has registrations, participants are told once, and the
+// Migrations 0044 and 0052 (ADR 0035, ADR 0042) through both real apps, the real database and the
+// synthetic Auth service: an organizer moves an event that has registrations, chooses to email the
+// participants after previewing who receives it, they are told once, and the
 // website shows the new date; then a committee's Chief and Assistant Chief use the Email Centre for
 // their committee only, while a society-wide viewer reads without changing anything. With
 // EVENT_FLOW_EMAIL=test messages go to the recording test adapter; otherwise sending stays off.
@@ -75,7 +76,7 @@ test("an organizer moves an event with registrations; participants are told once
     const before =
       await db`SELECT * FROM public.registrations WHERE event_id = ${event} ORDER BY id`;
 
-    // 1. The date is editable with registrations, and the form says who will be told.
+    // 1. The date is editable with registrations, and the form says the organizer will choose.
     const context = await browser.newContext();
     contexts.push(context);
     const manager = await context.newPage();
@@ -85,7 +86,7 @@ test("an organizer moves an event with registrations; participants are told once
     await expect(date).toBeEditable();
     await expect(
       manager.getByText(
-        /The 2 confirmed and waitlisted participants are emailed the new date/
+        /you choose whether to email the 2 confirmed and waitlisted participants/
       )
     ).toBeVisible();
     await expect(
@@ -94,10 +95,44 @@ test("an organizer moves an event with registrations; participants are told once
       )
     ).toHaveCount(0);
 
-    // 2. Move it a week later and save.
+    // 2. Move it a week later: the dialog shows the change and who would be emailed (ADR 0042),
+    // and nothing is saved until the organizer confirms.
     const moved = new Date(original.getTime() + 7 * 86_400_000);
     await date.fill(muscatInput(moved));
     await manager.getByRole("button", { name: "Save changes" }).click();
+    const dialog = manager.getByRole("dialog", { name: "Save the new date?" });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText("2 confirmed and waitlisted registrations")
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("switch", {
+        name: "Email participants about this change",
+      })
+    ).toBeChecked();
+    expect(
+      (
+        await db`SELECT event_date FROM public.events WHERE id = ${event}`
+      )[0].event_date.getTime()
+    ).toBe(original.getTime());
+    await expect(
+      dialog.getByRole("button", { name: "Save and email", exact: true })
+    ).toBeDisabled();
+    await dialog
+      .getByRole("button", { name: "Preview recipients and email" })
+      .click();
+    await expect(
+      dialog.getByText(/^2 people will receive this email\.$/)
+    ).toBeVisible({ timeout: 30_000 });
+    await dialog
+      .getByRole("button", { name: /^Save and email 2 people$/ })
+      .click();
+    await expect(
+      manager.getByText("Participants are being notified")
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      manager.getByText(/The notice is queued for 2 people\./)
+    ).toBeVisible();
     await expect
       .poll(
         async () =>
@@ -111,41 +146,44 @@ test("an organizer moves an event with registrations; participants are told once
     expect(
       await db`SELECT * FROM public.registrations WHERE event_id = ${event} ORDER BY id`
     ).toEqual(before);
-    const notices =
-      await db`SELECT email, status, previous_date FROM private.event_change_notices WHERE event_id = ${event}`;
-    expect(notices.map((n) => n.email).sort()).toEqual(
-      ["reschedule-guest@example.test", "waitlist-member@example.test"].sort()
-    );
-    for (const n of notices)
-      expect(n.previous_date.getTime()).toBe(original.getTime());
+    // One event email through the Email Centre's delivery: the member and the guest (by registration).
+    const campaigns =
+      await db`SELECT id, event_kind FROM private.email_campaigns WHERE event_id = ${event}`;
+    expect(campaigns.map((c) => c.event_kind)).toEqual(["date_changed"]);
+    await expect
+      .poll(
+        async () =>
+          (
+            await db`SELECT member_id, registration_id FROM private.email_deliveries WHERE campaign_id = ${campaigns[0].id}`
+          )
+            .map((d) => (d.member_id ? "member" : "guest"))
+            .sort(),
+        { timeout: 30_000 }
+      )
+      .toEqual(["guest", "member"]);
+    // The fixed ADR 0035 notice is no longer queued; the move is still audited.
+    expect(
+      await db`SELECT id FROM private.event_change_notices WHERE event_id = ${event}`
+    ).toHaveLength(0);
     const [audit] =
       await db`SELECT changes FROM private.uc02_audit WHERE event_id = ${event} AND action = 'event.rescheduled'`;
-    expect(audit.changes).toMatchObject({ registrations: 2, notices: 2 });
+    expect(audit.changes).toMatchObject({ registrations: 2, notices: 0 });
 
-    // 3. The event page reports the notices; with the test adapter they are sent exactly once.
-    await open(manager, `${CORE}/admin/events/${event}`);
-    await expect(manager.getByText("Date changed once")).toBeVisible();
-    if (SENDING) {
-      await expect
-        .poll(
-          () =>
-            outbox().filter((m) =>
-              m.subject.startsWith("New date: Synthetic Rescheduled Workshop")
-            ).length,
-          { timeout: 60_000 }
-        )
-        .toBe(2);
-      const sent = outbox().filter((m) =>
-        m.subject.startsWith("New date: Synthetic Rescheduled Workshop")
+    // 3. With the test adapter each participant receives it exactly once; otherwise it waits.
+    const ours = () =>
+      outbox().filter((m) =>
+        String(m.subject).includes("Synthetic Rescheduled Workshop")
       );
+    if (SENDING) {
+      await expect.poll(() => ours().length, { timeout: 60_000 }).toBe(2);
+      const sent = ours();
       expect(new Set(sent.map((m) => m.to)).size).toBe(2);
       expect(sent[0].text).toContain("Your registration is kept");
-      expect(sent[0].text).toContain(`/events/${event}`);
-      await open(manager, `${CORE}/admin/events/${event}`);
-      await expect(manager.getByText(/2 sent/)).toBeVisible();
     } else {
       await expect(
-        manager.getByText(/notices wait until a provider is configured/)
+        manager.getByText(
+          /Email sending is turned off here, so it stays queued/
+        )
       ).toBeVisible();
     }
 
@@ -250,7 +288,7 @@ test("a committee's Chief and Assistant Chief write for their committee only; a 
     ).toHaveCount(0);
     await expect(
       chief.getByText(
-        `${committeeCount} eligible member${committeeCount === 1 ? "" : "s"}, each sent an individual message.`
+        `${committeeCount} selected of ${committeeCount} listed; each receives an individual message.`
       )
     ).toBeVisible();
     await expect(

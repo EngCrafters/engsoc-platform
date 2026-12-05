@@ -2,8 +2,11 @@
 
 The Email Centre ([ADR 0028](../adr/0028-email-centre.md)) sends through Resend
 ([ADR 0040](../adr/0040-resend-email-delivery.md)) once it is configured. The same transport sends
-certificate emails ([ADR 0033](../adr/0033-certificate-management.md)) and the notices of a new
-event date ([ADR 0035](../adr/0035-rescheduling-and-email-centre-permissions.md)). Until the
+certificate emails ([ADR 0033](../adr/0033-certificate-management.md)) and event emails
+([ADR 0042](../adr/0042-event-communications.md): date and location notices, reminders,
+confirmations and announcements, sent from each event's Communications tab as campaigns with an
+event), and drains the notices of a new date queued before migration 0052
+([ADR 0035](../adr/0035-rescheduling-and-email-centre-permissions.md)). Until the
 configuration is complete, holders of the Email Centre's permissions can build audiences, write and
 preview messages, and keep drafts and templates; the send and test buttons stay disabled and the
 page names what is missing. Supabase Auth's own email (Resend SMTP,
@@ -11,19 +14,19 @@ page names what is missing. Supabase Auth's own email (Resend SMTP,
 
 ## What exists
 
-| Piece                 | Where                                                                                                                                                                                                                                           |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Database              | Migrations `0036_email_centre`, `0050_email_provider_delivery` (send ledger, pause, events, status) and `0051_email_template_studio` (designed templates, versions, images, event recipients)                                                   |
-| Audience and dispatch | `private.email_audience_members`, `email_claim_deliveries`, `email_complete_delivery`                                                                                                                                                           |
-| Message format        | [`lib/email/format.ts`](../../lib/email/format.ts): escaped HTML and plain text                                                                                                                                                                 |
-| Designed templates    | [`lib/email/design.ts`](../../lib/email/design.ts) (the block document and its table-based, inline-styled renderer), [`render.ts`](../../lib/email/render.ts) (campaign values), [`certificate-email.ts`](../../lib/email/certificate-email.ts) |
-| Template images       | [`lib/email/images.ts`](../../lib/email/images.ts); public `GET /v1/email/images/{id}`                                                                                                                                                          |
-| Transport             | [`lib/email/transport.ts`](../../lib/email/transport.ts) (configuration), [`resend.ts`](../../lib/email/resend.ts)                                                                                                                              |
-| Daily budget          | [`lib/email/limits.ts`](../../lib/email/limits.ts): `SendWindow`, shared by every sender                                                                                                                                                        |
-| Batches               | [`lib/email/dispatch.ts`](../../lib/email/dispatch.ts): 25 per batch, 120 s lease                                                                                                                                                               |
-| Scheduler entries     | `GET`/`POST /v1/internal/email-dispatch` and `/v1/internal/certificates-dispatch` (bearer secret)                                                                                                                                               |
-| Delivery reports      | `POST /v1/email/webhooks/resend` (signed)                                                                                                                                                                                                       |
-| Unsubscribe           | `GET`/`POST /v1/email/unsubscribe?token=` and the website profile switch                                                                                                                                                                        |
+| Piece                 | Where                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database              | Migrations `0036_email_centre`, `0050_email_provider_delivery` (send ledger, pause, events, status) `0051_email_template_studio` (designed templates, versions, images, event recipients) `0052_event_communications` (event emails, reminder rules, retries) and `0053_media_library` (media library, recipient selection, certificate delivery state) |
+| Audience and dispatch | `private.email_audience_members`, `email_claim_deliveries`, `email_complete_delivery`                                                                                                                                                                                                                                                                   |
+| Message format        | [`lib/email/format.ts`](../../lib/email/format.ts): escaped HTML and plain text                                                                                                                                                                                                                                                                         |
+| Designed templates    | [`lib/email/design.ts`](../../lib/email/design.ts) (the block document and its table-based, inline-styled renderer), [`render.ts`](../../lib/email/render.ts) (campaign values), [`certificate-email.ts`](../../lib/email/certificate-email.ts)                                                                                                         |
+| Template images       | [`lib/email/images.ts`](../../lib/email/images.ts); public `GET /v1/email/images/{id}`                                                                                                                                                                                                                                                                  |
+| Transport             | [`lib/email/transport.ts`](../../lib/email/transport.ts) (configuration), [`resend.ts`](../../lib/email/resend.ts)                                                                                                                                                                                                                                      |
+| Daily budget          | [`lib/email/limits.ts`](../../lib/email/limits.ts): `SendWindow`, shared by every sender                                                                                                                                                                                                                                                                |
+| Batches               | [`lib/email/dispatch.ts`](../../lib/email/dispatch.ts): 25 per batch, 120 s lease                                                                                                                                                                                                                                                                       |
+| Scheduler entries     | `GET`/`POST /v1/internal/email-dispatch` and `/v1/internal/certificates-dispatch` (bearer secret)                                                                                                                                                                                                                                                       |
+| Delivery reports      | `POST /v1/email/webhooks/resend` (signed)                                                                                                                                                                                                                                                                                                               |
+| Unsubscribe           | `GET`/`POST /v1/email/unsubscribe?token=` and the website profile switch                                                                                                                                                                                                                                                                                |
 
 ## How sending behaves
 
@@ -58,15 +61,30 @@ page names what is missing. Supabase Auth's own email (Resend SMTP,
   registered, attended, registered but did not attend, open-attendance participants, or all of
   them. No search term is needed; add or remove individuals; the count is resolved again by the
   server when queuing. A committee's message may use only its own events.
-- **Images** load from `APP_ORIGIN`: without it, designed emails go without images. An uploaded
-  image is public by its random link and is never deleted, because sent emails keep showing it.
+- **Studio (ADR 0043).** Drag elements, sections, fields and images from the left panel onto the
+  email, or click them; drag blocks to reorder them or move them to another section; select a
+  block, a section or the email to edit it on the right. "Both" shows the shared header once, the
+  English body, the Arabic body right to left, and the shared footer once, exactly as sent.
+- **Images** come from the shared media library (Administration → Storage & media, or the Images
+  tab and the image picker in the studio). Library images are public files in Vercel Blob, linked
+  by their address; built-in logos and images uploaded before the library load from `APP_ORIGIN`
+  (without it, those are left out). An image a template, a waiting email or an issued certificate
+  uses cannot be deleted; one that only older versions used can be, and then disappears from the
+  emails that showed it.
+- **Recipients.** The list shows everyone the filters match with a checkbox. By default everyone
+  matching is selected and unticking leaves a person out; "Clear (tick people one by one)" sends
+  only to those ticked (up to 500), and "Select all matching" goes back. The filters, the event
+  filters and the search work together without a search term; "Show" lists everyone, the final
+  recipients or those left out. The count is the database's own, and queuing checks it again.
 - **Republishing** a template does not change drafts already using it: save the draft again to pick
   up the new version. Queued campaigns keep the version they were queued with.
-- **Certificates.** With _Profile and email_ delivery, holders of `certificates.email_templates`
-  choose a published template (the default certificate email otherwise) and preview it with the
+- **Certificates.** _Profile and email_ delivery needs `certificates.email_send`; holders of
+  `certificates.email_templates` choose a published template (the default certificate email otherwise) and preview it with the
   first recipient. A failed certificate email is retried from the issued certificate, or for every
   failed email on the page, with `certificates.email_retry`: the certificate is not issued again,
-  and the email gets a new link.
+  and the email gets a new link. Each certificate shows its email's state: waiting, sent (accepted
+  by the provider), delivered (reported by Resend's webhook) or failed (including bounces and
+  complaints).
 
 ## Going live
 

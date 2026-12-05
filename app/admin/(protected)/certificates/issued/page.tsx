@@ -4,7 +4,7 @@ import { canAny } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/admin-events/types";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import {
-  EMAIL_LABELS,
+  emailLabel,
   KIND_LABELS,
   STATUS_LABELS,
   STATUS_TONE,
@@ -194,7 +194,9 @@ export default async function IssuedPage({
                     {STATUS_LABELS[r.status]}
                   </span>
                 </td>
-                <td className="p-3 text-xs">{EMAIL_LABELS[r.emailStatus]}</td>
+                <td className="p-3 text-xs">
+                  {emailLabel(r.emailStatus, r.emailDeliveredAt)}
+                </td>
                 <td className="whitespace-nowrap p-3 text-xs">
                   {format(r.issuedAt)}
                 </td>

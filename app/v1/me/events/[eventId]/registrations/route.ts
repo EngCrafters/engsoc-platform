@@ -5,6 +5,7 @@ import {
   memberResult,
 } from "@/lib/event-management/api";
 import { registerMember } from "@/lib/event-management/server";
+import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 import { isUuid } from "@/lib/admin-events/types";
 import { json, problem, readJsonBody } from "@/lib/api/http";
 export const dynamic = "force-dynamic";
@@ -42,7 +43,9 @@ export async function POST(
       eventId,
       String(value.intent)
     );
-    if (["SUCCESS", "WAITLISTED"].includes(result.code))
+    if (["SUCCESS", "WAITLISTED"].includes(result.code)) {
+      // An automatic confirmation or waitlist email may have been queued (ADR 0042).
+      scheduleEmailDispatch();
       return json(
         {
           data: {
@@ -56,6 +59,7 @@ export async function POST(
           headers: auth.cors,
         }
       );
+    }
     return memberResult(result, auth.requestId!, auth.cors!);
   } catch (error) {
     logServerError("member_registration_failed", error, auth.requestId);

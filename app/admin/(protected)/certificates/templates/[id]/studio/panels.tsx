@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -12,6 +13,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  MediaGrid,
+  MediaPickerDialog,
+  type UploadOwner,
+} from "@/components/admin/media/media-picker";
+import type { PickedImage } from "@/lib/media/types";
 import {
   FIELDS,
   FONTS,
@@ -166,6 +173,7 @@ export function elementLabel(e: DesignElement) {
   if (e.name) return e.name;
   if (e.type === "text") return e.text.slice(0, 40) || "Text";
   if (e.type === "image") return LOGOS[e.src].label;
+  if (e.type === "media") return "Image";
   return {
     rect: "Rectangle",
     ellipse: "Ellipse",
@@ -376,6 +384,7 @@ export function Properties({
   onDelete,
   onOrder,
   disabled,
+  mediaOwners = [],
 }: {
   element: DesignElement;
   onPatch: (patch: Partial<DesignElement>) => void;
@@ -383,7 +392,9 @@ export function Properties({
   onDelete: () => void;
   onOrder: (to: "front" | "back" | "up" | "down") => void;
   disabled: boolean;
+  mediaOwners?: UploadOwner[];
 }) {
+  const [replacing, setReplacing] = useState(false);
   const e = element;
   const p = (patch: Record<string, unknown>) =>
     onPatch(patch as Partial<DesignElement>);
@@ -571,6 +582,44 @@ export function Properties({
           </div>
         </>
       )}
+      {e.type === "media" && (
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium">Library image</span>
+          <div className="flex h-24 items-center justify-center rounded-md border bg-[repeating-conic-gradient(#e5e7eb_0_25%,#fff_0_50%)] bg-[length:12px_12px] p-1">
+            {/* eslint-disable-next-line @next/next/no-img-element -- the chosen image */}
+            <img
+              src={e.asset.url}
+              alt=""
+              className="max-h-full max-w-full object-contain"
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={d}
+            onClick={() => setReplacing(true)}
+          >
+            Replace image
+          </Button>
+          <MediaPickerDialog
+            open={replacing}
+            onClose={() => setReplacing(false)}
+            owners={mediaOwners}
+            showBuiltIn={false}
+            printable
+            title="Replace the image"
+            onInsert={(picked) => {
+              if (picked.kind !== "asset") return;
+              const a = picked.asset;
+              p({
+                asset: { id: a.id, url: a.url },
+                height: (e.width * a.height) / a.width,
+              });
+            }}
+          />
+        </div>
+      )}
       {e.type === "image" && (
         <div className="grid gap-1">
           <Label htmlFor="el-logo" className="text-xs">
@@ -626,7 +675,9 @@ export function Properties({
               p(
                 e.type === "image"
                   ? { width: v, height: v / LOGOS[e.src].ratio }
-                  : { width: v }
+                  : e.type === "media"
+                    ? { width: v, height: (v * e.height) / e.width }
+                    : { width: v }
               )
             }
             disabled={d}
@@ -837,17 +888,16 @@ export function PageSettings({
   design,
   onPage,
   onBackground,
-  onUpload,
-  uploading,
   disabled,
+  mediaOwners = [],
 }: {
   design: Design;
   onPage: (orientation: "landscape" | "portrait") => void;
   onBackground: (patch: Partial<Background>) => void;
-  onUpload: (file: File) => void;
-  uploading: boolean;
   disabled: boolean;
+  mediaOwners?: UploadOwner[];
 }) {
+  const [picking, setPicking] = useState(false);
   const bg = design.background;
   return (
     <div className="grid gap-3">
@@ -930,29 +980,37 @@ export function PageSettings({
       <div className="grid gap-1.5 rounded-md border p-2">
         <span className="text-xs font-medium">Background image</span>
         <p className="text-[11px] text-muted-foreground">
-          Use a design made in Canva, PowerPoint or elsewhere: export it as PNG
-          or JPEG (a PDF can be exported to an image first), then place the
-          fields on top. It is stored with this template only.
+          Use a design made in Canva, PowerPoint or elsewhere: export it as PNG,
+          JPEG or WebP, add it to the media library (in the picker), then place
+          the fields on top.
         </p>
-        <label className="text-xs">
-          <span className="sr-only">Upload a background image</span>
-          <input
-            type="file"
-            accept="image/png,image/jpeg"
-            disabled={disabled || uploading}
-            onChange={(ev) => {
-              const file = ev.target.files?.[0];
-              if (file) onUpload(file);
-              ev.target.value = "";
-            }}
-          />
-        </label>
-        {uploading && (
-          <p className="text-xs text-muted-foreground" role="status">
-            Uploading…
-          </p>
-        )}
-        {bg.imageKey && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => setPicking(true)}
+        >
+          {bg.imageKey || bg.imageAsset
+            ? "Change background image"
+            : "Choose a background image"}
+        </Button>
+        <MediaPickerDialog
+          open={picking}
+          onClose={() => setPicking(false)}
+          owners={mediaOwners}
+          showBuiltIn={false}
+          printable
+          title="Choose a background image"
+          onInsert={(picked) => {
+            if (picked.kind !== "asset") return;
+            onBackground({
+              imageKey: null,
+              imageAsset: { id: picked.asset.id, url: picked.asset.url },
+            });
+          }}
+        />
+        {(bg.imageKey || bg.imageAsset) && (
           <>
             <select
               aria-label="Background fit"
@@ -974,13 +1032,40 @@ export function PageSettings({
               size="sm"
               variant="outline"
               disabled={disabled}
-              onClick={() => onBackground({ imageKey: null })}
+              onClick={() => onBackground({ imageKey: null, imageAsset: null })}
             >
               Remove background image
             </Button>
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The media library in the studio's side panel: drag an image onto the certificate, or click it. */
+export function MediaPalette({
+  onAdd,
+  owners,
+  disabled,
+}: {
+  onAdd: (image: PickedImage) => void;
+  owners: UploadOwner[];
+  disabled: boolean;
+}) {
+  return (
+    <div className="grid gap-2">
+      <p className="text-xs text-muted-foreground">
+        Logos, photos, frames, signatures and graphics from the shared media
+        library. Drag one onto the certificate, or click it to add it in the
+        middle; then move, resize, rotate and layer it like any element.
+      </p>
+      <MediaGrid
+        compact
+        printable
+        owners={disabled ? [] : owners}
+        onPick={disabled ? undefined : onAdd}
+      />
     </div>
   );
 }

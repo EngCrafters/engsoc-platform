@@ -7,6 +7,7 @@ import {
   CircleUserRound,
   Crown,
   IdCard,
+  Images,
   LayoutDashboard,
   Mail,
   Shield,
@@ -76,6 +77,12 @@ export const adminNavigation = {
     },
     // ADR 0039: Statistics Management — إدارة الإحصائيات.
     { href: "/admin/statistics", label: "Statistics", icon: ChartColumn },
+    // ADR 0043: the shared media library and its storage limits.
+    {
+      href: "/admin/administration/media",
+      label: "Storage & media",
+      icon: Images,
+    },
   ],
 } as const;
 
@@ -151,6 +158,11 @@ export function adminBreadcrumbs(pathname: string): AdminBreadcrumb[] {
       { label: "Communications" },
       { label: "Email Centre", href: "/admin/communications/email" },
       { label: "Message" },
+    ];
+  if (pathname === "/admin/administration/media")
+    return [
+      { label: "Administration", href: "/admin/administration" },
+      { label: "Storage & media" },
     ];
   for (const [section, label, item] of [
     ["committees", "Committees", "Committee"],
@@ -288,6 +300,13 @@ const NAV_PERMISSION: Record<string, PermissionKey[]> = {
   "/admin/access": ["accounts.view"],
   "/admin/administration/permissions": ["permissions.manage"],
   "/admin/statistics": ["statistics.view", "statistics.manage"],
+  "/admin/administration/media": [
+    "media.view",
+    "media.upload",
+    "media.edit",
+    "media.delete",
+    "media.settings",
+  ],
 };
 
 export function dashboardNav(manager: {

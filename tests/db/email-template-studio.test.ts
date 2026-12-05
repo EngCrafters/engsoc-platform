@@ -84,7 +84,7 @@ describe("email template studio (0051, real restricted roles)", () => {
     expect(missing).toBe(0);
     expect(
       (await runtime`SELECT private.core_schema_version() AS v`)[0].v
-    ).toBe(51);
+    ).toBeGreaterThanOrEqual(51);
   });
 
   it("creates, saves, publishes, restores, duplicates and archives templates within their owner's permissions", async () => {
@@ -278,8 +278,32 @@ describe("email template studio (0051, real restricted roles)", () => {
   });
 
   it("registers images for a template's owner and serves only registered ones", async () => {
+    // Since 0053 (ADR 0043) new images go through the media library: Core can no longer register
+    // email images or list them, only serve those registered before. The rules are checked as
+    // the routine owner.
     const key = `email-images/${randomUUID()}.png`;
-    const image = await call("email_image_register", [
+    await expect(
+      call("email_image_register", [
+        f.managerId,
+        f.committeeId,
+        key,
+        "image/png",
+        600,
+        200,
+        1000,
+      ])
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      call("email_images_list", [f.managerId, f.committeeId])
+    ).rejects.toThrow(/permission denied/);
+    const owner = async (fn: string, values: unknown[]) =>
+      (
+        await admin.unsafe(
+          `SELECT private.${fn}(${values.map((_, i) => `$${i + 1}`).join(",")}) AS result`,
+          values as never[]
+        )
+      )[0].result as R;
+    const image = await owner("email_image_register", [
       f.managerId,
       f.committeeId,
       key,
@@ -299,7 +323,7 @@ describe("email template studio (0051, real restricted roles)", () => {
     );
     expect(
       (
-        await call("email_image_register", [
+        await owner("email_image_register", [
           f.otherManagerId,
           f.committeeId,
           `email-images/${randomUUID()}.png`,
@@ -312,7 +336,7 @@ describe("email template studio (0051, real restricted roles)", () => {
     ).toBe("FORBIDDEN");
     expect(
       (
-        await call("email_image_register", [
+        await owner("email_image_register", [
           f.managerId,
           f.committeeId,
           "../secret.png",

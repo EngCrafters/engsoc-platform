@@ -6,7 +6,8 @@ const state = vi.hoisted(() => ({
   writeLifecycleEvent: vi.fn(),
   redirect: vi.fn(),
   revalidatePath: vi.fn(),
-  scheduleChangeNotices: vi.fn(),
+  getAdminEvent: vi.fn(),
+  sendCommAction: vi.fn(),
 }));
 
 vi.mock("../lib/auth/manager", async () => {
@@ -21,11 +22,12 @@ vi.mock("../lib/auth/manager", async () => {
 vi.mock("../lib/admin-events/server", () => ({
   writeAdminEvent: state.writeAdminEvent,
   writeLifecycleEvent: state.writeLifecycleEvent,
+  getAdminEvent: state.getAdminEvent,
 }));
 vi.mock("next/navigation", () => ({ redirect: state.redirect }));
 vi.mock("next/cache", () => ({ revalidatePath: state.revalidatePath }));
-vi.mock("../lib/event-management/change-notices", () => ({
-  scheduleChangeNotices: state.scheduleChangeNotices,
+vi.mock("../app/admin/(protected)/events/[id]/communications/actions", () => ({
+  sendCommAction: state.sendCommAction,
 }));
 
 import {
@@ -65,23 +67,99 @@ describe("admin event actions", () => {
       throw new Error("redirect");
     });
     state.revalidatePath.mockReset();
-    state.scheduleChangeNotices.mockReset();
+    state.getAdminEvent.mockReset().mockResolvedValue({
+      id: EVENT,
+      eventDate: "2027-02-10T05:30:00.000Z",
+      location: "Innovation Lab",
+      coverImageKey: null,
+      phoneRequired: false,
+    });
+    state.sendCommAction.mockReset().mockResolvedValue({
+      code: "SUCCESS",
+      message: "",
+      recipients: 5,
+      excluded: 1,
+    });
   });
 
-  it("sends date change notices after the response only when a move queued some (ADR 0035)", async () => {
+  const EVENT = "33333333-3333-4333-8333-333333333333";
+  function editForm(notify?: string) {
+    const form = createForm();
+    form.delete("committeeId");
+    form.set("eventId", EVENT);
+    form.set("revision", "3");
+    if (notify !== undefined) form.set("notify", notify);
+    return form;
+  }
+  const notice = JSON.stringify({
+    kind: "date_changed",
+    templateId: "0e000000-0000-4000-8000-000000000101",
+    language: "both",
+    recipients: "registered",
+    requestKey: "44444444-4444-4444-8444-444444444444",
+  });
+
+  it("queues a change notice only after a successful save, and only when the organizer chose it (ADR 0042)", async () => {
+    // Creating never notifies anyone.
     await expect(saveEventAction(createForm())).rejects.toThrow("redirect");
-    expect(state.scheduleChangeNotices).not.toHaveBeenCalled();
-    state.writeAdminEvent.mockResolvedValue({
+    expect(state.sendCommAction).not.toHaveBeenCalled();
+    // A new date with a notice: saved first, then queued, and the result says so (no redirect).
+    const saved = await saveEventAction(editForm(notice));
+    expect(saved).toMatchObject({
       code: "SUCCESS",
-      eventId: "33333333-3333-4333-8333-333333333333",
-      revision: 4,
-      notices: 3,
+      notification: { code: "SUCCESS", recipients: 5, excluded: 1 },
     });
-    await expect(saveEventAction(createForm())).rejects.toThrow("redirect");
-    expect(state.scheduleChangeNotices).toHaveBeenCalledTimes(1);
-    state.writeAdminEvent.mockResolvedValue({ code: "CONFLICT", notices: 3 });
-    await saveEventAction(createForm());
-    expect(state.scheduleChangeNotices).toHaveBeenCalledTimes(1);
+    // Only the create above redirected.
+    expect(state.redirect).toHaveBeenCalledTimes(1);
+    expect(state.sendCommAction).toHaveBeenCalledWith(
+      EVENT,
+      expect.objectContaining({
+        kind: "date_changed",
+        draft: false,
+        sendAfter: null,
+      })
+    );
+    // Saved without a notice: nobody is emailed and the result says so.
+    expect(await saveEventAction(editForm("skip"))).toMatchObject({
+      notification: { code: "SKIPPED" },
+    });
+    expect(state.sendCommAction).toHaveBeenCalledTimes(1);
+    // A failed save sends nothing.
+    state.writeAdminEvent.mockResolvedValueOnce({ code: "CONFLICT" });
+    expect(await saveEventAction(editForm(notice))).toEqual({
+      code: "CONFLICT",
+    });
+    expect(state.sendCommAction).toHaveBeenCalledTimes(1);
+    // A notice that cannot be queued is reported; the save stands.
+    state.sendCommAction.mockResolvedValueOnce({
+      code: "NO_RECIPIENTS",
+      message: "Nobody to send to",
+    });
+    expect(await saveEventAction(editForm(notice))).toMatchObject({
+      code: "SUCCESS",
+      notification: { code: "NO_RECIPIENTS", message: "Nobody to send to" },
+    });
+    // Nothing moved: no notice, whatever the form says.
+    state.getAdminEvent.mockResolvedValueOnce({
+      id: EVENT,
+      eventDate: "2027-02-14T05:30:00.000Z",
+      location: "Innovation Lab",
+      coverImageKey: null,
+      phoneRequired: false,
+    });
+    expect(await saveEventAction(editForm(notice))).toMatchObject({
+      code: "SUCCESS",
+      notification: null,
+    });
+    // A location notice for a save that only moved the date is refused.
+    expect(
+      await saveEventAction(
+        editForm(
+          JSON.stringify({ ...JSON.parse(notice), kind: "location_changed" })
+        )
+      )
+    ).toMatchObject({ notification: { code: "VALIDATION_ERROR" } });
+    expect(state.sendCommAction).toHaveBeenCalledTimes(2);
   });
 
   it("denies a still-authenticated identity after its access is revoked", async () => {

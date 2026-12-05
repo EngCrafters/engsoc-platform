@@ -13,6 +13,9 @@ const CERTIFICATE_MESSAGES: Record<string, string> = {
     "Your account does not have the certificate permission this needs. Refresh the page; if it continues, ask an administrator.",
   NOT_FOUND:
     "This certificate record is no longer available. Refresh the page and try again.",
+  MEDIA_MISSING:
+    "An image in this design is no longer in the media library (or cannot be printed). Replace it and save again.",
+  MEDIA_UNAVAILABLE: "The media library could not be read. Try again.",
 };
 
 export function certificateErrorMessage(code: string | undefined): string {
@@ -57,10 +60,16 @@ export const DELIVERY_LABELS: Record<string, string> = {
 export const EMAIL_LABELS: Record<string, string> = {
   none: "No email",
   queued: "Email pending",
-  sent: "Email sent",
+  sent: "Email sent (provider accepted)",
   failed: "Email failed",
   skipped: "Email cancelled",
 };
+
+/** A certificate email's state in words: delivered once the provider confirms it (ADR 0043). */
+export const emailLabel = (status: string, deliveredAt?: string | null) =>
+  status === "sent" && deliveredAt
+    ? "Email delivered"
+    : (EMAIL_LABELS[status] ?? status);
 export const STATUS_TONE: Record<string, string> = {
   processing: "border-sky-600 text-sky-700 dark:text-sky-400",
   issued: "border-emerald-600 text-emerald-700 dark:text-emerald-400",

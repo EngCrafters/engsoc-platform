@@ -354,8 +354,11 @@ export function Composer({
   );
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
+  // ADR 0043: which rows the list shows (the exact final list is "selected").
+  const [show, setShow] = useState<"all" | "selected" | "unselected">("all");
   const [preview, setPreview] = useState<{
     count: number;
+    listed: number;
     matching: number;
     recipients: Recipient[];
   } | null>(null);
@@ -393,7 +396,13 @@ export function Composer({
   };
 
   // The server computes the audience; one request at a time, debounced.
-  const previewKey = JSON.stringify([audience, search, offset, committeeId]);
+  const previewKey = JSON.stringify([
+    audience,
+    search,
+    offset,
+    committeeId,
+    show,
+  ]);
   const loading = loadedKey !== previewKey;
   useEffect(() => {
     const ticket = ++request.current;
@@ -402,13 +411,17 @@ export function Composer({
         audience,
         search,
         offset,
-        committeeId
+        committeeId,
+        show
       );
       if (ticket !== request.current) return;
-      setLoadedKey(JSON.stringify([audience, search, offset, committeeId]));
+      setLoadedKey(
+        JSON.stringify([audience, search, offset, committeeId, show])
+      );
       if (result.code === "SUCCESS") {
         setPreview({
           count: result.count ?? 0,
+          listed: result.listed ?? 0,
           matching: result.matching ?? 0,
           recipients: result.recipients ?? [],
         });
@@ -416,7 +429,55 @@ export function Composer({
       } else setPreviewError(result.message);
     }, 350);
     return () => clearTimeout(timer);
-  }, [audience, search, offset, committeeId]);
+  }, [audience, search, offset, committeeId, show]);
+
+  // ADR 0043: ticking and unticking members. "Everyone matching" leaves out unticked members
+  // (exclude); "only those chosen" sends to ticked members only (include).
+  const chosenMode = audience.selection?.[0] === "chosen";
+  const tick = (r: Recipient, checked: boolean) => {
+    addName({ id: r.id, name: r.name, email: r.email });
+    setAudience((a) => {
+      const include = new Set(a.include ?? []);
+      const exclude = new Set(a.exclude ?? []);
+      if (a.selection?.[0] === "chosen") {
+        if (checked) include.add(r.id);
+        else include.delete(r.id);
+      } else if (checked) exclude.delete(r.id);
+      else {
+        exclude.add(r.id);
+        include.delete(r.id);
+      }
+      const next: Audience = {
+        ...a,
+        include: [...include],
+        exclude: [...exclude],
+      };
+      if (!next.include?.length) delete next.include;
+      if (!next.exclude?.length) delete next.exclude;
+      return next;
+    });
+    setDirty(true);
+  };
+  const selectAll = () => {
+    setAudience((a) => {
+      const next: Audience = { ...a };
+      delete next.selection;
+      delete next.exclude;
+      return next;
+    });
+    setDirty(true);
+    setOffset(0);
+  };
+  const clearAll = () => {
+    setAudience((a) => {
+      const next: Audience = { ...a, selection: ["chosen"] };
+      delete next.include;
+      delete next.exclude;
+      return next;
+    });
+    setDirty(true);
+    setOffset(0);
+  };
 
   const payload = { ...content, audience, committeeId, templateId };
   const needsEn = content.language !== "ar";
@@ -696,12 +757,48 @@ export function Composer({
             </CardTitle>
             <CardDescription aria-live="polite">
               {preview
-                ? `${preview.count} eligible member${preview.count === 1 ? "" : "s"}, each sent an individual message.`
+                ? `${preview.count} selected of ${preview.listed} listed; each receives an individual message.`
                 : "Counting…"}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">{summary}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={chosenMode ? "outline" : "secondary"}
+                onClick={selectAll}
+              >
+                Select all matching
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={chosenMode ? "secondary" : "outline"}
+                onClick={clearAll}
+              >
+                Clear (tick people one by one)
+              </Button>
+              <select
+                aria-label="Show"
+                className="h-8 rounded-md border bg-background px-2 text-xs"
+                value={show}
+                onChange={(e) => {
+                  setShow(e.target.value as typeof show);
+                  setOffset(0);
+                }}
+              >
+                <option value="all">Show everyone listed</option>
+                <option value="selected">Show the final recipients</option>
+                <option value="unselected">Show those left out</option>
+              </select>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {chosenMode
+                ? "Only the members you tick receive this email (up to 500). The filters help you find them."
+                : "Everyone the filters match receives it, except anyone you untick."}
+            </p>
             <div className="relative">
               <Search
                 aria-hidden="true"
@@ -734,6 +831,18 @@ export function Composer({
                     key={r.id}
                     className="flex items-center gap-2 px-3 py-1.5"
                   >
+                    <input
+                      type="checkbox"
+                      // At once, by the same rule as the database: everyone matching except the
+                      // unticked, or only those ticked one by one.
+                      checked={
+                        chosenMode
+                          ? (audience.include ?? []).includes(r.id)
+                          : !(audience.exclude ?? []).includes(r.id)
+                      }
+                      aria-label={`Send to ${r.name}`}
+                      onChange={(e) => tick(r, e.target.checked)}
+                    />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="font-medium">{r.name}</span>
                       <span className="text-xs break-all text-muted-foreground">
@@ -742,20 +851,6 @@ export function Composer({
                         {r.leader ? " · leader" : ""}
                       </span>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Leave out ${r.name}`}
-                      onClick={() => {
-                        addName({ id: r.id, name: r.name, email: r.email });
-                        setFilter("exclude", [
-                          ...new Set([...(audience.exclude ?? []), r.id]),
-                        ]);
-                      }}
-                    >
-                      Leave out
-                    </Button>
                   </li>
                 ))}
               </ul>

@@ -53,6 +53,8 @@ export type CertificateRow = {
   delivery: "profile" | "profile_email";
   emailStatus: "none" | "queued" | "sent" | "failed" | "skipped";
   emailError: string | null;
+  /** ADR 0043: when the provider reported delivery (sent emails only). */
+  emailDeliveredAt?: string | null;
   lastError: string | null;
   issuedAt: string | null;
   createdAt: string;

@@ -1,4 +1,5 @@
 "use server";
+import { normalizeCertificateMedia } from "@/lib/media/designs";
 import { getManagerContext } from "@/lib/auth/manager";
 import { canAny } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/admin-events/types";
@@ -31,11 +32,7 @@ import {
   DEFAULT_CERTIFICATE_VERSION,
   publishedTemplate,
 } from "@/lib/email/templates";
-import {
-  prepareBackground,
-  readBackground,
-  uploadBackground,
-} from "@/lib/certificates/storage";
+import { readBackground } from "@/lib/certificates/storage";
 
 // Certificate dashboard actions (ADR 0033). Each re-reads the signed-in person and validates its
 // input; the database decides every permission over the record's committee.
@@ -131,17 +128,20 @@ export async function saveTemplateAction(
     !clean
   )
     return fail("VALIDATION_ERROR");
-  return guarded("certificate_template_save_failed", () =>
-    db.templateSave(
+  return guarded("certificate_template_save_failed", async () => {
+    // Library images carry the library's own URLs (ADR 0043).
+    const checked = await normalizeCertificateMedia(actor.userId, clean);
+    if ("problem" in checked) return fail(checked.problem);
+    return db.templateSave(
       actor.userId,
       id,
       revision,
       name.trim(),
       description?.trim() || null,
       category,
-      clean
-    )
-  );
+      checked.design
+    );
+  });
 }
 
 export async function publishTemplateAction(id: string, revision: number) {
@@ -208,32 +208,6 @@ export async function loadVersionAction(
       design: loaded.code === "SUCCESS" ? loaded.design : null,
     };
   });
-}
-
-/** A template background: re-encoded, stored with the template (the database checks the key on save). */
-export async function uploadBackgroundAction(form: FormData): Promise<Result> {
-  const actor = await manager();
-  const file = form.get("file");
-  if (!actor || !(file instanceof File)) return fail("VALIDATION_ERROR");
-  if (
-    !canAny(actor, "certificates.design") &&
-    !canAny(actor, "certificates.global")
-  )
-    return fail("FORBIDDEN");
-  try {
-    const background = await prepareBackground(file);
-    await uploadBackground(background);
-    return { code: "SUCCESS", key: background.key };
-  } catch (error) {
-    const code =
-      error instanceof Error &&
-      ["INVALID_IMAGE", "IMAGE_UPLOAD_FAILED"].includes(error.message)
-        ? error.message
-        : "IMAGE_UPLOAD_FAILED";
-    if (code === "IMAGE_UPLOAD_FAILED")
-      logServerError("certificate_background_upload_failed", error);
-    return fail(code);
-  }
 }
 
 // ---------------------------------------------------------------------------------------------

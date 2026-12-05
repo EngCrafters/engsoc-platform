@@ -61,9 +61,24 @@ export const PERMISSION_KEYS = [
   // ADR 0041: certificate emails.
   "certificates.email_templates",
   "certificates.email_retry",
+  // ADR 0043: sending certificates by email.
+  "certificates.email_send",
   // ADR 0039: Statistics Management.
   "statistics.view",
   "statistics.manage",
+  // ADR 0042: event communications.
+  "events.comms_view",
+  "events.comms_send",
+  "events.comms_reminders",
+  "events.comms_templates",
+  "events.comms_history",
+  "events.comms_retry",
+  // ADR 0043: the shared media library.
+  "media.view",
+  "media.upload",
+  "media.edit",
+  "media.delete",
+  "media.settings",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -231,6 +246,8 @@ export const PERMISSION_AREAS = [
   ["communications", "Communications"],
   ["certificates", "Certificates"],
   ["statistics", "Public statistics"],
+  ["event_communications", "Event communications"],
+  ["media", "Storage and media"],
 ] as const;
 
 /** The catalog's labels (migration 0035); a database test keeps them identical. */
@@ -339,6 +356,39 @@ export const PERMISSION_INFO: Record<
     area: "statistics",
     label: "Manage public statistics",
   },
+  "events.comms_view": {
+    area: "event_communications",
+    label: "View event communications",
+  },
+  "events.comms_send": {
+    area: "event_communications",
+    label: "Send event emails",
+  },
+  "events.comms_reminders": {
+    area: "event_communications",
+    label: "Configure reminders",
+  },
+  "events.comms_templates": {
+    area: "event_communications",
+    label: "Choose event email templates",
+  },
+  "events.comms_history": {
+    area: "event_communications",
+    label: "Event delivery history",
+  },
+  "events.comms_retry": {
+    area: "event_communications",
+    label: "Retry failed event emails",
+  },
+  "certificates.email_send": {
+    area: "certificates",
+    label: "Send certificate emails",
+  },
+  "media.view": { area: "media", label: "View media" },
+  "media.upload": { area: "media", label: "Upload media" },
+  "media.edit": { area: "media", label: "Edit media details" },
+  "media.delete": { area: "media", label: "Delete media" },
+  "media.settings": { area: "media", label: "Storage settings" },
 };
 
 /** What the account page shows: plain data, safe to pass to client components. */
