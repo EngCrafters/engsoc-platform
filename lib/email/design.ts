@@ -3,6 +3,7 @@
 // text. Every value is escaped; links must be https or mailto (or a link field); colours must be
 // hex; unknown blocks are dropped. Pure: no I/O, so it is unit tested directly.
 
+import { MEDIA_FILE_URL } from "@/lib/media/types";
 import { safeHref } from "./format";
 
 export type Language = "en" | "ar";
@@ -13,6 +14,8 @@ export const LOGOS = {
   "engineering-society": "Engineering Society",
   "squ-horizontal": "Sultan Qaboos University",
   "squ-horizontal-white": "Sultan Qaboos University (white)",
+  "squ-vertical": "Sultan Qaboos University (vertical)",
+  "squ-vertical-white": "Sultan Qaboos University (vertical, white)",
   "squ-college-of-engineering": "SQU College of Engineering",
   "squ-college-of-engineering-white": "SQU College of Engineering (white)",
   "college-of-engineering-emblem": "College of Engineering emblem",
@@ -27,8 +30,18 @@ export const FONTS = {
 } as const;
 export type FontId = keyof typeof FONTS;
 
+/**
+ * A bundled logo, an image uploaded with the Template Studio before the media library (served by
+ * /v1/email/images/{id}), or a media library image (ADR 0043): its id and the URL of its web copy,
+ * which Core sets from the library when saving.
+ */
 export type ImageSource =
-  { kind: "logo"; logo: LogoId } | { kind: "upload"; id: string };
+  | { kind: "logo"; logo: LogoId }
+  | { kind: "upload"; id: string }
+  | { kind: "media"; id: string; url: string };
+
+/** A media library file (the same pattern as lib/media/types.ts MEDIA_FILE_URL). */
+export const MEDIA_URL = MEDIA_FILE_URL;
 
 export type Block =
   | {
@@ -100,7 +113,10 @@ export type Theme = {
 
 export type Design = { version: 1; theme: Theme; sections: Section[] };
 
-/** The dynamic fields (ADR 0041). `{{name}}` is kept as an alias of recipientName. */
+/**
+ * The dynamic fields (ADR 0041; the event time, location, registration status and previous values
+ * since ADR 0042). `{{name}}` is kept as an alias of recipientName.
+ */
 export const FIELDS = {
   recipientName: "Recipient's name",
   recipientEmail: "Recipient's email",
@@ -108,7 +124,13 @@ export const FIELDS = {
   teamName: "Team",
   eventName: "Event",
   eventDate: "Event date",
+  eventTime: "Event time",
+  eventLocation: "Event location",
   eventLink: "Event page link",
+  registrationStatus: "Registration status",
+  previousEventDate: "Previous event date",
+  previousEventTime: "Previous event time",
+  previousEventLocation: "Previous event location",
   projectName: "Project",
   projectDate: "Project date",
   certificateTitle: "Certificate title",
@@ -236,7 +258,13 @@ function block(value: unknown): Block | null {
           ? { kind: "logo", logo: s.logo as LogoId }
           : s.kind === "upload" && typeof s.id === "string" && UUID.test(s.id)
             ? { kind: "upload", id: s.id.toLowerCase() }
-            : null;
+            : s.kind === "media" &&
+                typeof s.id === "string" &&
+                UUID.test(s.id) &&
+                typeof s.url === "string" &&
+                MEDIA_URL.test(s.url)
+              ? { kind: "media", id: s.id.toLowerCase(), url: s.url }
+              : null;
       if (!src) return null;
       const url = text(b.url, LIMITS.url).trim();
       return {
@@ -382,7 +410,13 @@ export const SAMPLE_VALUES: Record<FieldKey, string> = {
   teamName: "Design Team",
   eventName: "Engineering Gathering",
   eventDate: "12 March 2027",
+  eventTime: "6:00 pm",
+  eventLocation: "College of Engineering, Hall 2",
   eventLink: "https://example.org/events/engineering-gathering",
+  registrationStatus: "Confirmed",
+  previousEventDate: "5 March 2027",
+  previousEventTime: "4:00 pm",
+  previousEventLocation: "Main Auditorium",
   projectName: "Solar Rover",
   projectDate: "May 2027",
   certificateTitle: "Certificate of Participation",
@@ -483,13 +517,50 @@ export type RenderOptions = {
   footerNote?: boolean;
 };
 
+/**
+ * One block as the email shows it (a table row of escaped, inline-styled HTML), for the studio's
+ * canvas: the same renderer as sending, so what is designed is what is sent.
+ */
+export function renderBlockRow(
+  block: Block,
+  lang: Language,
+  theme: Theme,
+  values: FieldValues,
+  assetOrigin: string | null
+): string {
+  return blockHtml(block, lang, theme, {
+    language: lang,
+    subject: "",
+    values,
+    valuesAr: values,
+    assetOrigin,
+    unsubscribeUrl: null,
+  });
+}
+
+/** Expanded sections (shared headers and footers resolved), for the studio's canvas. */
+export function expandSections(
+  design: Design,
+  shared: Record<string, Section[]> = {}
+) {
+  return expand(design, shared);
+}
+
+/** Blocks with no language of their own: shown once in a shared header or footer (ADR 0043). */
+const NEUTRAL = new Set<BlockType>(["image", "divider", "spacer"]);
+
 const alignFor = (a: Align | undefined, lang: Language) =>
   !a || a === "start" ? (lang === "ar" ? "right" : "left") : a;
 
-function imageUrl(src: ImageSource, origin: string) {
+/** Where an image is loaded from; null when it needs Core's origin and that is unknown. */
+export function imageUrl(src: ImageSource, origin: string | null) {
+  if (src.kind === "media" && src.url.startsWith("https://")) return src.url;
+  if (origin === null) return null;
   return src.kind === "logo"
     ? `${origin}/certificates/logos/${src.logo}.png`
-    : `${origin}/v1/email/images/${src.id}`;
+    : src.kind === "upload"
+      ? `${origin}/v1/email/images/${src.id}`
+      : `${origin}${src.url}`;
 }
 
 function blockHtml(
@@ -514,7 +585,10 @@ function blockHtml(
     case "text": {
       const content = b.text[lang].trim();
       if (!content) return "";
-      return `<tr><td dir="${dir}" style="padding:0 0 16px;text-align:${alignFor(b.align, lang)};font-family:${font};font-size:${b.size ?? theme.fontSize}px;line-height:1.65;font-weight:${b.weight ?? 400};color:${b.color ?? theme.textColor}">${inlineHtml(content, values, theme.linkColor)}</td></tr>`;
+      const inner = inlineHtml(content, values, theme.linkColor);
+      // A paragraph that is only an empty field (custom text left blank) leaves no gap.
+      if (!inner.replace(/<br>/g, "").trim()) return "";
+      return `<tr><td dir="${dir}" style="padding:0 0 16px;text-align:${alignFor(b.align, lang)};font-family:${font};font-size:${b.size ?? theme.fontSize}px;line-height:1.65;font-weight:${b.weight ?? 400};color:${b.color ?? theme.textColor}">${inner}</td></tr>`;
     }
     case "button": {
       const label = fillText(b.label[lang].trim(), values);
@@ -524,10 +598,11 @@ function blockHtml(
       return `<tr><td dir="${dir}" align="${a}" style="padding:4px 0 20px;text-align:${a}"><table role="presentation" cellspacing="0" cellpadding="0" border="0" style="display:inline-table;border-collapse:separate"><tr><td style="border-radius:${b.radius ?? 6}px;background:${b.background ?? "#1d4ed8"}"><a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 24px;font-family:${font};font-size:15px;font-weight:600;line-height:1.2;color:${b.color ?? "#ffffff"};text-decoration:none;border-radius:${b.radius ?? 6}px">${escapeHtml(label)}</a></td></tr></table></td></tr>`;
     }
     case "image": {
-      if (o.assetOrigin === null) return "";
+      const src = imageUrl(b.src, o.assetOrigin);
+      if (src === null) return "";
       const a = alignFor(b.align, lang);
       const width = Math.round((552 * (b.width ?? 40)) / 100);
-      const img = `<img src="${escapeHtml(imageUrl(b.src, o.assetOrigin))}" width="${width}" alt="${escapeHtml(fillText(b.alt[lang], values))}" style="display:inline-block;width:${width}px;max-width:100%;height:auto;border:0">`;
+      const img = `<img src="${escapeHtml(src)}" width="${width}" alt="${escapeHtml(fillText(b.alt[lang], values))}" style="display:inline-block;width:${width}px;max-width:100%;height:auto;border:0">`;
       const href = b.url ? resolveLink(b.url, values) : null;
       return `<tr><td align="${a}" style="padding:0 0 16px;text-align:${a}">${href ? `<a href="${escapeHtml(href)}">${img}</a>` : img}</td></tr>`;
     }
@@ -556,7 +631,7 @@ function blockText(b: Block, lang: Language, values: FieldValues): string {
   }
 }
 
-type Expanded = {
+export type Expanded = {
   role: "header" | "body" | "footer";
   background?: string;
   padding: number;
@@ -605,27 +680,33 @@ export function renderDesign(
   const sections = expand(design, o.shared);
   const rows: string[] = [];
   const texts: string[] = [];
+  const valuesOf = (lang: Language) =>
+    lang === "ar" && o.valuesAr ? o.valuesAr : o.values;
+  // A shared header or footer in both languages (ADR 0043) appears once: its images, dividers and
+  // spacers once, and each text, heading and button in English then Arabic, each in its
+  // direction. A body section is rendered for one language at a time.
   const sectionRows = (s: Expanded, list: Language[]) => {
-    const inner = list
-      .map((lang) => s.blocks.map((b) => blockHtml(b, lang, theme, o)).join(""))
+    const inner = s.blocks
+      .map((b) =>
+        NEUTRAL.has(b.type)
+          ? blockHtml(b, list[0], theme, o)
+          : list.map((lang) => blockHtml(b, lang, theme, o)).join("")
+      )
       .join("");
     if (!inner) return;
     rows.push(
       `<tr><td style="padding:${s.padding}px;background:${s.background ?? theme.contentBackground}"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${inner}</table></td></tr>`
     );
-    for (const lang of list)
-      texts.push(
-        s.blocks
-          .map((b) =>
-            blockText(
-              b,
-              lang,
-              lang === "ar" && o.valuesAr ? o.valuesAr : o.values
-            )
-          )
-          .filter(Boolean)
-          .join("\n\n")
-      );
+    texts.push(
+      s.blocks
+        .flatMap((b) =>
+          NEUTRAL.has(b.type)
+            ? [blockText(b, list[0], valuesOf(list[0]))]
+            : list.map((lang) => blockText(b, lang, valuesOf(lang)))
+        )
+        .filter(Boolean)
+        .join("\n\n")
+    );
   };
   for (const s of sections.filter((x) => x.role === "header"))
     sectionRows(s, langs);

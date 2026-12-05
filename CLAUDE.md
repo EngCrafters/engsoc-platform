@@ -137,6 +137,28 @@ Every member, event, and project is a permanent record. Full explanation:
   backfilled from the closest existing ones. Implemented and tested locally;
   0051 applied to staging on 2026-12-04 with the owner's authorization;
   production, and deploying, need the owner's approval.
+- **Event communications** (owner request, 2026-12-05): ADR 0042, migration 0052. Each event's Communications tab: twelve kinds of email from published
+  templates, send now, schedule or draft with a preview of the real
+  recipients, reminder rules, automatic confirmation, waitlist and promotion
+  emails (off until turned on), and a history with delivery states and
+  retries that never email anyone twice. A new date or location asks whether
+  to notify and reports what was queued; moves no longer queue the ADR 0035
+  notice. Six `events.comms_*` permissions backfilled from
+  `registrations.view` and `events.edit`. Implemented and tested locally;
+  applied to staging on 2026-12-05 with the owner's authorization;
+  production needs the owner's approval.
+- **Visual email studio, shared media library and certificate email delivery**
+  (Development Cycle 5, owner request, 2026-12-05): ADR 0043, migration 0053
+  (after 0052). A drag-and-drop Template Studio (palette, live canvas,
+  properties) with a bilingual layout (shared header, English body, Arabic
+  body, shared footer); one media library for emails and certificates, files
+  in Vercel Blob and metadata in Postgres, with the application's own storage
+  limits and a Storage & media dashboard; library images in the Certificate
+  Studio; checkbox recipient selection in the Email Centre; certificate email
+  delivery states and `certificates.email_send`. Six permissions backfilled
+  from the closest existing ones. Implemented and tested locally; applied to
+  staging on 2026-12-05 after 0052 with the owner's authorization; no Blob
+  store connected yet; production needs the owner's approval.
 
 ## Current build decision: event registration without member accounts
 

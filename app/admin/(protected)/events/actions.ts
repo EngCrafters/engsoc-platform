@@ -11,7 +11,7 @@ import {
   type LifecycleOperation,
 } from "@/lib/admin-events/server";
 import { isUuid } from "@/lib/admin-events/types";
-import { scheduleChangeNotices } from "@/lib/event-management/change-notices";
+import { sendCommAction } from "./[id]/communications/actions";
 import {
   prepareCover,
   uploadCover,
@@ -47,6 +47,7 @@ export async function saveEventAction(form: FormData) {
       "phoneRequired",
       "cover",
       "removeCover",
+      "notify",
     ].some((key) => form.getAll(key).length > 1)
   )
     return { code: "VALIDATION_ERROR" };
@@ -90,9 +91,10 @@ export async function saveEventAction(form: FormData) {
   )
     return { code: "VALIDATION_ERROR" };
   let oldKey: string | null = null;
+  let previous: Awaited<ReturnType<typeof getAdminEvent>> = null;
   if (id) {
     try {
-      const previous = await getAdminEvent(manager.userId, id);
+      previous = await getAdminEvent(manager.userId, id);
       if (!previous) return { code: "NOT_FOUND" };
       oldKey = previous.coverImageKey ?? null;
       if (phoneSetting === null)
@@ -161,17 +163,68 @@ export async function saveEventAction(form: FormData) {
   if (result.code !== "SUCCESS" && uploadedKey) await removeCover(uploadedKey);
   if (result.code === "SUCCESS" && oldKey && oldKey !== key)
     await removeCover(oldKey);
-  // A new date queued notices for its participants (ADR 0035): send them after this response.
-  if (
-    result.code === "SUCCESS" &&
-    "notices" in result &&
-    Number(result.notices) > 0
-  )
-    scheduleChangeNotices();
-  if (result.code === "SUCCESS" && result.eventId)
+  if (result.code === "SUCCESS" && !id && result.eventId)
     redirect(`/admin/events/${result.eventId}`);
-  if (result.code === "SUCCESS" && id) revalidatePath(`/admin/events/${id}`);
-  return result;
+  if (result.code !== "SUCCESS" || !id || !previous) return result;
+  revalidatePath(`/admin/events/${id}`);
+  // ADR 0042: a new date or location is saved first; then, only if the organizer chose to, the
+  // notice is queued through event communications. A notice that cannot be queued never undoes
+  // the save, and the result says exactly what happened.
+  const notify = one(form, "notify");
+  const moved = Date.parse(previous.eventDate) !== Date.parse(eventDate);
+  const relocated = (previous.location ?? "") !== location.trim();
+  return {
+    ...result,
+    notification: await notifyParticipants(id, notify, moved, relocated),
+  };
+}
+
+export type ChangeNotification = {
+  code: string;
+  message?: string;
+  recipients?: number;
+  excluded?: number;
+};
+
+async function notifyParticipants(
+  eventId: string,
+  notify: string | null,
+  moved: boolean,
+  relocated: boolean
+): Promise<ChangeNotification | null> {
+  if (!notify || (!moved && !relocated)) return null;
+  if (notify === "skip") return { code: "SKIPPED" };
+  let spec: Record<string, unknown>;
+  try {
+    spec = JSON.parse(notify);
+  } catch {
+    return { code: "VALIDATION_ERROR", message: "The notice was malformed." };
+  }
+  if (
+    !spec ||
+    typeof spec !== "object" ||
+    !(
+      (spec.kind === "date_changed" && moved) ||
+      (spec.kind === "location_changed" && relocated)
+    )
+  )
+    return {
+      code: "VALIDATION_ERROR",
+      message: "The notice does not match what changed.",
+    };
+  const sent = await sendCommAction(eventId, {
+    ...spec,
+    draft: false,
+    sendAfter: null,
+    draftId: null,
+  });
+  return {
+    code: sent.code,
+    message: sent.message,
+    recipients:
+      typeof sent.recipients === "number" ? sent.recipients : undefined,
+    excluded: typeof sent.excluded === "number" ? sent.excluded : undefined,
+  };
 }
 
 const lifecycleOperations = new Set<LifecycleOperation>([

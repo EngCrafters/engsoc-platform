@@ -3,6 +3,8 @@
 // so the editor and the PDF read every element the same way. Units are PDF points on an A4 page;
 // every element has a top-left origin (x, y) and rotates clockwise about it, like Konva nodes.
 
+import { MEDIA_FILE_URL } from "@/lib/media/types";
+
 export const PAGE = {
   landscape: { width: 842, height: 595 },
   portrait: { width: 595, height: 842 },
@@ -214,6 +216,17 @@ export type ImageElement = Base & {
   height: number;
   src: LogoId;
 };
+/**
+ * An image from the shared media library (ADR 0043): a logo, photo, frame, signature or graphic.
+ * The URL is the library's original file, which Core sets from the library when saving.
+ */
+export type MediaRef = { id: string; url: string };
+export type MediaElement = Base & {
+  type: "media";
+  width: number;
+  height: number;
+  asset: MediaRef;
+};
 export type QrElement = Base & {
   type: "qr";
   size: number;
@@ -227,6 +240,7 @@ export type DesignElement =
   | LineElement
   | TextElement
   | ImageElement
+  | MediaElement
   | QrElement;
 
 export type Background = {
@@ -234,6 +248,8 @@ export type Background = {
   gradient: { from: string; to: string; angle: number } | null;
   /** A key in the event-image bucket (certificate-backgrounds/…), stored with the template. */
   imageKey: string | null;
+  /** Or a media library image (ADR 0043); a design has one or the other. */
+  imageAsset?: MediaRef | null;
   imageFit: "cover" | "contain" | "stretch";
 };
 export type Design = {
@@ -274,6 +290,18 @@ function base(v: Record<string, unknown>, index: number): Base | null {
     ...(v.locked === true ? { locked: true } : {}),
     ...(v.hidden === true ? { hidden: true } : {}),
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function mediaRef(value: unknown): MediaRef | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  return typeof v.id === "string" &&
+    UUID.test(v.id) &&
+    typeof v.url === "string" &&
+    MEDIA_FILE_URL.test(v.url)
+    ? { id: v.id.toLowerCase(), url: v.url }
+    : null;
 }
 
 function element(raw: unknown, index: number): DesignElement | null {
@@ -367,6 +395,17 @@ function element(raw: unknown, index: number): DesignElement | null {
         height: num(v.height, 4, MAX, 120),
         src: v.src as LogoId,
       };
+    case "media": {
+      const asset = mediaRef(v.asset);
+      if (!asset) return null;
+      return {
+        ...b,
+        type: "media",
+        width: num(v.width, 4, MAX, 160),
+        height: num(v.height, 4, MAX, 120),
+        asset,
+      };
+    }
     case "qr":
       return {
         ...b,
@@ -419,9 +458,15 @@ export function parseDesign(value: unknown): Design | null {
             }
           : null,
       imageKey:
-        typeof bg.imageKey === "string" && BACKGROUND_KEY.test(bg.imageKey)
+        !mediaRef(bg.imageAsset) &&
+        typeof bg.imageKey === "string" &&
+        BACKGROUND_KEY.test(bg.imageKey)
           ? bg.imageKey
           : null,
+      // Present only for a library background, so earlier designs stay as they were.
+      ...(mediaRef(bg.imageAsset)
+        ? { imageAsset: mediaRef(bg.imageAsset) }
+        : {}),
       imageFit:
         bg.imageFit === "contain" || bg.imageFit === "stretch"
           ? bg.imageFit

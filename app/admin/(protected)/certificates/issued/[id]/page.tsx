@@ -7,7 +7,7 @@ import { AdminPageHeader } from "@/components/admin/page-header";
 import { ROLES } from "@/lib/certificates/design";
 import {
   DELIVERY_LABELS,
-  EMAIL_LABELS,
+  emailLabel,
   KIND_LABELS,
   STATUS_LABELS,
   STATUS_TONE,
@@ -67,7 +67,7 @@ export default async function CertificatePage({
     ["Template", `${c.templateName} (version ${c.templateVersion})`],
     [
       "Delivery",
-      `${DELIVERY_LABELS[c.delivery]} · ${EMAIL_LABELS[c.emailStatus]}${c.emailError ? ` (${c.emailError})` : ""}`,
+      `${DELIVERY_LABELS[c.delivery]} · ${emailLabel(c.emailStatus, c.emailDeliveredAt)}${c.emailError ? ` (${c.emailError})` : ""}`,
     ],
     ["Issued", format(c.issuedAt)],
     [

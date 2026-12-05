@@ -616,6 +616,9 @@ export default async function setup() {
     SUPABASE_S3_PROJECT_BUCKET: "projects-test",
     SUPABASE_S3_MEMBER_PHOTO_BUCKET: "photos-test",
     SUPABASE_SERVICE_ROLE_KEY: serviceKey,
+    // The media library (ADR 0043) keeps uploads in a local temporary folder, never Vercel Blob.
+    MEDIA_STORAGE: "test",
+    BLOB_READ_WRITE_TOKEN: "",
     // The Email Centre (ADR 0028) sends nothing by default, as with no provider configured. With
     // EVENT_FLOW_EMAIL=test it uses the recording test adapter and writes each message to the
     // outbox file instead; no provider is ever contacted.

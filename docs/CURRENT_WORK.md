@@ -1,6 +1,57 @@
 # Current work - handoff state
 
-**CURRENT — Email Template Studio, event recipients and certificate email templates (December 4,
+**CURRENT — Visual email studio, shared media library and certificate email delivery (Development
+Cycle 5, December 5, 2026, Muscat):** ADR 0043, migration `0053_media_library` (requires 0052).
+_Email templates_ open in a three-panel studio: elements, sections, reusable headers and footers,
+dynamic fields and library images dragged (or clicked) onto a live canvas drawn by the sending
+renderer, with drop indicators, reordering and moves between sections, and a properties panel;
+English only, Arabic only or both (shared header once, English body, Arabic body right to left,
+shared footer once), previewed on desktop and phone widths. _Administration → Storage & media_ is
+one media library for emails and certificates: images checked and re-encoded by sharp (SVG
+screened and rasterized), stored in Vercel Blob with a web copy and a thumbnail, metadata, owner and
+usage in Postgres; the application's own storage limit, largest upload, warning level, formats and
+uploads switch; usage, largest and recent files; rename, categorize, describe, and delete only
+what nothing uses. The Certificate Studio has an Images tab and a library background picker;
+library images print in the PDF. The Email Centre selects recipients with checkboxes ("Select all
+matching", untick, or tick one by one) and shows the database's count of final recipients.
+Certificate emails show sent (accepted), delivered (webhook) or failed (bounces and complaints
+too), and "Profile and email" needs `certificates.email_send`. Six permissions (`media.view`,
+`media.upload`, `media.edit`, `media.delete`, `media.settings`, `certificates.email_send`),
+backfilled from the design, publishing, managing and issuing permissions. The old email-only and
+certificate-only image uploads are removed. Tested locally: database, unit, the full suite (1012
+passed, 3 skipped), browser tests of the main workflows, type-check and lint; rehearsed on a seeded 0052 database
+(0.1 s, pre-flight 3 of 3, post-flight 10 of 10). **0052, then 0053, were applied to staging on
+2026-12-05** with the owner's authorization (backups `staging-pre-0052-20261205-222902` and
+`staging-pre-0053-20261205-223056`; pre-flights all checks; one transaction each with its history
+row, 7.9 s and 6.9 s; post-flights 12 of 12 and 10 of 10). Committed together with event
+communications and pushed to `salim`; merging into `main` is the owner's step. **No Vercel Blob
+store connected (`BLOB_READ_WRITE_TOKEN`); no real upload or delivery test yet; production
+untouched**: all need the owner's approval. The health check requires schema 53.
+
+**Event communications (December 5, 2026, Muscat):** ADR 0042, migration
+`0052_event_communications` (requires 0051). Each event's page has a **Communications** tab:
+twelve kinds of email (date or time changed, location changed, reminder, registration
+confirmation, waitlist, promoted from the waitlist, cancelled, postponed, registration reopened,
+announcement, check-in reminder, post-event message), each with its own published Template Studio
+template, language, recipients and custom text; send now, schedule or save a draft, with a preview
+of the real recipients and the email; reminder rules (7 days, 24 hours, 2 hours or any time before
+or after the start); confirmation, waitlist and promotion emails sent automatically only when
+turned on; a history with real delivery states (draft, scheduled, queued, sent as accepted by the
+provider, failed, not sent with the reason), each recipient's state, and retries that never email
+anyone twice. Saving a new date or location of an event with participants now opens a dialog
+(old and new values, notify or not, template, recipients, preview) and reports exactly what was
+queued; the old fixed text that promised an email is gone, and moves no longer queue the ADR 0035
+notice by themselves. Event emails are Email Centre campaigns with an event, sent by the same
+dispatcher, budget and Resend transport; twelve default event templates are seeded. Six
+permissions (`events.comms_view`, `comms_send`, `comms_reminders`, `comms_templates`,
+`comms_history`, `comms_retry`), backfilled from `registrations.view` and `events.edit`.
+Tested locally: 13 new database tests under the real roles, unit tests, the full suite (989
+passed, 3 skipped), type-check and lint; rehearsed on a seeded 0051 database (0.1 s, post-flight
+12 of 12). **Applied to staging on 2026-12-05** with the owner's authorization, before 0053 (see
+above), and committed with it. **No real delivery test yet; production untouched**: both need the
+owner's approval.
+
+**Email Template Studio, event recipients and certificate email templates (December 4,
 2026, Muscat):** ADR 0041, migration `0051_email_template_studio` (requires 0050). _Email Centre →
 Email templates_ (`/admin/communications/email/templates`) is a library (search; status, purpose
 and owner filters) and a block editor for templates owned by the Society, a committee or a team:
@@ -19,8 +70,8 @@ first recipient; failed certificate emails are retried without reissuing. Seven 
 access. Tested locally (database, unit and the full suite, 968 tests); no browser test was run.
 **0051 was applied to staging on 2026-12-04** with the owner's authorization (backup `staging-pre-0051-20261204-152600`; pre-flight all checks; one transaction with its history row, 6.0 s; post-flight 10 of 10: the seven
 permissions backfilled for every holder with the same scope, the default certificate template
-published, the new tables closed). Nothing is committed or deployed; production, committing and
-deploying need the owner's approval.
+published, the new tables closed). Committed (`e7c18ad`), pushed to `salim` and merged into
+`main` (PR #22); production needs the owner's approval.
 
 **Email delivery through Resend (December 3, 2026):** ADR 0040, migration 0050, applied to staging
 on 2026-12-03 with the owner's authorization and pushed to branch `salim`. No environment has the

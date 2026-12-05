@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CATEGORIES,
   FONTS,
+  LOGOS,
   PAGE,
   SAMPLE_VALUES,
   newId,
@@ -18,7 +19,10 @@ import {
   type Background,
   type Design,
   type DesignElement,
+  type LogoId,
 } from "@/lib/certificates/design";
+import type { UploadOwner } from "@/components/admin/media/media-picker";
+import type { PickedImage } from "@/lib/media/types";
 import type { PaletteItem } from "@/lib/certificates/palette";
 import {
   archiveTemplateAction,
@@ -26,11 +30,11 @@ import {
   loadVersionAction,
   publishTemplateAction,
   saveTemplateAction,
-  uploadBackgroundAction,
 } from "../../../actions";
 import { StudioCanvas } from "./canvas";
 import {
   Layers,
+  MediaPalette,
   PageSettings,
   Palette,
   Properties,
@@ -67,40 +71,20 @@ export type StudioVersion = {
 const HISTORY = 100;
 type History = { past: Design[]; design: Design; future: Design[] };
 const SAMPLE_QR = "https://essqu.com/certificates/verify/ES-26-0142-K7QDX";
-const MAX_UPLOAD = 3_800_000;
-
-/** Large images are scaled to A4 at 300 dpi (and JPEG) in the browser before upload. */
-async function prepareUpload(file: File): Promise<File> {
-  const bitmap = await createImageBitmap(file);
-  const long = Math.max(bitmap.width, bitmap.height);
-  if (file.size <= MAX_UPLOAD && long <= 3508) return file;
-  const scale = Math.min(1, 3508 / long);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  for (const quality of [0.9, 0.82, 0.72]) {
-    const blob = await new Promise<Blob | null>((r) =>
-      canvas.toBlob(r, "image/jpeg", quality)
-    );
-    if (blob && blob.size <= MAX_UPLOAD)
-      return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", {
-        type: "image/jpeg",
-      });
-  }
-  throw new Error("INVALID_IMAGE");
-}
 
 export function TemplateStudio({
   template,
   initialDesign,
   versions,
   committees,
+  mediaOwners = [],
 }: {
   template: StudioTemplate;
   initialDesign: unknown;
   versions: StudioVersion[];
   committees: { id: string; name: string }[];
+  /** Where images may be uploaded from the pickers ("" is the Society), ADR 0043. */
+  mediaOwners?: UploadOwner[];
 }) {
   const router = useRouter();
   // One state value for the design and its undo history, changed only by pure updaters (React may
@@ -128,7 +112,6 @@ export function TemplateStudio({
   const [status, setStatus] = useState(template.status);
   const dirty = detailsChanged || design !== savedDesign;
   const [pending, setPending] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<{
     tone: "error" | "info";
     text: string;
@@ -248,6 +231,47 @@ export function TemplateStudio({
       setTab("elements");
     },
     [commit, design.page.orientation, readOnly, W, H]
+  );
+  // A logo or a media library image (ADR 0043), dropped at (x, y) or added in the middle.
+  const addImage = useCallback(
+    (image: PickedImage, x = W / 2, y = H / 2) => {
+      if (readOnly) return;
+      let element: DesignElement;
+      if (image.kind === "logo") {
+        const src = image.id as LogoId;
+        const width = 160;
+        const height = width / LOGOS[src].ratio;
+        element = {
+          id: newId(),
+          type: "image",
+          src,
+          x: x - width / 2,
+          y: y - height / 2,
+          width,
+          height,
+          rotation: 0,
+          opacity: 1,
+        };
+      } else {
+        const a = image.asset;
+        const width = Math.min(240, Math.max(24, a.width));
+        const height = (width * a.height) / a.width;
+        element = {
+          id: newId(),
+          type: "media",
+          asset: { id: a.id, url: a.url },
+          x: x - width / 2,
+          y: y - height / 2,
+          width,
+          height,
+          rotation: 0,
+          opacity: 1,
+        };
+      }
+      commit((d) => ({ ...d, elements: [...d.elements, element] }));
+      setSelectedId(element.id);
+    },
+    [commit, readOnly, W, H]
   );
   const remove = useCallback(
     (id: string) => {
@@ -416,39 +440,13 @@ export function TemplateStudio({
     window.open(url, "_blank", "noopener");
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
-  const upload = async (file: File) => {
-    setUploading(true);
-    setMessage(null);
-    try {
-      const ready = await prepareUpload(file);
-      const form = new FormData();
-      form.set("file", ready);
-      const result = await uploadBackgroundAction(form);
-      if (result.code === "SUCCESS" && "key" in result)
-        commit((d) => ({
-          ...d,
-          background: { ...d.background, imageKey: result.key },
-        }));
-      else
-        setMessage({
-          tone: "error",
-          text: certificateErrorMessage(result.code),
-        });
-    } catch {
-      setMessage({
-        tone: "error",
-        text: certificateErrorMessage("INVALID_IMAGE"),
-      });
-    } finally {
-      setUploading(false);
-    }
-  };
-
   const unknown = useMemo(() => unknownTokens(design), [design]);
   const fields = useMemo(() => usedFields(design), [design]);
-  const backgroundUrl = design.background.imageKey
-    ? `/admin/certificates/backgrounds?key=${encodeURIComponent(design.background.imageKey)}`
-    : null;
+  const backgroundUrl = design.background.imageAsset
+    ? design.background.imageAsset.url
+    : design.background.imageKey
+      ? `/admin/certificates/backgrounds?key=${encodeURIComponent(design.background.imageKey)}`
+      : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -565,10 +563,18 @@ export function TemplateStudio({
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList className="w-full">
               <TabsTrigger value="elements">Elements</TabsTrigger>
+              <TabsTrigger value="images">Images</TabsTrigger>
               <TabsTrigger value="layers">Layers</TabsTrigger>
             </TabsList>
             <TabsContent value="elements" className="pt-3">
               <Palette disabled={readOnly} onAdd={(item) => add(item)} />
+            </TabsContent>
+            <TabsContent value="images" className="pt-3">
+              <MediaPalette
+                disabled={readOnly}
+                owners={mediaOwners}
+                onAdd={(image) => addImage(image)}
+              />
             </TabsContent>
             <TabsContent value="layers" className="pt-3">
               <Layers
@@ -677,6 +683,7 @@ export function TemplateStudio({
                 const item = findPaletteItem(itemId);
                 if (item) add(item, x, y);
               }}
+              onDropImage={(image, x, y) => addImage(image, x, y)}
             />
           </div>
           <p className="text-xs text-muted-foreground">
@@ -702,13 +709,13 @@ export function TemplateStudio({
               onDuplicate={() => duplicate(selected.id)}
               onDelete={() => remove(selected.id)}
               onOrder={(to) => order(selected.id, to)}
+              mediaOwners={mediaOwners}
             />
           ) : (
             <PageSettings
               design={design}
               disabled={readOnly}
-              uploading={uploading}
-              onUpload={(file) => void upload(file)}
+              mediaOwners={mediaOwners}
               onBackground={(change: Partial<Background>) =>
                 commit((d) => ({
                   ...d,

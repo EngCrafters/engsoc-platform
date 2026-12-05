@@ -29,6 +29,7 @@ import {
   type LogoId,
   type TextElement,
 } from "./design";
+import { readMediaFile, type MediaBytes } from "@/lib/media/read";
 
 // The certificate PDF (ADR 0033). Every element is drawn as vector paths in its own frame (origin at
 // its top-left, rotated clockwise about it), exactly as the Konva studio places it. Text is laid out
@@ -37,6 +38,21 @@ import {
 // line breaking and baseline follow Konva's Text rules.
 
 const ASSETS = path.join(process.cwd(), "public", "certificates");
+
+/**
+ * The background image: a media library file (ADR 0043), or the template's own stored background
+ * (read by the caller into input.background).
+ */
+async function backgroundImage(
+  design: Design,
+  input: RenderInput
+): Promise<MediaBytes | null> {
+  const bg = design.background;
+  if (bg.imageAsset) return readMediaFile(bg.imageAsset.url);
+  if (bg.imageKey && input.background)
+    return { bytes: input.background.bytes, type: input.background.type };
+  return null;
+}
 
 type FontkitFont = {
   unitsPerEm: number;
@@ -393,11 +409,12 @@ export async function renderCertificatePdf(
       height: H,
     });
   }
-  if (bg.imageKey && input.background) {
+  const backdrop = await backgroundImage(design, input);
+  if (backdrop) {
     const image =
-      input.background.type === "image/png"
-        ? await doc.embedPng(input.background.bytes)
-        : await doc.embedJpg(input.background.bytes);
+      backdrop.type === "image/png"
+        ? await doc.embedPng(backdrop.bytes)
+        : await doc.embedJpg(backdrop.bytes);
     const box = fitBox(bg.imageFit, image.width, image.height, W, H);
     page.drawImage(image, {
       x: box.x,
@@ -406,7 +423,7 @@ export async function renderCertificatePdf(
       height: box.height,
     });
   }
-  const logos = new Map<LogoId, PDFImage>();
+  const logos = new Map<string, PDFImage>();
   for (const el of design.elements) {
     if (el.hidden) continue;
     await drawElement(doc, page, el, H, input, logos);
@@ -435,11 +452,12 @@ export async function renderCertificateSvg(
     );
     parts.push(`<rect width="${W}" height="${H}" fill="url(#bg)"/>`);
   }
-  if (bg.imageKey && input.background) {
-    const meta = await sharp(input.background.bytes).metadata();
+  const backdrop = await backgroundImage(design, input);
+  if (backdrop) {
+    const meta = await sharp(backdrop.bytes).metadata();
     const box = fitBox(bg.imageFit, meta.width ?? W, meta.height ?? H, W, H);
     parts.push(
-      `<image href="data:${input.background.type};base64,${Buffer.from(input.background.bytes).toString("base64")}" x="${f(box.x)}" y="${f(box.y)}" width="${f(box.width)}" height="${f(box.height)}" preserveAspectRatio="none"/>`
+      `<image href="data:${backdrop.type};base64,${Buffer.from(backdrop.bytes).toString("base64")}" x="${f(box.x)}" y="${f(box.y)}" width="${f(box.width)}" height="${f(box.height)}" preserveAspectRatio="none"/>`
     );
   }
   for (const el of design.elements) {
@@ -492,7 +510,12 @@ export async function renderCertificateSvg(
       g(
         `<image href="data:image/png;base64,${(await logoBytes(el.src)).toString("base64")}" width="${f(el.width)}" height="${f(el.height)}" preserveAspectRatio="none"/>`
       );
-    else if (el.type === "qr")
+    else if (el.type === "media") {
+      const file = await readMediaFile(el.asset.url);
+      g(
+        `<image href="data:${file.type};base64,${Buffer.from(file.bytes).toString("base64")}" width="${f(el.width)}" height="${f(el.height)}" preserveAspectRatio="none"/>`
+      );
+    } else if (el.type === "qr")
       g(
         (el.background
           ? shape(`M0 0H${f(el.size)}V${f(el.size)}H0Z`, el.background, null, 0)
@@ -522,7 +545,7 @@ async function drawElement(
   el: DesignElement,
   H: number,
   input: RenderInput,
-  logos: Map<LogoId, PDFImage>
+  logos: Map<string, PDFImage>
 ) {
   const o = el.opacity;
   const paint = (
@@ -585,6 +608,29 @@ async function drawElement(
       if (!image) {
         image = await doc.embedPng(await logoBytes(el.src));
         logos.set(el.src, image);
+      }
+      const img = image;
+      return frame(page, el, H, () =>
+        page.drawImage(img, {
+          x: 0,
+          y: -el.height,
+          width: el.width,
+          height: el.height,
+          opacity: o,
+        })
+      );
+    }
+    case "media": {
+      // A media library image (ADR 0043); a file that cannot be read fails the render, to retry.
+      const key = `media:${el.asset.url}`;
+      let image = logos.get(key);
+      if (!image) {
+        const file = await readMediaFile(el.asset.url);
+        image =
+          file.type === "image/png"
+            ? await doc.embedPng(file.bytes)
+            : await doc.embedJpg(file.bytes);
+        logos.set(key, image);
       }
       const img = image;
       return frame(page, el, H, () =>

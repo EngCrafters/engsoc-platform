@@ -98,14 +98,15 @@ to `anon` and `authenticated`.
 
 ## Triggers
 
-| Trigger                                             | Table                                                       | Function                                    | Effect                                                                                                                                                    |
-| --------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `events_committee_not_archived`                     | `public.events` (insert, update of `committee_id`)          | `private.reject_archived_committee`         | Refuses events in an archived committee                                                                                                                   |
-| `administrative_access_revocation_kind`             | `public.administrative_access` (update)                     | `private.keep_revocation_kind`              | Keeps `revocation_kind` consistent with `revoked_at`                                                                                                      |
-| `membership_document_removed`                       | `private.membership_documents` (after delete)               | `private.queue_removed_membership_document` | Queues the Storage object in `membership_storage_deletions` in the same transaction                                                                       |
-| `squ_verification_document_removed` (0033)          | `private.squ_verification_documents` (after delete)         | `private.queue_removed_membership_document` | The same, for SQU verification evidence                                                                                                                   |
-| `registrations_certificate_after_attendance` (0042) | `public.registrations` (after insert, update of `attended`) | `private.cert_after_attendance`             | When attendance becomes true for an event with automatic certificates on, creates a `processing` certificate; errors are caught and audited, never raised |
-| `uc02_audit_update_guard`                           | `private.uc02_audit` (update)                               | `private.guard_audit_update`                | Allows only the erasure pseudonymization; refuses every other update                                                                                      |
+| Trigger                                             | Table                                                       | Function                                    | Effect                                                                                                                                                                                                                    |
+| --------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events_committee_not_archived`                     | `public.events` (insert, update of `committee_id`)          | `private.reject_archived_committee`         | Refuses events in an archived committee                                                                                                                                                                                   |
+| `administrative_access_revocation_kind`             | `public.administrative_access` (update)                     | `private.keep_revocation_kind`              | Keeps `revocation_kind` consistent with `revoked_at`                                                                                                                                                                      |
+| `membership_document_removed`                       | `private.membership_documents` (after delete)               | `private.queue_removed_membership_document` | Queues the Storage object in `membership_storage_deletions` in the same transaction                                                                                                                                       |
+| `squ_verification_document_removed` (0033)          | `private.squ_verification_documents` (after delete)         | `private.queue_removed_membership_document` | The same, for SQU verification evidence                                                                                                                                                                                   |
+| `registrations_certificate_after_attendance` (0042) | `public.registrations` (after insert, update of `attended`) | `private.cert_after_attendance`             | When attendance becomes true for an event with automatic certificates on, creates a `processing` certificate; errors are caught and audited, never raised                                                                 |
+| `registrations_event_comms` (0052)                  | `public.registrations` (after insert, update of `status`)   | `private.event_comm_on_registration`        | While an event's confirmation, waitlist or promotion email is turned on, queues it for a new or promoted registration (not walk-ins), once per address; errors are caught and audited (`event.comm_failed`), never raised |
+| `uc02_audit_update_guard`                           | `private.uc02_audit` (update)                               | `private.guard_audit_update`                | Allows only the erasure pseudonymization; refuses every other update                                                                                                                                                      |
 
 ## Supabase Auth relationships
 
@@ -391,7 +392,8 @@ Runtime with an actor, each checking its `certificates.*` permission for the com
 `cert_templates_list`, `cert_template_get`, `cert_template_version_design`,
 `cert_template_create`, `cert_template_save`, `cert_template_publish`, `cert_template_archive`,
 `cert_template_duplicate`, `cert_template_load_version`, `cert_issue_options`,
-`cert_event_recipients`, `cert_project_recipients`, `cert_member_search`, `cert_issue`,
+`cert_event_recipients`, `cert_project_recipients`, `cert_member_search`, `cert_issue` (revoked
+from the runtime by 0053),
 `cert_batch_progress`, `cert_list`, `cert_get`, `cert_revoke`, `cert_reissue`, `cert_retry`,
 `cert_resend`, `cert_event_settings_save` (all from [`lib/certificates/server.ts`](../../lib/certificates/server.ts)).
 The member's own: `cert_member_list` (also links certificates sent to the confirmed sign-in
@@ -439,6 +441,83 @@ a time under an advisory lock), `email_settle_send`, `email_release_sends`, `ema
 `email_record_provider_event` (calls `email_record_event` for campaign deliveries). With an actor:
 `email_provider_status` (any Email Centre permission; counts only, never addresses).
 
+### Media library, recipient selection, certificate email delivery (0053, ADR 0043)
+
+Applied to staging on 2026-12-05; not applied to production. `private.media_assets`, `private.media_settings` and
+`private.media_deletions`: forced row-level security, a `routine_owner` policy only, no grants.
+
+- **Internal (no grants):** `media_can` (a permission for the Society, or in a committee),
+  `media_lock` (the same, locking the actor's permission sources), `media_reader` (any
+  `media.*` permission), `media_usage` (templates, certificate versions with issued certificates
+  and waiting emails that contain the asset's id), `media_json`, `media_used_bytes`,
+  `media_url_valid` (Blob or test URLs only), `media_sweep` (removes reservations older than an
+  hour and queues their files).
+- **Runtime, with an actor:** `media_overview`, `media_list` and `media_get` (any `media.*`
+  permission: the library is shared, so every image can be seen and chosen);
+  `media_begin_upload` (`media.upload` for the Society or the committee, locked; checks the
+  switch, the format, the size, duplicates and the storage limit, then reserves the space),
+  `media_finish_upload` and `media_abort_upload` (the uploader's own reservation);
+  `media_update` (`media.edit` in the asset's owner, locked); `media_delete` (`media.delete` in
+  the asset's owner, locked; `IN_USE` with the uses); `media_settings_save` (`media.settings`,
+  locked); `media_resolve` (the images a design names, for saving templates: any `media.*`
+  permission or a template design permission). Out of reach is `NOT_FOUND` or `FORBIDDEN`.
+- **Runtime, worker:** `media_deletions_due` and `media_deletion_done` (the deletion queue).
+- **Replaced:** `email_audience_valid` and `audience_member_ids` (the `selection` key);
+  `email_audience_preview` (dropped and recreated with `p_show`; lists every match with
+  `selected`); `email_record_provider_event` (certificate deliveries and failures);
+  `cert_row_json` (`emailDeliveredAt`); `cert_issue_with_email` ("Profile and email" needs
+  `certificates.email_send`, locked; refused as `FORBIDDEN` with field `delivery`). Each keeps
+  its owner and grants.
+- **Revoked from `app_runtime`:** `cert_issue` (issuing goes through `cert_issue_with_email`),
+  `email_image_register` and `email_images_list` (new images go through the library;
+  `email_image_get` still serves the old ones).
+
+The self-check fails unless the six permissions and the settings row exist, every email image is
+in the library, the three tables force row-level security, the runtime cannot read the assets or
+call `media_usage`, `cert_issue` or the two image routines, and it can call
+`cert_issue_with_email`, `media_begin_upload`, `email_image_get` and the new preview.
+
+### Event communications (0052, ADR 0042)
+
+Applied to staging on 2026-12-05; not applied to production. `private.event_comm_settings` and
+`private.event_reminder_rules`: forced row-level security, a `routine_owner` policy only, no
+grants.
+
+- **Internal (no grants):** `event_comm_kinds`, `event_comm_default_recipients`,
+  `event_comm_default_template`, `event_comm_fields`, `event_comm_previous` (the latest date and
+  location change from `event.updated`), `event_comm_recipients` (current registrations, one per
+  address), `event_comm_template` (a published designed template of the Society or the event's
+  committee, not a section or certificate template), `event_comm_text_fields`,
+  `event_comm_already_sent`, `event_comm_dedupe_key`, `event_comm_selected`,
+  `event_comm_spec_problem`, `event_comm_content`, `event_comm_fill`, `event_comm_json`,
+  `event_comm_targets`, `event_comm_materialize` (due scheduled sends and reminder rules, at most
+  20 of each per call), `email_is_event_campaign`, the trigger function
+  `event_comm_on_registration`, and the renamed `email_get_campaign_base`,
+  `email_save_campaign_base`, `email_queue_campaign_base`, `email_cancel_campaign_base`,
+  `email_record_test_base` (their app_runtime grant removed).
+- **Runtime, with an actor (permission in the event's committee):** `event_comm_overview` and
+  `event_comm_preview` (`events.comms_view`), `event_comm_send` and `event_comm_cancel`
+  (`events.comms_send`, locked), `event_comm_deliveries` (`events.comms_history`),
+  `event_comm_retry` (`events.comms_retry`, locked, and `events.comms_send`),
+  `event_comm_settings_save` (`events.comms_templates`, locked; turning automatic emails on also
+  needs `events.comms_send`), `event_reminder_save` (`events.comms_reminders`, locked, and
+  `events.comms_send`), `event_reminder_delete` (`events.comms_reminders`). Out of scope is
+  `NOT_FOUND`.
+- **Wrappers:** `email_get_campaign`, `email_save_campaign`, `email_queue_campaign`,
+  `email_cancel_campaign`, `email_record_test` return `NOT_FOUND` for an event email, then call
+  the base routine; `email_list_campaigns` leaves event emails out.
+- **Replaced:** `email_claim_deliveries` (queues what came due first; an event email's sender needs
+  `events.comms_send` in the event's committee; event emails skip ended registrations, archived or
+  unpublished events and suppressed addresses but not the announcements preference; the claim
+  carries the event's current values, the registration's status, `round` and `eventKind`) and
+  `event_queue_change_notices` (supersedes waiting notices, queues none). Each keeps its owner and
+  grants.
+
+The self-check fails unless the six permissions and the twelve templates exist, both tables force
+row-level security and the runtime cannot read them or call `event_comm_fill`, the base routines or
+the trigger function, the runtime can call `event_comm_send`, the `email_get_campaign` wrapper and
+the claim, and the trigger is installed.
+
 ### Email Template Studio (0051, ADR 0041)
 
 Applied to staging on 2026-12-04; not production. `private.email_template_versions` and
@@ -455,7 +534,8 @@ Applied to staging on 2026-12-04; not production. `private.email_template_versio
   `email_template_published` (visible templates), `email_template_create`, `email_template_save`,
   `email_template_duplicate`, `email_template_restore_version` (`email.templates`),
   `email_template_publish`, `email_template_set_archived` (`email.templates_publish`),
-  `email_image_register`, `email_images_list` (`email.templates`), `email_event_options`
+  `email_image_register`, `email_images_list` (`email.templates`; revoked from the runtime by
+  0053), `email_event_options`
   (`email.audience_events`), `cert_issue_with_email` (`cert_issue`, then the template under
   `certificates.email_templates` in the batch's scope, Profile and email delivery and fields the
   batch can supply, in one subtransaction: a refusal issues nothing), `cert_email_retry`

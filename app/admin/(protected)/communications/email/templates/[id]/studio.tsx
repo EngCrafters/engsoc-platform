@@ -1,38 +1,29 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowDown,
-  ArrowUp,
   Copy,
   Eye,
   Monitor,
-  Plus,
+  PencilRuler,
   Save,
   Smartphone,
-  Trash2,
-  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import type { UploadOwner } from "@/components/admin/media/media-picker";
 import {
   FIELDS,
+  FIELD_KEYS,
   FONTS,
-  LOGOS,
   SAMPLE_VALUES,
   blankDesign,
   designProblems,
@@ -41,13 +32,10 @@ import {
   parseDesign,
   renderDesign,
   unknownFields,
-  type Align,
-  type Block,
   type BlockType,
   type Design,
   type FieldKey,
-  type Localized,
-  type LogoId,
+  type FieldValues,
   type Section,
 } from "@/lib/email/design";
 import { renderMessage } from "@/lib/email/format";
@@ -56,6 +44,7 @@ import type {
   TemplatePurpose,
   TemplateVersionRow,
 } from "@/lib/email/templates";
+import type { PickedImage } from "@/lib/media/types";
 import {
   archiveStudioTemplateAction,
   duplicateStudioTemplateAction,
@@ -63,13 +52,43 @@ import {
   restoreStudioVersionAction,
   saveStudioTemplateAction,
   sharedSectionsAction,
-  uploadStudioImageAction,
 } from "../actions";
 import {
   PURPOSE_LABELS,
   TEMPLATE_STATUS_LABELS,
   type OwnerOption,
 } from "../labels";
+import { EmailCanvas, type Selection } from "./canvas";
+import {
+  duplicateBlock,
+  fieldBlock,
+  imageBlock,
+  imageSource,
+  insertBlock,
+  insertSection,
+  locate,
+  newBlock,
+  newSection,
+  nudgeBlock,
+  removeBlock,
+  removeSection,
+  updateBlock,
+  updateSection,
+} from "./model";
+import { Palette } from "./palette";
+import {
+  BlockProperties,
+  ColorField,
+  LocalizedField,
+  NumberField,
+  SectionProperties,
+  selectClass,
+} from "./properties";
+
+// The Template Studio (ADR 0041), redesigned as a visual editor (ADR 0043): elements and images on
+// the left, the email itself in the middle (drag to add and reorder; click to select), the
+// selected element's properties on the right. The design document and every save, publish and
+// version rule are unchanged.
 
 type Content = {
   name: string;
@@ -82,545 +101,74 @@ type Content = {
   design: Design | null;
 };
 
-const select =
-  "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs disabled:opacity-60";
-
-const BLOCK_LABELS: Record<BlockType, string> = {
-  heading: "Heading",
-  text: "Text",
-  button: "Button",
-  image: "Image or logo",
-  divider: "Divider",
-  spacer: "Space",
+const AR_SAMPLES: FieldValues = {
+  ...SAMPLE_VALUES,
+  recipientName: "سارة البلوشية",
+  committeeName: "اللجنة الإعلامية",
+  teamName: "فريق التصميم",
+  eventName: "الملتقى الهندسي",
+  customText: "شكرًا لمشاركتك.",
 };
+const PLACEHOLDERS: FieldValues = Object.fromEntries(
+  FIELD_KEYS.map((key) => [key, `{{${key}}}`])
+) as FieldValues;
 
-const ALIGNS: [Align, string][] = [
-  ["start", "Natural (left in English, right in Arabic)"],
-  ["left", "Left"],
-  ["center", "Centre"],
-  ["right", "Right"],
-];
-
-function newBlock(type: BlockType): Block {
-  const id = newId("b");
-  switch (type) {
-    case "heading":
-      return { id, type, level: 2, text: { en: "Heading", ar: "عنوان" } };
-    case "text":
-      return { id, type, text: { en: "Your text.", ar: "نصّك." } };
-    case "button":
-      return {
-        id,
-        type,
-        label: { en: "Learn more", ar: "اعرف المزيد" },
-        url: "https://",
-        background: "#1d4ed8",
-        color: "#ffffff",
-        align: "start",
-        radius: 6,
-      };
-    case "image":
-      return {
-        id,
-        type,
-        src: { kind: "logo", logo: "engineering-society" },
-        alt: { en: "Engineering Society", ar: "الجماعة الهندسية" },
-        width: 30,
-        align: "center",
-      };
-    case "divider":
-      return { id, type, thickness: 1, spacing: 16, color: "#e2e8f0" };
-    case "spacer":
-      return { id, type, height: 16 };
-  }
-}
-
-/** A colour input that can also be cleared back to the theme's colour. */
-function ColorField({
-  label,
+function Segmented<T extends string>({
   value,
+  options,
   onChange,
-  disabled,
-  optional,
+  label,
 }: {
+  value: T;
+  options: [T, React.ReactNode, string][];
+  onChange: (value: T) => void;
   label: string;
-  value: string | undefined;
-  onChange: (value: string | undefined) => void;
-  disabled: boolean;
-  optional?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <Label className="text-xs">{label}</Label>
-      <div className="flex items-center gap-2">
-        <input
-          type="color"
-          aria-label={label}
-          value={value ?? "#000000"}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-10 cursor-pointer rounded border border-input bg-background"
-        />
-        <span className="font-mono text-xs text-muted-foreground">
-          {value ?? "theme"}
-        </span>
-        {optional && value ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => onChange(undefined)}
-          >
-            Reset
-          </Button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: number | undefined;
-  min: number;
-  max: number;
-  onChange: (value: number) => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <Label className="text-xs">{label}</Label>
-      <Input
-        type="number"
-        min={min}
-        max={max}
-        value={value ?? ""}
-        disabled={disabled}
-        onChange={(e) =>
-          onChange(Math.min(max, Math.max(min, Number(e.target.value) || min)))
-        }
-      />
-    </div>
-  );
-}
-
-/** English and Arabic side by side; Arabic right to left. */
-function LocalizedField({
-  label,
-  value,
-  onChange,
-  disabled,
-  multiline,
-}: {
-  label: string;
-  value: Localized;
-  onChange: (value: Localized) => void;
-  disabled: boolean;
-  multiline?: boolean;
-}) {
-  const Field = multiline ? Textarea : Input;
-  return (
-    <div className="grid gap-2 md:grid-cols-2">
-      {(["en", "ar"] as const).map((lang) => (
-        <div key={lang} className="flex flex-col gap-1">
-          <Label className="text-xs">
-            {label} ({lang === "en" ? "English" : "العربية"})
-          </Label>
-          <Field
-            dir={lang === "ar" ? "rtl" : "ltr"}
-            lang={lang}
-            value={value[lang]}
-            disabled={disabled}
-            rows={multiline ? 4 : undefined}
-            onChange={(e) => onChange({ ...value, [lang]: e.target.value })}
-          />
-        </div>
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="flex rounded-md border p-0.5"
+    >
+      {options.map(([v, content, title]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          title={title}
+          onClick={() => onChange(v)}
+          className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium ${
+            value === v
+              ? "bg-primary text-primary-foreground"
+              : "hover:bg-muted"
+          }`}
+        >
+          {content}
+        </button>
       ))}
     </div>
   );
 }
 
-function AlignField({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: Align | undefined;
-  onChange: (value: Align) => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <Label className="text-xs">Alignment</Label>
-      <select
-        className={select}
-        value={value ?? "start"}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value as Align)}
-      >
-        {ALIGNS.map(([v, label]) => (
-          <option key={v} value={v}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-function BlockEditor({
-  block,
-  onChange,
-  disabled,
-  images,
-  onUpload,
-  uploading,
-}: {
-  block: Block;
-  onChange: (block: Block) => void;
-  disabled: boolean;
-  images: { id: string; width: number; height: number }[];
-  onUpload: (file: File) => Promise<string | null>;
-  uploading: boolean;
-}) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  switch (block.type) {
-    case "heading":
-      return (
-        <div className="flex flex-col gap-3">
-          <LocalizedField
-            label="Heading"
-            value={block.text}
-            disabled={disabled}
-            onChange={(text) => onChange({ ...block, text })}
-          />
-          <div className="grid gap-3 sm:grid-cols-4">
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs">Level</Label>
-              <select
-                className={select}
-                value={block.level}
-                disabled={disabled}
-                onChange={(e) =>
-                  onChange({
-                    ...block,
-                    level: Number(e.target.value) as 1 | 2 | 3,
-                  })
-                }
-              >
-                <option value={1}>Large</option>
-                <option value={2}>Medium</option>
-                <option value={3}>Small</option>
-              </select>
-            </div>
-            <NumberField
-              label="Size (px, optional)"
-              value={block.size}
-              min={14}
-              max={40}
-              disabled={disabled}
-              onChange={(size) => onChange({ ...block, size })}
-            />
-            <ColorField
-              label="Colour"
-              value={block.color}
-              optional
-              disabled={disabled}
-              onChange={(color) => onChange({ ...block, color })}
-            />
-            <AlignField
-              value={block.align}
-              disabled={disabled}
-              onChange={(align) => onChange({ ...block, align })}
-            />
-          </div>
-        </div>
-      );
-    case "text":
-      return (
-        <div className="flex flex-col gap-3">
-          <LocalizedField
-            label="Text"
-            multiline
-            value={block.text}
-            disabled={disabled}
-            onChange={(text) => onChange({ ...block, text })}
-          />
-          <p className="text-xs text-muted-foreground">
-            **bold**, *italic*, [link text](https://…), a new line for a line
-            break, and fields such as {"{{recipientName}}"}.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <NumberField
-              label="Size (px)"
-              value={block.size}
-              min={11}
-              max={24}
-              disabled={disabled}
-              onChange={(size) => onChange({ ...block, size })}
-            />
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs">Weight</Label>
-              <select
-                className={select}
-                value={block.weight ?? 400}
-                disabled={disabled}
-                onChange={(e) =>
-                  onChange({
-                    ...block,
-                    weight: Number(e.target.value) as 400 | 600 | 700,
-                  })
-                }
-              >
-                <option value={400}>Regular</option>
-                <option value={600}>Semibold</option>
-                <option value={700}>Bold</option>
-              </select>
-            </div>
-            <ColorField
-              label="Colour"
-              value={block.color}
-              optional
-              disabled={disabled}
-              onChange={(color) => onChange({ ...block, color })}
-            />
-            <AlignField
-              value={block.align}
-              disabled={disabled}
-              onChange={(align) => onChange({ ...block, align })}
-            />
-          </div>
-        </div>
-      );
-    case "button":
-      return (
-        <div className="flex flex-col gap-3">
-          <LocalizedField
-            label="Label"
-            value={block.label}
-            disabled={disabled}
-            onChange={(label) => onChange({ ...block, label })}
-          />
-          <div className="flex flex-col gap-1">
-            <Label className="text-xs">Link</Label>
-            <Input
-              value={block.url}
-              disabled={disabled}
-              placeholder="https://… or {{certificateLink}}"
-              onChange={(e) => onChange({ ...block, url: e.target.value })}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <ColorField
-              label="Button colour"
-              value={block.background}
-              disabled={disabled}
-              onChange={(background) => onChange({ ...block, background })}
-            />
-            <ColorField
-              label="Text colour"
-              value={block.color}
-              disabled={disabled}
-              onChange={(color) => onChange({ ...block, color })}
-            />
-            <NumberField
-              label="Rounded corners"
-              value={block.radius}
-              min={0}
-              max={24}
-              disabled={disabled}
-              onChange={(radius) => onChange({ ...block, radius })}
-            />
-            <AlignField
-              value={block.align}
-              disabled={disabled}
-              onChange={(align) => onChange({ ...block, align })}
-            />
-          </div>
-        </div>
-      );
-    case "image": {
-      const source =
-        block.src.kind === "logo"
-          ? `logo:${block.src.logo}`
-          : `upload:${block.src.id}`;
-      return (
-        <div className="flex flex-col gap-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs">Image</Label>
-              <select
-                className={select}
-                value={source}
-                disabled={disabled}
-                onChange={(e) => {
-                  const [kind, value] = e.target.value.split(":");
-                  onChange({
-                    ...block,
-                    src:
-                      kind === "logo"
-                        ? { kind: "logo", logo: value as LogoId }
-                        : { kind: "upload", id: value },
-                  });
-                }}
-              >
-                <optgroup label="Logos">
-                  {Object.entries(LOGOS).map(([id, label]) => (
-                    <option key={id} value={`logo:${id}`}>
-                      {label}
-                    </option>
-                  ))}
-                </optgroup>
-                {images.length ? (
-                  <optgroup label="Uploaded images">
-                    {images.map((img, i) => (
-                      <option key={img.id} value={`upload:${img.id}`}>
-                        Image {images.length - i} ({img.width}×{img.height})
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs">Upload an image</Label>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/png,image/jpeg"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!file) return;
-                  const id = await onUpload(file);
-                  if (id) onChange({ ...block, src: { kind: "upload", id } });
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={disabled || uploading}
-                onClick={() => fileRef.current?.click()}
-              >
-                <Upload data-icon="inline-start" aria-hidden="true" />
-                {uploading ? "Uploading…" : "PNG or JPEG, up to 3.5 MB"}
-              </Button>
-            </div>
-          </div>
-          <LocalizedField
-            label="Description for screen readers"
-            value={block.alt}
-            disabled={disabled}
-            onChange={(alt) => onChange({ ...block, alt })}
-          />
-          <div className="grid gap-3 sm:grid-cols-3">
-            <NumberField
-              label="Width (% of the email)"
-              value={block.width}
-              min={10}
-              max={100}
-              disabled={disabled}
-              onChange={(width) => onChange({ ...block, width })}
-            />
-            <AlignField
-              value={block.align}
-              disabled={disabled}
-              onChange={(align) => onChange({ ...block, align })}
-            />
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs">Link (optional)</Label>
-              <Input
-                value={block.url ?? ""}
-                disabled={disabled}
-                placeholder="https://…"
-                onChange={(e) =>
-                  onChange({ ...block, url: e.target.value || undefined })
-                }
-              />
-            </div>
-          </div>
-        </div>
-      );
-    }
-    case "divider":
-      return (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <ColorField
-            label="Colour"
-            value={block.color}
-            disabled={disabled}
-            onChange={(color) => onChange({ ...block, color })}
-          />
-          <NumberField
-            label="Thickness (px)"
-            value={block.thickness}
-            min={1}
-            max={6}
-            disabled={disabled}
-            onChange={(thickness) => onChange({ ...block, thickness })}
-          />
-          <NumberField
-            label="Space around (px)"
-            value={block.spacing}
-            min={0}
-            max={48}
-            disabled={disabled}
-            onChange={(spacing) => onChange({ ...block, spacing })}
-          />
-        </div>
-      );
-    case "spacer":
-      return (
-        <NumberField
-          label="Height (px)"
-          value={block.height}
-          min={4}
-          max={96}
-          disabled={disabled}
-          onChange={(height) => onChange({ ...block, height })}
-        />
-      );
-  }
-}
-
-const summary = (b: Block) =>
-  b.type === "heading" || b.type === "text"
-    ? b.text.en || b.text.ar
-    : b.type === "button"
-      ? b.label.en || b.label.ar
-      : b.type === "image"
-        ? b.src.kind === "logo"
-          ? LOGOS[b.src.logo]
-          : "Uploaded image"
-        : "";
-
 export function TemplateStudio({
   template,
   versions,
   sections,
-  images: initialImages,
   initialShared,
   owners,
+  mediaOwners,
 }: {
   template: TemplateDetail;
   versions: TemplateVersionRow[];
   sections: { id: string; name: string }[];
-  images: { id: string; width: number; height: number }[];
   initialShared: Record<string, Section[]>;
   owners: OwnerOption[];
+  /** Where the viewer may upload images ("" is the Society). */
+  mediaOwners: UploadOwner[];
 }) {
   const router = useRouter();
   const [busy, start] = useTransition();
-  const [uploading, setUploading] = useState(false);
   const [revision, setRevision] = useState(template.revision);
   const [dirty, setDirty] = useState(false);
   const [content, setContent] = useState<Content>({
@@ -633,11 +181,13 @@ export function TemplateStudio({
     bodyAr: template.bodyAr ?? "",
     design: template.design ? parseDesign(template.design) : null,
   });
-  const [images, setImages] = useState(initialImages);
   const [shared, setShared] = useState(initialShared);
-  const [open, setOpen] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [panel, setPanel] = useState<"element" | "email" | "history">("email");
+  const [mode, setMode] = useState<"design" | "preview">("design");
   const [lang, setLang] = useState<"en" | "ar" | "both">("en");
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [samples, setSamples] = useState(false);
   const [copyOwner, setCopyOwner] = useState(owners[0]?.value ?? "");
   const [copyName, setCopyName] = useState(`${template.name} (copy)`);
   const canEdit = template.abilities.edit;
@@ -645,52 +195,20 @@ export function TemplateStudio({
     template.abilities.publish && template.status !== "archived";
   const design = content.design;
   const isSection = content.purpose === "section";
+  const sharedNames = Object.fromEntries(sections.map((s) => [s.id, s.name]));
 
   const update = (patch: Partial<Content>) => {
     setContent((c) => ({ ...c, ...patch }));
     setDirty(true);
   };
-  const updateDesign = (change: (d: Design) => Design) => {
-    if (!design) return;
-    update({ design: change(design) });
+  const changeDesign = (next: Design, select?: Selection) => {
+    update({ design: next });
+    if (select !== undefined) choose(select);
   };
-  const updateSection = (id: string, change: (s: Section) => Section) =>
-    updateDesign((d) => ({
-      ...d,
-      sections: d.sections.map((s) => (s.id === id ? change(s) : s)),
-    }));
-  const moveSection = (index: number, delta: number) =>
-    updateDesign((d) => {
-      const next = [...d.sections];
-      const [item] = next.splice(index, 1);
-      next.splice(Math.max(0, Math.min(next.length, index + delta)), 0, item);
-      return { ...d, sections: next };
-    });
-  const updateBlock = (
-    sectionId: string,
-    blockId: string,
-    change: (b: Block) => Block | null
-  ) =>
-    updateSection(sectionId, (s) =>
-      "blocks" in s
-        ? {
-            ...s,
-            blocks: s.blocks.flatMap((b) => {
-              if (b.id !== blockId) return [b];
-              const next = change(b);
-              return next ? [next] : [];
-            }),
-          }
-        : s
-    );
-  const moveBlock = (sectionId: string, index: number, delta: number) =>
-    updateSection(sectionId, (s) => {
-      if (!("blocks" in s)) return s;
-      const next = [...s.blocks];
-      const [item] = next.splice(index, 1);
-      next.splice(Math.max(0, Math.min(next.length, index + delta)), 0, item);
-      return { ...s, blocks: next };
-    });
+  const choose = (next: Selection) => {
+    setSelection(next);
+    setPanel(next ? "element" : "email");
+  };
 
   const usedFields = useMemo(
     () =>
@@ -717,11 +235,6 @@ export function TemplateStudio({
   );
 
   const preview = useMemo(() => {
-    const valuesAr = {
-      ...SAMPLE_VALUES,
-      recipientName: "سارة البلوشية",
-      committeeName: "اللجنة الإعلامية",
-    };
     if (design)
       return renderDesign(design, {
         language: lang,
@@ -730,11 +243,11 @@ export function TemplateStudio({
             ? content.subjectAr
             : content.subjectEn || content.subjectAr,
         values: SAMPLE_VALUES,
-        valuesAr,
+        valuesAr: AR_SAMPLES,
         assetOrigin: "",
         unsubscribeUrl: isSection ? null : "https://example.org/unsubscribe",
         shared,
-      }).html;
+      });
     return renderMessage(
       {
         language: lang,
@@ -747,7 +260,7 @@ export function TemplateStudio({
         name: SAMPLE_VALUES.recipientName,
         unsubscribeUrl: "https://example.org/unsubscribe",
       }
-    ).html;
+    );
   }, [design, content, lang, shared, isSection]);
 
   const payload = () => ({
@@ -794,45 +307,124 @@ export function TemplateStudio({
     });
   };
 
-  const upload = async (file: File) => {
-    // A server action accepts 4 MB; the server allows 3.5 MB (lib/email/images.ts).
-    if (file.size > 3.5 * 1024 * 1024) {
-      toast.error("Choose a PNG or JPEG image of at most 3.5 MB.");
-      return null;
+  // Where a clicked element goes: after the selected block, into the selected section, or at the
+  // end of the first body section (created when there is none).
+  const target = (
+    d: Design
+  ): { design: Design; sectionId: string; index: number } => {
+    if (selection?.kind === "block") {
+      const at = locate(d, selection.id);
+      if (at)
+        return { design: d, sectionId: at.section.id, index: at.index + 1 };
     }
-    setUploading(true);
-    const form = new FormData();
-    form.set("image", file);
-    const result = await uploadStudioImageAction(
-      template.committeeId,
-      form
-    ).catch(() => null);
-    setUploading(false);
-    if (result?.code === "SUCCESS" && result.id) {
-      setImages((list) => [{ id: result.id!, width: 0, height: 0 }, ...list]);
-      toast.success(result.message);
-      return result.id;
+    if (selection?.kind === "section") {
+      const s = d.sections.find((x) => x.id === selection.id);
+      if (s && "blocks" in s)
+        return { design: d, sectionId: s.id, index: s.blocks.length };
     }
-    toast.error(
-      result?.message ?? "The image could not be uploaded. Try again."
-    );
-    return null;
+    const body = d.sections.find((s) => s.role === "body" && "blocks" in s);
+    if (body && "blocks" in body)
+      return { design: d, sectionId: body.id, index: body.blocks.length };
+    const created = newSection("body");
+    return {
+      design: addSectionAt(d, created),
+      sectionId: created.id,
+      index: 0,
+    };
   };
-
+  const addSectionAt = (d: Design, section: Section) => {
+    const last = (role: string) =>
+      d.sections.map((s) => s.role).lastIndexOf(role as never);
+    const index =
+      section.role === "header"
+        ? last("header") + 1
+        : section.role === "body"
+          ? Math.max(last("body"), last("header")) + 1
+          : d.sections.length;
+    return insertSection(d, index, section);
+  };
+  const addBlock = (type: BlockType) => {
+    if (!design) return;
+    const t = target(design);
+    const block = newBlock(type);
+    changeDesign(insertBlock(t.design, t.sectionId, t.index, block), {
+      kind: "block",
+      id: block.id,
+    });
+  };
+  const addField = (field: FieldKey) => {
+    if (!design) return;
+    const at =
+      selection?.kind === "block" ? locate(design, selection.id) : null;
+    if (at && (at.block.type === "text" || at.block.type === "heading")) {
+      const b = at.block;
+      changeDesign(
+        updateBlock(design, b.id, {
+          ...b,
+          text: {
+            en: `${b.text.en} {{${field}}}`.trim(),
+            ar: `${b.text.ar} {{${field}}}`.trim(),
+          },
+        })
+      );
+      return;
+    }
+    const t = target(design);
+    const block = fieldBlock(field);
+    changeDesign(insertBlock(t.design, t.sectionId, t.index, block), {
+      kind: "block",
+      id: block.id,
+    });
+  };
+  const pickImage = (image: PickedImage) => {
+    if (!design || !canEdit) return;
+    const at =
+      selection?.kind === "block" ? locate(design, selection.id) : null;
+    if (at && at.block.type === "image") {
+      changeDesign(
+        updateBlock(design, at.block.id, { ...at.block, ...imageSource(image) })
+      );
+      return;
+    }
+    const t = target(design);
+    const block = imageBlock(image);
+    changeDesign(insertBlock(t.design, t.sectionId, t.index, block), {
+      kind: "block",
+      id: block.id,
+    });
+  };
+  const addSection = (role: "header" | "body" | "footer") => {
+    if (!design) return;
+    const section = newSection(role);
+    changeDesign(addSectionAt(design, section), {
+      kind: "section",
+      id: section.id,
+    });
+  };
   const addShared = (role: "header" | "footer", templateId: string) => {
-    if (!templateId) return;
-    updateDesign((d) => ({
-      ...d,
-      sections:
-        role === "header"
-          ? [{ id: newId("s"), role, shared: templateId }, ...d.sections]
-          : [...d.sections, { id: newId("s"), role, shared: templateId }],
-    }));
+    if (!design) return;
+    const section: Section = { id: newId("s"), role, shared: templateId };
+    changeDesign(
+      role === "header"
+        ? { ...design, sections: [section, ...design.sections] }
+        : { ...design, sections: [...design.sections, section] },
+      { kind: "section", id: section.id }
+    );
     if (!shared[templateId])
       void sharedSectionsAction([templateId]).then((more) =>
         setShared((current) => ({ ...current, ...more }))
       );
   };
+
+  const selectedBlock =
+    design && selection?.kind === "block" ? locate(design, selection.id) : null;
+  const selectedSection =
+    design && selection?.kind === "section"
+      ? (design.sections.find((s) => s.id === selection.id) ?? null)
+      : null;
+  const editable = design ? design.sections.filter((s) => "blocks" in s) : [];
+  const firstEditable = editable[0]?.id;
+  const lastEditable = editable[editable.length - 1]?.id;
 
   const statusBadge = (
     <div className="flex flex-wrap items-center gap-2">
@@ -845,6 +437,7 @@ export function TemplateStudio({
       {template.changed || dirty ? (
         <Badge variant="outline">Unpublished changes</Badge>
       ) : null}
+      {dirty ? <Badge variant="outline">Not saved</Badge> : null}
       <span className="text-sm text-muted-foreground">
         {template.committee
           ? template.team
@@ -855,8 +448,276 @@ export function TemplateStudio({
     </div>
   );
 
+  const detailsPanel = (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="t-name">Name</Label>
+        <Input
+          id="t-name"
+          value={content.name}
+          maxLength={120}
+          disabled={!canEdit}
+          onChange={(e) => update({ name: e.target.value })}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="t-purpose">Purpose</Label>
+        <select
+          id="t-purpose"
+          className={selectClass}
+          value={content.purpose}
+          disabled={!canEdit}
+          onChange={(e) =>
+            update({ purpose: e.target.value as TemplatePurpose })
+          }
+        >
+          {Object.entries(PURPOSE_LABELS)
+            .filter(([value]) => value !== "section" || design)
+            .map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="t-description">Description (optional)</Label>
+        <Input
+          id="t-description"
+          value={content.description}
+          maxLength={300}
+          disabled={!canEdit}
+          onChange={(e) => update({ description: e.target.value })}
+        />
+      </div>
+      {!isSection ? (
+        <LocalizedField
+          label="Subject"
+          value={{ en: content.subjectEn, ar: content.subjectAr }}
+          disabled={!canEdit}
+          onChange={(v) => update({ subjectEn: v.en, subjectAr: v.ar })}
+        />
+      ) : null}
+      {design ? (
+        <div className="flex flex-col gap-3 border-t pt-3">
+          <p className="text-sm font-semibold">Style</p>
+          <div className="flex flex-col gap-1">
+            <Label className="text-xs">Font</Label>
+            <select
+              className={selectClass}
+              value={design.theme.font}
+              disabled={!canEdit}
+              onChange={(e) =>
+                changeDesign({
+                  ...design,
+                  theme: {
+                    ...design.theme,
+                    font: e.target.value as keyof typeof FONTS,
+                  },
+                })
+              }
+            >
+              <option value="system">Modern (system)</option>
+              <option value="sans">Clean (Arial)</option>
+              <option value="serif">Classic (Georgia)</option>
+              <option value="arabic">Arabic-first (Tahoma)</option>
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              Safe in every mail app; Arabic falls back to Tahoma.
+            </p>
+          </div>
+          <NumberField
+            label="Text size (px)"
+            value={design.theme.fontSize}
+            min={12}
+            max={20}
+            slider
+            disabled={!canEdit}
+            onChange={(fontSize) =>
+              changeDesign({ ...design, theme: { ...design.theme, fontSize } })
+            }
+          />
+          {(
+            [
+              ["textColor", "Text colour"],
+              ["linkColor", "Link colour"],
+              ["background", "Page background"],
+              ["contentBackground", "Email background"],
+            ] as const
+          ).map(([key, label]) => (
+            <ColorField
+              key={key}
+              label={label}
+              value={design.theme[key]}
+              disabled={!canEdit}
+              onChange={(value) =>
+                value &&
+                changeDesign({
+                  ...design,
+                  theme: { ...design.theme, [key]: value },
+                })
+              }
+            />
+          ))}
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-1 border-t pt-3">
+        <p className="text-sm font-semibold">Fields in this template</p>
+        {usedFields.length ? (
+          <ul className="flex flex-wrap gap-1">
+            {usedFields.map((f) => (
+              <li key={f}>
+                <Badge variant="secondary">
+                  {FIELDS[f as FieldKey] ?? `{{${f}}}`}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted-foreground">None.</p>
+        )}
+        <p className="text-[11px] text-muted-foreground">
+          When an email cannot supply a field this template uses, sending is
+          refused with a warning instead of a broken placeholder.
+        </p>
+      </div>
+    </div>
+  );
+
+  const historyPanel = (
+    <div className="flex flex-col gap-4">
+      {owners.length ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold">Duplicate</p>
+          <Input
+            aria-label="Name of the copy"
+            value={copyName}
+            maxLength={120}
+            onChange={(e) => setCopyName(e.target.value)}
+          />
+          <select
+            aria-label="Owner of the copy"
+            className={selectClass}
+            value={copyOwner}
+            onChange={(e) => setCopyOwner(e.target.value)}
+          >
+            {owners.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              start(async () => {
+                const result = await duplicateStudioTemplateAction(
+                  template.id,
+                  copyOwner,
+                  copyName
+                );
+                if (result.code === "SUCCESS" && result.id) {
+                  toast.success(result.message);
+                  router.push(
+                    `/admin/communications/email/templates/${result.id}`
+                  );
+                } else toast.error(result.message);
+              })
+            }
+          >
+            <Copy data-icon="inline-start" aria-hidden="true" />
+            Duplicate
+          </Button>
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-semibold">Published versions</p>
+        <p className="text-[11px] text-muted-foreground">
+          Each publication is kept. Restoring one puts it back in the draft;
+          emails already sent or waiting keep their version.
+        </p>
+        {versions.length ? (
+          <ul className="flex flex-col gap-2">
+            {versions.map((v) => (
+              <li
+                key={v.id}
+                className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-xs"
+              >
+                <Badge
+                  variant={
+                    v.id === template.publishedVersionId
+                      ? "default"
+                      : "secondary"
+                  }
+                >
+                  v{v.version}
+                </Badge>
+                <span>
+                  {new Date(v.publishedAt).toLocaleString("en-GB", {
+                    timeZone: "Asia/Muscat",
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                  {v.publishedByEmail ? ` · ${v.publishedByEmail}` : ""}
+                </span>
+                {canEdit ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="ms-auto"
+                    disabled={busy || dirty}
+                    title={
+                      dirty ? "Save or discard your changes first" : undefined
+                    }
+                    onClick={() =>
+                      start(async () => {
+                        const result = await restoreStudioVersionAction(
+                          template.id,
+                          revision,
+                          v.id
+                        );
+                        if (result.code === "SUCCESS") {
+                          toast.success(result.message);
+                          router.refresh();
+                        } else toast.error(result.message);
+                      })
+                    }
+                  >
+                    Restore
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted-foreground">Not published yet.</p>
+        )}
+      </div>
+    </div>
+  );
+
+  const previewFrame = (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs text-muted-foreground">
+        Subject: <span dir="auto">{preview.subject}</span>
+      </p>
+      <div className="flex justify-center rounded-md border bg-muted/40 p-2">
+        <iframe
+          title="Email preview"
+          srcDoc={preview.html}
+          sandbox=""
+          className="h-[760px] rounded border bg-white"
+          style={{ width: device === "mobile" ? 375 : "100%" }}
+        />
+      </div>
+    </div>
+  );
+
   return (
-    <section aria-labelledby="studio-title" className="flex flex-col gap-6">
+    <section aria-labelledby="studio-title" className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="flex flex-col gap-2">
           <Link
@@ -941,694 +802,269 @@ export function TemplateStudio({
         </Alert>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,640px)]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Details</CardTitle>
-              <CardDescription>
-                The subject may use fields such as {"{{eventName}}"}.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="t-name">Name</Label>
-                  <Input
-                    id="t-name"
-                    value={content.name}
-                    maxLength={120}
-                    disabled={!canEdit}
-                    onChange={(e) => update({ name: e.target.value })}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="t-purpose">Purpose</Label>
-                  <select
-                    id="t-purpose"
-                    className={select}
-                    value={content.purpose}
-                    disabled={!canEdit}
-                    onChange={(e) =>
-                      update({ purpose: e.target.value as TemplatePurpose })
-                    }
-                  >
-                    {Object.entries(PURPOSE_LABELS)
-                      .filter(([value]) => value !== "section" || design)
-                      .map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="t-description">Description (optional)</Label>
-                <Input
-                  id="t-description"
-                  value={content.description}
-                  maxLength={300}
-                  disabled={!canEdit}
-                  onChange={(e) => update({ description: e.target.value })}
-                />
-              </div>
-              {!isSection ? (
-                <LocalizedField
-                  label="Subject"
-                  value={{ en: content.subjectEn, ar: content.subjectAr }}
-                  disabled={!canEdit}
-                  onChange={(v) => update({ subjectEn: v.en, subjectAr: v.ar })}
-                />
-              ) : null}
-            </CardContent>
-          </Card>
-
-          {design ? (
-            <>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Style</CardTitle>
-                  <CardDescription>
-                    Fonts are safe for every mail app; Arabic always falls back
-                    to Tahoma.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="grid gap-3 sm:grid-cols-3">
-                  <div className="flex flex-col gap-1">
-                    <Label className="text-xs">Font</Label>
-                    <select
-                      className={select}
-                      value={design.theme.font}
-                      disabled={!canEdit}
-                      onChange={(e) =>
-                        updateDesign((d) => ({
-                          ...d,
-                          theme: {
-                            ...d.theme,
-                            font: e.target.value as keyof typeof FONTS,
-                          },
-                        }))
-                      }
-                    >
-                      <option value="system">Modern (system)</option>
-                      <option value="sans">Clean (Arial)</option>
-                      <option value="serif">Classic (Georgia)</option>
-                      <option value="arabic">Arabic-first (Tahoma)</option>
-                    </select>
-                  </div>
-                  <NumberField
-                    label="Text size (px)"
-                    value={design.theme.fontSize}
-                    min={12}
-                    max={20}
-                    disabled={!canEdit}
-                    onChange={(fontSize) =>
-                      updateDesign((d) => ({
-                        ...d,
-                        theme: { ...d.theme, fontSize },
-                      }))
-                    }
-                  />
-                  {(
-                    [
-                      ["textColor", "Text colour"],
-                      ["linkColor", "Link colour"],
-                      ["background", "Page background"],
-                      ["contentBackground", "Email background"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <ColorField
-                      key={key}
-                      label={label}
-                      value={design.theme[key]}
-                      disabled={!canEdit}
-                      onChange={(value) =>
-                        value &&
-                        updateDesign((d) => ({
-                          ...d,
-                          theme: { ...d.theme, [key]: value },
-                        }))
-                      }
-                    />
-                  ))}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Layout</CardTitle>
-                  <CardDescription>
-                    Headers and footers appear once; with both languages the
-                    body appears in English, then Arabic.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-4">
-                  {design.sections.map((s, si) => (
-                    <div key={s.id} className="rounded-lg border p-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          aria-label="Section role"
-                          className={`${select} w-auto`}
-                          value={s.role}
-                          disabled={!canEdit || "shared" in s}
-                          onChange={(e) =>
-                            updateSection(s.id, (x) => ({
-                              ...x,
-                              role: e.target.value as "header",
-                            }))
-                          }
-                        >
-                          <option value="header">Header</option>
-                          <option value="body">Body</option>
-                          <option value="footer">Footer</option>
-                        </select>
-                        {"shared" in s ? (
-                          <Badge variant="outline">
-                            Shared:{" "}
-                            {sections.find((x) => x.id === s.shared)?.name ??
-                              "unavailable"}
-                          </Badge>
-                        ) : null}
-                        <div className="ms-auto flex gap-1">
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            aria-label="Move section up"
-                            disabled={!canEdit || si === 0}
-                            onClick={() => moveSection(si, -1)}
-                          >
-                            <ArrowUp aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            aria-label="Move section down"
-                            disabled={
-                              !canEdit || si === design.sections.length - 1
-                            }
-                            onClick={() => moveSection(si, 1)}
-                          >
-                            <ArrowDown aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            aria-label="Remove section"
-                            disabled={!canEdit}
-                            onClick={() =>
-                              updateDesign((d) => ({
-                                ...d,
-                                sections: d.sections.filter(
-                                  (x) => x.id !== s.id
-                                ),
-                              }))
-                            }
-                          >
-                            <Trash2 aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </div>
-                      {"blocks" in s ? (
-                        <div className="mt-3 flex flex-col gap-3">
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <ColorField
-                              label="Section background"
-                              value={s.background}
-                              optional
-                              disabled={!canEdit}
-                              onChange={(background) =>
-                                updateSection(s.id, (x) => ({
-                                  ...x,
-                                  background,
-                                }))
-                              }
-                            />
-                            <NumberField
-                              label="Padding (px)"
-                              value={s.padding}
-                              min={0}
-                              max={64}
-                              disabled={!canEdit}
-                              onChange={(padding) =>
-                                updateSection(s.id, (x) => ({ ...x, padding }))
-                              }
-                            />
-                          </div>
-                          {s.blocks.map((b, bi) => (
-                            <div
-                              key={b.id}
-                              className="rounded-md border bg-muted/30"
-                            >
-                              <div className="flex items-center gap-2 p-2">
-                                <button
-                                  type="button"
-                                  className="flex min-w-0 flex-1 items-center gap-2 text-start"
-                                  aria-expanded={open === b.id}
-                                  onClick={() =>
-                                    setOpen(open === b.id ? null : b.id)
-                                  }
-                                >
-                                  <Badge variant="secondary">
-                                    {BLOCK_LABELS[b.type]}
-                                  </Badge>
-                                  <span className="truncate text-sm text-muted-foreground">
-                                    {summary(b)}
-                                  </span>
-                                </button>
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label="Move block up"
-                                  disabled={!canEdit || bi === 0}
-                                  onClick={() => moveBlock(s.id, bi, -1)}
-                                >
-                                  <ArrowUp aria-hidden="true" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label="Move block down"
-                                  disabled={
-                                    !canEdit || bi === s.blocks.length - 1
-                                  }
-                                  onClick={() => moveBlock(s.id, bi, 1)}
-                                >
-                                  <ArrowDown aria-hidden="true" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label="Duplicate block"
-                                  disabled={!canEdit}
-                                  onClick={() =>
-                                    updateSection(s.id, (x) =>
-                                      "blocks" in x
-                                        ? {
-                                            ...x,
-                                            blocks: [
-                                              ...x.blocks.slice(0, bi + 1),
-                                              { ...b, id: newId("b") },
-                                              ...x.blocks.slice(bi + 1),
-                                            ],
-                                          }
-                                        : x
-                                    )
-                                  }
-                                >
-                                  <Copy aria-hidden="true" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label="Remove block"
-                                  disabled={!canEdit}
-                                  onClick={() =>
-                                    updateBlock(s.id, b.id, () => null)
-                                  }
-                                >
-                                  <Trash2 aria-hidden="true" />
-                                </Button>
-                              </div>
-                              {open === b.id ? (
-                                <div className="border-t p-3">
-                                  <BlockEditor
-                                    block={b}
-                                    disabled={!canEdit}
-                                    images={images}
-                                    uploading={uploading}
-                                    onUpload={upload}
-                                    onChange={(next) =>
-                                      updateBlock(s.id, b.id, () => next)
-                                    }
-                                  />
-                                </div>
-                              ) : null}
-                            </div>
-                          ))}
-                          {canEdit ? (
-                            <div className="flex flex-wrap gap-2">
-                              {(Object.keys(BLOCK_LABELS) as BlockType[]).map(
-                                (type) => (
-                                  <Button
-                                    key={type}
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => {
-                                      const block = newBlock(type);
-                                      updateSection(s.id, (x) =>
-                                        "blocks" in x
-                                          ? {
-                                              ...x,
-                                              blocks: [...x.blocks, block],
-                                            }
-                                          : x
-                                      );
-                                      setOpen(block.id);
-                                    }}
-                                  >
-                                    <Plus
-                                      data-icon="inline-start"
-                                      aria-hidden="true"
-                                    />
-                                    {BLOCK_LABELS[type]}
-                                  </Button>
-                                )
-                              )}
-                            </div>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                  {canEdit ? (
-                    <div className="flex flex-col gap-3 rounded-lg border border-dashed p-3">
-                      <div className="flex flex-wrap gap-2">
-                        {(["header", "body", "footer"] as const).map((role) => (
-                          <Button
-                            key={role}
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            onClick={() =>
-                              updateDesign((d) => ({
-                                ...d,
-                                sections: [
-                                  ...d.sections,
-                                  {
-                                    id: newId("s"),
-                                    role,
-                                    padding: 24,
-                                    blocks: [],
-                                  },
-                                ],
-                              }))
-                            }
-                          >
-                            <Plus data-icon="inline-start" aria-hidden="true" />
-                            {role === "header"
-                              ? "Header"
-                              : role === "body"
-                                ? "Body section"
-                                : "Footer"}
-                          </Button>
-                        ))}
-                      </div>
-                      {!isSection && sections.length ? (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          {(["header", "footer"] as const).map((role) => (
-                            <div key={role} className="flex flex-col gap-1">
-                              <Label className="text-xs">
-                                Reusable{" "}
-                                {role === "header" ? "header" : "footer"}
-                              </Label>
-                              <select
-                                className={select}
-                                value=""
-                                onChange={(e) =>
-                                  addShared(role, e.target.value)
-                                }
-                              >
-                                <option value="">
-                                  Insert a published one…
-                                </option>
-                                {sections.map((x) => (
-                                  <option key={x.id} value={x.id}>
-                                    {x.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </CardContent>
-              </Card>
-            </>
-          ) : (
-            <Card>
-              <CardHeader>
-                <CardTitle>Message</CardTitle>
-                <CardDescription>
-                  A plain template: **bold**, *italic*, # headings, - lists,
-                  [links](https://…) and {"{{name}}"}.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <LocalizedField
-                  label="Message"
-                  multiline
-                  value={{ en: content.bodyEn, ar: content.bodyAr }}
-                  disabled={!canEdit}
-                  onChange={(v) => update({ bodyEn: v.en, bodyAr: v.ar })}
-                />
-                {canEdit ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="self-start"
-                    onClick={() => {
-                      const next = blankDesign();
-                      const body = next.sections.find((s) => s.role === "body");
-                      if (body && "blocks" in body)
-                        body.blocks = [
-                          {
-                            id: newId("b"),
-                            type: "text",
-                            text: { en: content.bodyEn, ar: content.bodyAr },
-                          },
-                        ];
-                      update({ design: next, bodyEn: "", bodyAr: "" });
-                    }}
-                  >
-                    Convert to a designed template
-                  </Button>
-                ) : null}
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Dynamic fields</CardTitle>
-              <CardDescription>
-                Copy a field into any text. When a campaign or certificate
-                cannot supply a field this template uses, sending is refused
-                with a warning instead of showing a broken placeholder.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              {(Object.keys(FIELDS) as FieldKey[]).map((key) => (
-                <Button
-                  key={key}
-                  type="button"
-                  size="sm"
-                  variant={usedFields.includes(key) ? "default" : "outline"}
-                  title={FIELDS[key]}
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(`{{${key}}}`);
-                    toast.message(`Copied {{${key}}}`);
-                  }}
-                >
-                  {`{{${key}}}`}
-                </Button>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Copy and history</CardTitle>
-              <CardDescription>
-                Each publication is kept. Restoring one puts it back in the
-                draft; emails already sent are never changed.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {owners.length ? (
-                <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="copy-name">Name of the copy</Label>
-                    <Input
-                      id="copy-name"
-                      value={copyName}
-                      maxLength={120}
-                      onChange={(e) => setCopyName(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="copy-owner">Owner</Label>
-                    <select
-                      id="copy-owner"
-                      className={select}
-                      value={copyOwner}
-                      onChange={(e) => setCopyOwner(e.target.value)}
-                    >
-                      {owners.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() =>
-                      start(async () => {
-                        const result = await duplicateStudioTemplateAction(
-                          template.id,
-                          copyOwner,
-                          copyName
-                        );
-                        if (result.code === "SUCCESS" && result.id) {
-                          toast.success(result.message);
-                          router.push(
-                            `/admin/communications/email/templates/${result.id}`
-                          );
-                        } else toast.error(result.message);
-                      })
-                    }
-                  >
-                    <Copy data-icon="inline-start" aria-hidden="true" />
-                    Duplicate
-                  </Button>
-                </div>
-              ) : null}
-              {versions.length ? (
-                <ul className="flex flex-col gap-2">
-                  {versions.map((v) => (
-                    <li
-                      key={v.id}
-                      className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm"
-                    >
-                      <Badge
-                        variant={
-                          v.id === template.publishedVersionId
-                            ? "default"
-                            : "secondary"
-                        }
-                      >
-                        v{v.version}
-                      </Badge>
-                      <span>
-                        {new Date(v.publishedAt).toLocaleString("en-GB", {
-                          timeZone: "Asia/Muscat",
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                        {v.publishedByEmail ? ` · ${v.publishedByEmail}` : ""}
-                      </span>
-                      {canEdit ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="ms-auto"
-                          disabled={busy || dirty}
-                          title={
-                            dirty
-                              ? "Save or discard your changes first"
-                              : undefined
-                          }
-                          onClick={() =>
-                            start(async () => {
-                              const result = await restoreStudioVersionAction(
-                                template.id,
-                                revision,
-                                v.id
-                              );
-                              if (result.code === "SUCCESS") {
-                                toast.success(result.message);
-                                router.refresh();
-                              } else toast.error(result.message);
-                            })
-                          }
-                        >
-                          Restore into the draft
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Not published yet.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Eye aria-hidden="true" className="size-4" />
-                Preview
-              </CardTitle>
-              <CardDescription>
-                With sample values for the fields.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <div className="flex flex-wrap gap-2">
-                {(["en", "ar", "both"] as const).map((l) => (
-                  <Button
-                    key={l}
-                    type="button"
-                    size="sm"
-                    variant={lang === l ? "default" : "outline"}
-                    onClick={() => setLang(l)}
-                  >
-                    {l === "en" ? "English" : l === "ar" ? "العربية" : "Both"}
-                  </Button>
-                ))}
-                <div className="ms-auto flex gap-1">
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant={device === "desktop" ? "default" : "outline"}
-                    aria-label="Desktop preview"
-                    onClick={() => setDevice("desktop")}
-                  >
-                    <Monitor aria-hidden="true" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant={device === "mobile" ? "default" : "outline"}
-                    aria-label="Phone preview"
-                    onClick={() => setDevice("mobile")}
-                  >
-                    <Smartphone aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-              <div className="flex justify-center rounded-md border bg-muted/40 p-2">
-                <iframe
-                  title="Email preview"
-                  srcDoc={preview}
-                  sandbox=""
-                  className="h-[720px] rounded border bg-white"
-                  style={{ width: device === "mobile" ? 375 : "100%" }}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+      <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 p-2">
+        {design ? (
+          <Segmented
+            label="Mode"
+            value={mode}
+            onChange={setMode}
+            options={[
+              [
+                "design",
+                <>
+                  <PencilRuler aria-hidden="true" className="size-3.5" /> Design
+                </>,
+                "Edit the email",
+              ],
+              [
+                "preview",
+                <>
+                  <Eye aria-hidden="true" className="size-3.5" /> Preview
+                </>,
+                "The email exactly as sent",
+              ],
+            ]}
+          />
+        ) : null}
+        <Segmented
+          label="Language"
+          value={lang}
+          onChange={setLang}
+          options={[
+            ["en", "English", "English only"],
+            ["ar", "العربية", "Arabic only"],
+            [
+              "both",
+              "Both",
+              "Shared header, English body, Arabic body, shared footer",
+            ],
+          ]}
+        />
+        <Segmented
+          label="Device"
+          value={device}
+          onChange={setDevice}
+          options={[
+            [
+              "desktop",
+              <Monitor key="d" aria-label="Desktop" className="size-3.5" />,
+              "Desktop",
+            ],
+            [
+              "mobile",
+              <Smartphone key="m" aria-label="Phone" className="size-3.5" />,
+              "Phone",
+            ],
+          ]}
+        />
+        {design && mode === "design" ? (
+          <label className="ms-auto flex items-center gap-2 text-xs">
+            <Switch
+              checked={samples}
+              onCheckedChange={setSamples}
+              aria-label="Show sample values"
+            />
+            Sample values instead of fields
+          </label>
+        ) : null}
       </div>
+
+      {design ? (
+        <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)_20rem]">
+          <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
+            <div className="rounded-lg border p-3">
+              <Palette
+                disabled={!canEdit}
+                isSection={isSection}
+                onAddBlock={addBlock}
+                onAddField={addField}
+                onAddSection={addSection}
+                onAddShared={addShared}
+                onPickImage={pickImage}
+                sharedTemplates={sections}
+                owners={mediaOwners}
+              />
+            </div>
+          </aside>
+          <div className="min-w-0">
+            {mode === "design" ? (
+              <EmailCanvas
+                design={design}
+                shared={shared}
+                sharedNames={sharedNames}
+                view={lang}
+                device={device}
+                values={samples ? SAMPLE_VALUES : PLACEHOLDERS}
+                valuesAr={samples ? AR_SAMPLES : PLACEHOLDERS}
+                selection={selection}
+                onSelect={choose}
+                onChange={changeDesign}
+                canEdit={canEdit}
+              />
+            ) : (
+              previewFrame
+            )}
+          </div>
+          <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
+            <div className="flex flex-col gap-3 rounded-lg border p-3">
+              <div
+                className="grid grid-cols-3 rounded-md border p-0.5"
+                role="tablist"
+                aria-label="Properties"
+              >
+                {(
+                  [
+                    ["element", "Selected"],
+                    ["email", "Email"],
+                    ["history", "Versions"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={panel === value}
+                    onClick={() => setPanel(value)}
+                    className={`rounded px-2 py-1 text-xs font-medium ${panel === value ? "bg-primary text-primary-foreground" : ""}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {panel === "element" ? (
+                selectedBlock ? (
+                  <BlockProperties
+                    key={selectedBlock.block.id}
+                    block={selectedBlock.block}
+                    disabled={!canEdit}
+                    owners={mediaOwners}
+                    canMoveUp={
+                      selectedBlock.index > 0 ||
+                      selectedBlock.section.id !== firstEditable
+                    }
+                    canMoveDown={
+                      selectedBlock.index <
+                        selectedBlock.section.blocks.length - 1 ||
+                      selectedBlock.section.id !== lastEditable
+                    }
+                    onChange={(block) =>
+                      changeDesign(updateBlock(design, block.id, block))
+                    }
+                    onMove={(delta) =>
+                      changeDesign(
+                        nudgeBlock(design, selectedBlock.block.id, delta)
+                      )
+                    }
+                    onDuplicate={() => {
+                      const result = duplicateBlock(
+                        design,
+                        selectedBlock.block.id
+                      );
+                      changeDesign(
+                        result.design,
+                        result.id ? { kind: "block", id: result.id } : undefined
+                      );
+                    }}
+                    onRemove={() =>
+                      changeDesign(
+                        removeBlock(design, selectedBlock.block.id),
+                        null
+                      )
+                    }
+                  />
+                ) : selectedSection ? (
+                  <SectionProperties
+                    key={selectedSection.id}
+                    section={selectedSection}
+                    sharedName={
+                      "shared" in selectedSection
+                        ? (sharedNames[selectedSection.shared] ?? null)
+                        : null
+                    }
+                    disabled={!canEdit}
+                    onChange={(next) =>
+                      changeDesign(updateSection(design, next.id, () => next))
+                    }
+                    onRemove={() =>
+                      changeDesign(
+                        removeSection(design, selectedSection.id),
+                        null
+                      )
+                    }
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Click an element or a section in the email to change it.
+                    Drag elements from the left onto the email, and drag them
+                    within it to reorder.
+                  </p>
+                )
+              ) : panel === "email" ? (
+                detailsPanel
+              ) : (
+                historyPanel
+              )}
+            </div>
+          </aside>
+        </div>
+      ) : (
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_20rem]">
+          <div className="flex flex-col gap-3 rounded-lg border p-4">
+            <p className="text-sm font-semibold">Message</p>
+            <p className="text-xs text-muted-foreground">
+              A plain template: **bold**, *italic*, # headings, - lists,
+              [links](https://…) and {"{{name}}"}.
+            </p>
+            {(["en", "ar"] as const).map((l) => (
+              <div key={l} className="flex flex-col gap-1">
+                <Label className="text-xs">
+                  {l === "en" ? "English" : "العربية"}
+                </Label>
+                <Textarea
+                  dir={l === "ar" ? "rtl" : "ltr"}
+                  rows={10}
+                  disabled={!canEdit}
+                  value={l === "en" ? content.bodyEn : content.bodyAr}
+                  onChange={(e) =>
+                    update(
+                      l === "en"
+                        ? { bodyEn: e.target.value }
+                        : { bodyAr: e.target.value }
+                    )
+                  }
+                />
+              </div>
+            ))}
+            {canEdit ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="self-start"
+                onClick={() => {
+                  const next = blankDesign();
+                  const body = next.sections.find((s) => s.role === "body");
+                  if (body && "blocks" in body)
+                    body.blocks = [
+                      {
+                        id: newId("b"),
+                        type: "text",
+                        text: { en: content.bodyEn, ar: content.bodyAr },
+                      },
+                    ];
+                  update({ design: next, bodyEn: "", bodyAr: "" });
+                }}
+              >
+                Convert to a designed template
+              </Button>
+            ) : null}
+          </div>
+          {previewFrame}
+          <aside className="flex flex-col gap-4 rounded-lg border p-3">
+            {detailsPanel}
+            {historyPanel}
+          </aside>
+        </div>
+      )}
     </section>
   );
 }

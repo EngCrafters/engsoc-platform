@@ -148,6 +148,8 @@ describe("certificates (0042, real restricted roles)", () => {
       // 0051 (ADR 0041): email templates for issuing, and retrying failed emails.
       "certificates.email_templates",
       "certificates.email_retry",
+      // 0053 (ADR 0043): sending certificates by email.
+      "certificates.email_send",
     ]);
     expect(catalog.filter((r) => !r.scopable).map((r) => r.key)).toEqual([
       "certificates.global",
@@ -157,6 +159,7 @@ describe("certificates (0042, real restricted roles)", () => {
       await admin`SELECT permission, scope FROM private.access_level_permissions WHERE access_level='COMMITTEE_MANAGER' AND permission LIKE 'certificates.%' ORDER BY permission`;
     expect(manager.map((r) => `${r.permission}:${r.scope}`)).toEqual([
       "certificates.automation:own",
+      "certificates.email_send:own",
       "certificates.issue_linked:own",
       "certificates.view:own",
     ]);
@@ -164,7 +167,7 @@ describe("certificates (0042, real restricted roles)", () => {
       LEVEL_PERMISSIONS.COMMITTEE_MANAGER.filter((k) =>
         k.startsWith("certificates.")
       )
-    ).toHaveLength(3);
+    ).toHaveLength(4);
   });
 
   it("templates: committee and Society ownership, drafts, revisions, versions, archive and duplicate", async () => {
@@ -383,12 +386,17 @@ describe("certificates (0042, real restricted roles)", () => {
     });
     // The event's Committee Manager may issue event certificates (level), with a Society or own template.
     expect(
-      (await call("cert_issue", [f.managerId, json(spec(otherTpl))])).code
+      (await call("cert_issue_with_email", [f.managerId, json(spec(otherTpl))]))
+        .code
     ).toBe("TEMPLATE_UNAVAILABLE");
     expect(
-      (await call("cert_issue", [f.otherManagerId, json(spec(tpl))])).code
+      (await call("cert_issue_with_email", [f.otherManagerId, json(spec(tpl))]))
+        .code
     ).toBe("FORBIDDEN");
-    const issued = await call("cert_issue", [f.managerId, json(spec(tpl))]);
+    const issued = await call("cert_issue_with_email", [
+      f.managerId,
+      json(spec(tpl)),
+    ]);
     expect(issued).toMatchObject({
       code: "SUCCESS",
       created: 1,
@@ -414,7 +422,7 @@ describe("certificates (0042, real restricted roles)", () => {
     // The same purpose and person again: skipped as a duplicate.
     expect(
       (
-        await call("cert_issue", [
+        await call("cert_issue_with_email", [
           f.managerId,
           json({ ...spec(tpl), recipients: [spec(tpl).recipients[0]] }),
         ])
@@ -482,7 +490,7 @@ describe("certificates (0042, real restricted roles)", () => {
       "member:Team Member",
       "contributor:Guest Helper",
     ]);
-    const p = await call("cert_issue", [
+    const p = await call("cert_issue_with_email", [
       people.board,
       json({
         kind: "project",
@@ -514,7 +522,7 @@ describe("certificates (0042, real restricted roles)", () => {
       await admin`INSERT INTO private.projects (member_id, committee_id, content) VALUES (${leader.id}, ${f.committeeId}, '{}'::jsonb) RETURNING id`;
     expect(
       (
-        await call("cert_issue", [
+        await call("cert_issue_with_email", [
           people.board,
           json({
             kind: "project",
@@ -539,10 +547,10 @@ describe("certificates (0042, real restricted roles)", () => {
       },
       recipients: [{ memberId: outsider.id, role: "volunteer" }],
     };
-    expect((await call("cert_issue", [f.managerId, json(one)])).code).toBe(
-      "FORBIDDEN"
-    );
-    const ind = await call("cert_issue", [people.board, json(one)]);
+    expect(
+      (await call("cert_issue_with_email", [f.managerId, json(one)])).code
+    ).toBe("FORBIDDEN");
+    const ind = await call("cert_issue_with_email", [people.board, json(one)]);
     expect(ind.code).toBe("SUCCESS");
     expect((await cert(ind.certificateIds[0])).fields).toMatchObject({
       activityName: "Volunteering week",
@@ -550,7 +558,7 @@ describe("certificates (0042, real restricted roles)", () => {
       certificateTitle: "Certificate of Appreciation",
     });
     // Bulk: invalid, duplicate and member-owned emails are handled per row.
-    const bulk = await call("cert_issue", [
+    const bulk = await call("cert_issue_with_email", [
       people.board,
       json({
         kind: "bulk",
@@ -574,7 +582,7 @@ describe("certificates (0042, real restricted roles)", () => {
     expect((await cert(bulk.certificateIds[1])).member_id).toBe(outsider.id);
     // External recipients can be turned off.
     await admin`UPDATE private.certificate_settings SET allow_external = false`;
-    const off = await call("cert_issue", [
+    const off = await call("cert_issue_with_email", [
       people.board,
       json({
         kind: "bulk",
@@ -623,7 +631,7 @@ describe("certificates (0042, real restricted roles)", () => {
     const f = await createFixture(admin, { status: "published" });
     const tpl = await template(people.board, null);
     const m = await member(true, "Verified Person");
-    const issued = await call("cert_issue", [
+    const issued = await call("cert_issue_with_email", [
       people.board,
       json({
         kind: "individual",
@@ -719,7 +727,7 @@ describe("certificates (0042, real restricted roles)", () => {
     const f = await createFixture(admin, { status: "published" });
     const tpl = await template(people.board, null);
     const email = `later.${tag()}@example.test`;
-    const issued = await call("cert_issue", [
+    const issued = await call("cert_issue_with_email", [
       people.board,
       json({
         kind: "individual",
@@ -922,7 +930,7 @@ describe("certificates (0042, real restricted roles)", () => {
     const tpl = await template(people.board, null);
     const target = await member();
     for (const leader of [chief, assistant]) {
-      const r = await call("cert_issue", [
+      const r = await call("cert_issue_with_email", [
         leader.id,
         json({
           kind: "individual",
@@ -936,7 +944,7 @@ describe("certificates (0042, real restricted roles)", () => {
       expect(r.code).toBe("SUCCESS");
       expect(
         (
-          await call("cert_issue", [
+          await call("cert_issue_with_email", [
             leader.id,
             json({
               kind: "individual",
@@ -950,7 +958,7 @@ describe("certificates (0042, real restricted roles)", () => {
       ).toBe("FORBIDDEN");
       expect(
         (
-          await call("cert_issue", [
+          await call("cert_issue_with_email", [
             leader.id,
             json({
               kind: "individual",
@@ -980,7 +988,7 @@ describe("certificates (0042, real restricted roles)", () => {
     const f = await createFixture(admin, { status: "published" });
     const tpl = await template(people.board, null);
     const m = await member(true, "To Be Erased");
-    const r = await call("cert_issue", [
+    const r = await call("cert_issue_with_email", [
       people.board,
       json({
         kind: "individual",

@@ -8,7 +8,6 @@ import { loadShared } from "@/lib/email/render";
 import { EMAIL_PERMISSIONS, filterOptions } from "@/lib/email/server";
 import {
   getTemplate,
-  listImages,
   listTemplates,
   type TemplateDetail,
   type TemplateRow,
@@ -40,7 +39,6 @@ export default async function TemplateStudioPage({
   let template: TemplateDetail | null = null;
   let versions: TemplateVersionRow[] = [];
   let sections: TemplateRow[] = [];
-  let images: { id: string; width: number; height: number }[] = [];
   let shared: Record<string, Section[]> = {};
   let committees: {
     id: string;
@@ -54,20 +52,16 @@ export default async function TemplateStudioPage({
       template = result.template;
       versions = result.versions ?? [];
       const design = template.design ? parseDesign(template.design) : null;
-      const [list, imageList, options, loaded] = await Promise.all([
+      const [list, options, loaded] = await Promise.all([
         listTemplates(actor.userId, {
           status: "published",
           purpose: "section",
         }),
-        template.abilities.edit
-          ? listImages(actor.userId, template.committeeId).catch(() => null)
-          : Promise.resolve(null),
         filterOptions(actor.userId),
         design ? loadShared(design) : Promise.resolve({}),
       ]);
       if (list.code === "SUCCESS")
         sections = (list.templates ?? []).filter((t) => t.id !== id);
-      if (imageList?.code === "SUCCESS") images = imageList.images ?? [];
       if (options.code === "SUCCESS")
         committees =
           (options as { committees?: typeof committees }).committees ?? [];
@@ -89,14 +83,24 @@ export default async function TemplateStudioPage({
     actor.access.permissions["email.templates"],
     committees
   );
+  // Where images may be uploaded from the studio's picker (ADR 0043): the Society, and each
+  // committee where the viewer holds media.upload.
+  const mediaOwners = [
+    ...(can(actor, "media.upload")
+      ? [{ value: "", label: "The Society" }]
+      : []),
+    ...committees
+      .filter((c) => can(actor, "media.upload", c.id))
+      .map((c) => ({ value: c.id, label: c.name })),
+  ];
   return (
     <TemplateStudio
       template={template}
       versions={versions}
       sections={sections.map((s) => ({ id: s.id, name: s.name }))}
-      images={images}
       initialShared={shared}
       owners={owners}
+      mediaOwners={mediaOwners}
     />
   );
 }

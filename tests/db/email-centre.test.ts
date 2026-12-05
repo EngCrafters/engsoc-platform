@@ -254,7 +254,11 @@ describe("Email Centre (0036, real restricted roles)", () => {
     const names = async (audience: Result) => {
       const result = await preview(audience);
       expect(result.code).toBe("SUCCESS");
-      return result.recipients.map((r: Result) => r.id).sort();
+      // 0053: unticked members are listed too, marked unselected; the recipients are the selected.
+      return result.recipients
+        .filter((r: Result) => r.selected)
+        .map((r: Result) => r.id)
+        .sort();
     };
     expect(await names({ committees: [c] })).toEqual(
       [roster, committeeChief, teamChief].sort()

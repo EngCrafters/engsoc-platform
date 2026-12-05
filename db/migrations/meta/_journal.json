@@ -365,6 +365,20 @@
       "when": 1795046400000,
       "tag": "0051_email_template_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796428800000,
+      "tag": "0052_event_communications",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796432400000,
+      "tag": "0053_media_library",
+      "breakpoints": true
     }
   ]
 }

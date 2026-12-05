@@ -75,9 +75,11 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   still ends on the next request (ADR 0014).
 - **Email Centre delivery through Resend is unverified live** (ADR 0040). The adapter, the daily
   budget, the signed webhook and the daily Vercel Cron jobs are implemented and tested with a
-  stubbed provider (unit tests) and migration 0050 under the real roles; no environment has the
-  Resend variables yet, 0050 is applied to staging (2026-12-03) but not production, and no message has been sent
-  through Resend from Core. On the free plan the dashboard senders share 70 messages a day by
+  stubbed provider (unit tests) and migration 0050 under the real roles; 0050 is applied to staging
+  (2026-12-03) but not production. **Inferred:** the staging database's send ledger records
+  messages the provider accepted on 2026-12-03 (Email Centre) and 2026-12-04 (certificates), so a
+  deployment using that database has the Resend variables; which Vercel environment it is, and
+  its allowlist, are not recorded here. On the free plan the dashboard senders share 70 messages a day by
   default, so a larger campaign continues over several days; the cron runs once a day (Hobby).
 - **The Email Template Studio is unverified in a browser** (ADR 0041, migration 0051 applied to
   staging on 2026-12-04, not production; the Core code is not deployed). Database, unit and route
@@ -85,6 +87,44 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   of the studio, the composer's template choice or the certificate email preview has been run, and
   no designed email has been opened in real mail clients (Gmail, Outlook, Apple Mail), so their
   rendering is **unverified**. Designed emails carry no images until `APP_ORIGIN` is set.
+- **Event communications are not verified live** (ADR 0042, migration 0052). Database (13 tests
+  under the real roles), unit and the full suite pass, 0052 was rehearsed on a seeded 0051
+  database, and it was **applied to staging on 2026-12-05**; production is untouched. The
+  date-change dialog has a browser test (preview, save and email, delivery through the recording
+  test adapter); the Communications tab has none, and no event email has been delivered through
+  Resend yet (that test needs the owner's approval and a controlled recipient).
+- **The media library, the visual studio and certificate email delivery are not verified
+  live** (ADR 0043, migration 0053). Database (7 tests under the real roles), unit, the
+  full suite and a browser test (upload, settings, both studios, delete protection, recipient
+  selection) pass with the local test storage, and 0053 was rehearsed on a seeded 0052 database
+  and **applied to staging on 2026-12-05** after 0052; production is untouched. **No
+  Vercel Blob store is connected** to any environment (`BLOB_READ_WRITE_TOKEN` is unset), so no
+  upload has gone to Blob and the Blob adapter (`lib/media/storage.ts`, written against the API
+  of `@vercel/blob` 2.9 without the package) is tested only against a recorded request shape. No
+  designed email with a library image has been delivered or opened in real mail clients, and no
+  certificate email's delivered state has come from Resend's webhook yet.
+- **Media library limits (ADR 0043).** Uploads are at most 3.5 MB (a server action's body). SVG is
+  stored as PNG (rasterized at 300 dpi), so vector logos print as bitmaps; SVGs with scripts,
+  handlers or external references are refused rather than cleaned. Drag and drop needs a mouse or
+  trackpad (HTML5 drag events); touch screens use the click and move buttons. Images in sent emails
+  are loaded from Blob each time an email is opened: deleting an image that only old, superseded
+  versions or sent emails used is allowed and removes it from those emails. Blob storage and data
+  transfer count against the Vercel plan; the application's limit (default 500 MB) is separate
+  from it and must be set below the plan's allowance. Duplicates are recognized only for the same
+  uploaded file, not for visually identical images. Email images uploaded before 0053 can be used
+  in emails but not in certificates.
+- **Event communication limits (ADR 0042).** Scheduled sends and reminder rules go out at the first
+  email dispatch after their time: after a send, a registration or a promotion, when an event page
+  with due email is viewed, from "Send waiting now", or by the daily Vercel Cron job (Hobby allows
+  one a day). A reminder no dispatch reaches before the event starts is recorded as missed, not
+  sent; a frequent external scheduler calling `/v1/internal/email-dispatch` with the secret would
+  make them punctual (an owner decision). The previous date in a change notice is the one before
+  the latest recorded move, for everyone (a participant not told of an earlier move sees that
+  one). Reminder rules do not check whether a manual reminder just went out. Automatic
+  confirmation, waitlist and promotion emails use the shared daily budget (70 a day on the free
+  plan), which is why they are off until turned on. Notices queued by 0044 before 0052 are still
+  sent but no longer summarized on the event page. Plain (Markdown) templates cannot be used for
+  event emails; designed ones only.
 - **Template Studio limits (ADR 0041).** A team's template is governed by its committee's
   permissions (there is no team-level email scope). Automatic attendance certificates always use
   the default certificate email. A draft keeps the template version it was saved with until it is
@@ -146,8 +186,8 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   submitting, and existing members cannot ask to join a committee from their profile. Decisions
   need `committees.manage` (society-wide); a committee's own Chiefs cannot decide them yet.
 - **Rescheduling and Email Centre scopes (ADR 0035), migration 0044 on staging only
-  (2026-11-29).** Date-change notices share the Email Centre's transport, so they wait until a provider
-  is configured; delivery is tested with the recording adapter only. Participants cannot cancel
+  (2026-11-29).** Since 0052 (ADR 0042) a move queues no notice by itself: the organizer chooses to
+  notify, through event communications. Participants cannot cancel
   their own registration (D05), so the notice offers no way to withdraw. Templates are one shared
   library (`email.manage` is society-wide); a committee cannot keep its own templates. A
   scheduled check-in session moves with its event only while its shifted start is still ahead.

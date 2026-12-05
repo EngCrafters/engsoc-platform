@@ -155,14 +155,18 @@ test("committee permissions reach their leaders, settings are edited by Society 
       leader.getByRole("heading", { name: "Write a message" })
     ).toBeVisible();
     const recipients = leader.getByText(
-      /eligible members?, each sent an individual message/
+      /^\d+ selected of \d+ listed; each receives an individual message\.$/
     );
     await expect(recipients).toBeVisible();
     await leader
       .getByRole("button", { name: "Industry Professional", exact: true })
       .click();
+    // Without Society-wide recipients the leader sends as a committee (ADR 0041),
+    // so the summary names that committee's scope.
     await expect(
-      leader.getByText(/Industry Professional · status: member/)
+      leader.getByText(
+        /^Industry Professional \(members of .+ only\) · status: member$/
+      )
     ).toBeVisible();
     await leader
       .getByRole("button", { name: "Industry Professional", exact: true })
@@ -338,7 +342,7 @@ test("committee permissions reach their leaders, settings are edited by Society 
       adminPhone.getByLabel("Send email", { exact: true })
     ).toBeChecked();
     await expect(
-      adminPhone.getByLabel("Manage email templates", { exact: true })
+      adminPhone.getByLabel("Society email templates", { exact: true })
     ).not.toBeChecked();
     expect(await noHorizontalScroll(adminPhone)).toBe(true);
   } finally {

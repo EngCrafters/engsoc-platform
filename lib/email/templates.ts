@@ -194,35 +194,6 @@ export const sharedSections = (ids: string[]) =>
     sql`SELECT private.email_shared_sections(${json(ids)}) AS result`
   );
 
-export const registerImage = (
-  actor: string,
-  committee: string | null,
-  image: {
-    key: string;
-    type: string;
-    width: number;
-    height: number;
-    bytes: number;
-  }
-) =>
-  call<Result & { id?: string }>(
-    sql`SELECT private.email_image_register(${actor}::uuid, ${committee}::uuid, ${image.key}::text, ${image.type}::text, ${image.width}::integer, ${image.height}::integer, ${image.bytes}::integer) AS result`
-  );
-
-export const listImages = (actor: string, committee: string | null) =>
-  call<
-    Result & {
-      images?: {
-        id: string;
-        width: number;
-        height: number;
-        createdAt: string;
-      }[];
-    }
-  >(
-    sql`SELECT private.email_images_list(${actor}::uuid, ${committee}::uuid) AS result`
-  );
-
 export const imageForServing = (id: string) =>
   call<Result & { key?: string; type?: string }>(
     sql`SELECT private.email_image_get(${id}::uuid) AS result`

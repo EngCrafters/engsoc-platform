@@ -246,36 +246,68 @@ permissions. A composer without `email.send` saves the draft for someone who has
    (`FIELDS_UNAVAILABLE`), then fixes the version and what the committee, team and event fields
    resolve to; each recipient's message is rendered from them.
 
-## Moving an event's date (0044, ADR 0035)
+## Moving an event's date or location (0044, ADR 0035; 0052, ADR 0042)
 
 ```mermaid
 sequenceDiagram
-  participant O as Organizer (events.edit)
+  participant O as Organizer (events.edit, events.comms_send)
   participant C as Core
   participant DB as PostgreSQL
-  participant T as Transport (deferred provider)
-  O->>C: Save changes with a new date
-  C->>DB: save_event_details → edit_event (one transaction)
-  DB->>DB: new date; scheduled check-in moved; one notice per confirmed or waitlisted registration; audit event.rescheduled
-  C-->>O: saved (notices N)
-  C->>DB: after the response: event_change_notice_claim (lease)
-  C->>T: one message per participant, key event-change-<id>
-  C->>DB: event_change_notice_complete: sent / retry / failed
+  participant T as Transport (Resend)
+  O->>C: Save changes with a new date or location
+  C-->>O: dialog: old and new values, notify?, template, recipients, message
+  O->>C: Preview
+  C->>DB: event_comm_preview (pendingChange)
+  C-->>O: recipients and the email with the new values
+  O->>C: Save (and email, if chosen)
+  C->>DB: save_event_details → edit_event (registrations kept, capacity checked, audit)
+  C->>DB: only if chosen: event_comm_send (date_changed or location_changed)
+  C-->>O: saved; queued for N people / not emailed by choice / not emailed: reason
+  C->>DB: after the response: email_claim_deliveries (lease)
+  C->>T: one message per participant, key <delivery>[:r<round>]
+  C->>DB: email_complete_delivery: accepted / retry / failed
 ```
 
 1. On `/admin/events/[id]` the date of an event that has not started can change even with
-   registrations; the form says how many participants will be emailed. A started event keeps its
-   date, and the new date must be in the future.
-2. Every registration, its waitlist place and its attendance stay as they were. The website, the
-   dashboard and attendance read the one event date, so they show the new one (the website within
-   30 seconds).
-3. Each confirmed or waitlisted participant gets one bilingual email with the old and new dates and
-   the event link. A second move before sending replaces the waiting notice; moving back to the
-   date people already know sends nothing; ended registrations, archived events and suppressed
-   addresses are skipped.
-4. The event page shows how often the date changed and the latest notices (sent, waiting, failed,
-   skipped). Waiting notices are also sent from that page and by `/v1/internal/email-dispatch`.
-   With sending off they wait.
+   registrations; a started event keeps its date, and the new date must be in the future.
+2. For a published or full event with participants, saving a new date, time or location opens a
+   dialog first: the old and new values, the number of participants, and whether to email them.
+   With "notify" on, the organizer chooses the template, the recipients (confirmed, waitlisted,
+   both, attendees or chosen people), the subject and a custom message, and previews the real
+   recipients and the email with the new values; "Save and email N people" needs that preview.
+   Without the send permission, or with notify off, the event is saved and nobody is emailed.
+3. Every registration, its waitlist place and its attendance stay as they were; capacity is
+   checked again. The website, the dashboard and attendance read the one event date.
+4. Only after the save succeeds, and only when chosen, the notice is queued as an event email
+   (ADR 0042). The form then says exactly what happened: queued for N people (and, when sending is
+   off, that it stays queued), not emailed by choice, or saved but not emailed with the reason. A
+   failed notice never undoes the save.
+5. The previous date or location in the email comes from the audit of the change. A newer
+   date-change notice cancels the waiting deliveries of an older one. Ended registrations,
+   archived events and suppressed addresses are skipped when sending.
+6. The Communications tab shows the notice's delivery, recipient by recipient, and can retry
+   failed ones. Notices queued by 0044 before 0052 are still sent by
+   `/v1/internal/email-dispatch`; the next move supersedes any still waiting.
+
+## Event communications (0052, ADR 0042)
+
+1. **Configure.** The event's Communications tab lists twelve kinds of email. For each, holders of
+   `events.comms_templates` choose a published template (the Society's or the committee's), the
+   language, default recipients, subject and custom text. Confirmation, waitlist and promotion
+   emails are sent automatically only when turned on (`events.comms_send`), as whoever turned them
+   on.
+2. **Send.** Holders of `events.comms_send` write any kind: choose recipients, preview the people
+   and the email, then send now, schedule or save a draft. People who already received the same
+   email are left out unless "send again" is chosen; a repeated submission sends once.
+3. **Remind.** Holders of `events.comms_reminders` add rules (7 days, 24 hours, 2 hours before, or
+   any time before or after the start); each fires once per event date at the first dispatch after
+   its time, or is recorded as missed if the event started first.
+4. **Deliver.** The Email Centre's dispatcher sends event emails as service messages (no
+   announcement unsubscribe link; suppressions apply), with the event's current values and each
+   person's registration status, within the daily budget.
+5. **Follow up.** The history shows each send's status and counts; `events.comms_history` shows
+   each recipient's state and error, and `events.comms_retry` sends failed ones again without
+   emailing anyone who already received theirs.
 
 ## Sign-in, sessions, sign-out and recovery
 

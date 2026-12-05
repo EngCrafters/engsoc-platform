@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getManagerContext } from "@/lib/auth/manager";
 import { promoteWaitlist } from "@/lib/admin-registrations/server";
 import { isUuid } from "@/lib/admin-registrations/types";
+import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 
 export async function promoteWaitlistAction(
   _previous: unknown,
@@ -26,8 +27,11 @@ export async function promoteWaitlistAction(
       eventId,
       registrationId
     );
-    if (result.code === "SUCCESS")
+    if (result.code === "SUCCESS") {
+      // A "promoted from the waitlist" email may have been queued (ADR 0042).
+      scheduleEmailDispatch();
       revalidatePath(`/admin/events/${eventId}/registrations`);
+    }
     return result;
   } catch {
     return { code: "SERVER_ERROR" };

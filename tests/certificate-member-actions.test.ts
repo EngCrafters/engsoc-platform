@@ -26,9 +26,7 @@ vi.mock("../lib/certificates/render", () => ({
   renderCertificatePng: vi.fn(),
 }));
 vi.mock("../lib/certificates/storage", () => ({
-  prepareBackground: vi.fn(),
   readBackground: vi.fn(),
-  uploadBackground: vi.fn(),
 }));
 vi.mock("../lib/certificates/import", () => ({
   readRecipientFile: vi.fn(),

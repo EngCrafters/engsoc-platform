@@ -1,11 +1,16 @@
 import "server-only";
 
+import { after } from "next/server";
 import { logServerError } from "@/lib/api/log";
 import { SendWindow, type SendLimitNote } from "./limits";
 import { renderCampaignEmail } from "./render";
 import { claimDeliveries, completeDelivery } from "./server";
 import { emailConfiguration, type EmailConfiguration } from "./transport";
 import { unsubscribeToken, unsubscribeUrl } from "./unsubscribe";
+
+/** The provider's idempotency key: the delivery, and its retry round once an organizer retried it. */
+export const deliveryKey = (delivery: { id: string; round?: number }) =>
+  delivery.round ? `${delivery.id}:r${delivery.round}` : delivery.id;
 
 /** One bounded batch: at most this many messages, inside one request. */
 export const BATCH_SIZE = 25;
@@ -81,8 +86,11 @@ async function sendClaimed(
     // Out of time, or the provider paused: leave the rest leased; the lease expires and a later
     // batch takes them.
     if (Date.now() - started > TIME_BUDGET_MS || capacity.halted) break;
-    const token = unsubscribeToken(delivery.id, config.unsubscribeSecret);
-    const link = unsubscribeUrl(token);
+    // Event emails are service messages to people who registered (ADR 0042): no announcement
+    // unsubscribe link. Campaigns keep theirs.
+    const link = delivery.eventKind
+      ? null
+      : unsubscribeUrl(unsubscribeToken(delivery.id, config.unsubscribeSecret));
     try {
       // A designed campaign renders from its template version (ADR 0041); a plain one as before.
       const message = await renderCampaignEmail(delivery, link);
@@ -109,7 +117,7 @@ async function sendClaimed(
                 "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
               }
             : {},
-          idempotencyKey: delivery.id,
+          idempotencyKey: deliveryKey(delivery),
         },
         "campaign",
         delivery.id
@@ -156,5 +164,25 @@ async function sendClaimed(
       );
       result.retrying += 1;
     }
+  }
+}
+
+/**
+ * Sends due email after the current response (event emails a registration or an organizer just
+ * queued, ADR 0042). Never throws and never delays the response: whatever is not sent now waits
+ * for the next dispatch (the email worker, or the next activity that schedules one).
+ */
+export function scheduleEmailDispatch(campaignId: string | null = null) {
+  try {
+    if (!emailConfiguration().sending) return;
+    after(async () => {
+      try {
+        await dispatchEmailBatch({ campaignId });
+      } catch (error) {
+        logServerError("email_dispatch_after_failed", error);
+      }
+    });
+  } catch (error) {
+    logServerError("email_dispatch_unscheduled", error);
   }
 }

@@ -42,6 +42,8 @@ export type Audience = Partial<{
     | "open_attendance"
     | "all"
   )[];
+  // ADR 0043: "chosen" sends only to the members ticked one by one (include); default "all".
+  selection: ("all" | "chosen")[];
 }>;
 
 export type CampaignContent = {
@@ -139,6 +141,8 @@ export type Recipient = {
   status: string;
   squVerified: boolean;
   leader: boolean;
+  /** ADR 0043: whether this member is among the final recipients. */
+  selected?: boolean;
 };
 
 export type Claimed = {
@@ -157,6 +161,10 @@ export type Claimed = {
   customTextEn?: string | null;
   customTextAr?: string | null;
   context?: Record<string, unknown> | null;
+  // ADR 0042: an event email's kind (its fields come from the event and the registration), and
+  // the retry round, which gives a retried delivery a new idempotency key.
+  eventKind?: string | null;
+  round?: number;
 };
 
 type Result = { code: string } & Record<string, unknown>;
@@ -178,12 +186,18 @@ export const audiencePreview = (
   audience: Audience,
   search: string | null,
   offset: number,
-  committee: string | null
+  committee: string | null,
+  show: "all" | "selected" | "unselected" = "all"
 ) =>
   call<
-    Result & { count?: number; matching?: number; recipients?: Recipient[] }
+    Result & {
+      count?: number;
+      listed?: number;
+      matching?: number;
+      recipients?: Recipient[];
+    }
   >(
-    sql`SELECT private.email_audience_preview(${actor}::uuid, ${json(audience)}, ${search}::text, ${offset}::integer, ${committee}::uuid) AS result`
+    sql`SELECT private.email_audience_preview(${actor}::uuid, ${json(audience)}, ${search}::text, ${offset}::integer, ${committee}::uuid, ${show}::text) AS result`
   );
 
 export const searchMembers = (actor: string, query: string) =>

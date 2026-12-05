@@ -1,4 +1,5 @@
 import { registerForEvent } from "@/lib/registrations";
+import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 import { resolveClientIp } from "@/lib/client-ip/server";
 import { corsHeaders, isAllowedOrigin, preflight } from "@/lib/api/cors";
 import {
@@ -132,6 +133,8 @@ export async function POST(
       });
     }
 
+    // An automatic confirmation or waitlist email may have been queued (ADR 0042).
+    scheduleEmailDispatch();
     return json(toRegistrationDto(result), {
       status: 201,
       requestId,
