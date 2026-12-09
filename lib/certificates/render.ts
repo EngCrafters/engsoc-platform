@@ -48,7 +48,7 @@ async function backgroundImage(
   input: RenderInput
 ): Promise<MediaBytes | null> {
   const bg = design.background;
-  if (bg.imageAsset) return readMediaFile(bg.imageAsset.url);
+  if (bg.imageAsset) return readMediaFile(bg.imageAsset);
   if (bg.imageKey && input.background)
     return { bytes: input.background.bytes, type: input.background.type };
   return null;
@@ -511,7 +511,7 @@ export async function renderCertificateSvg(
         `<image href="data:image/png;base64,${(await logoBytes(el.src)).toString("base64")}" width="${f(el.width)}" height="${f(el.height)}" preserveAspectRatio="none"/>`
       );
     else if (el.type === "media") {
-      const file = await readMediaFile(el.asset.url);
+      const file = await readMediaFile(el.asset);
       g(
         `<image href="data:${file.type};base64,${Buffer.from(file.bytes).toString("base64")}" width="${f(el.width)}" height="${f(el.height)}" preserveAspectRatio="none"/>`
       );
@@ -622,10 +622,10 @@ async function drawElement(
     }
     case "media": {
       // A media library image (ADR 0043); a file that cannot be read fails the render, to retry.
-      const key = `media:${el.asset.url}`;
+      const key = `media:${el.asset.id}`;
       let image = logos.get(key);
       if (!image) {
-        const file = await readMediaFile(el.asset.url);
+        const file = await readMediaFile(el.asset);
         image =
           file.type === "image/png"
             ? await doc.embedPng(file.bytes)

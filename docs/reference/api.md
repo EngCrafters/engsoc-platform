@@ -116,70 +116,73 @@ Allowed methods and headers by route group:
 ### Body limits and caching
 
 - **Body limits.** JSON 16 KiB (`readJsonBody`); project writes 64 KiB; multipart 4,500,000 bytes;
-  raw image uploads 3 MiB. `Content-Length` is checked first and the stream is also counted.
+  raw image uploads 10 MB (ADR 0044; Vercel itself refuses bodies over 4.5 MB, so the website
+  shrinks larger files before sending). `Content-Length` is checked first and the stream is also
+  counted.
 - **Caching.** Event reads send `public, s-maxage=30, stale-while-revalidate=120`. Everything
   personal or written sends `no-store` (or `private, no-store`).
 
 ## Endpoint summary
 
-| Method and path                                     | Auth                 | Purpose                                                                                   |
-| --------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------- |
-| `GET /v1/health`                                    | none                 | Database reachable and schema compatible                                                  |
-| `GET /v1/statistics`                                | none                 | Published public statistics and the annual record (ADR 0039)                              |
-| `POST /v1/visits`                                   | website origin       | One website visit, counted once a day per browser (ADR 0039)                              |
-| `GET /v1/events`                                    | API key              | Published events, paginated                                                               |
-| `GET /v1/events/{eventId}`                          | API key              | One published event                                                                       |
-| `GET /v1/events/{eventId}/image`                    | none                 | Cover image of a public event                                                             |
-| `POST /v1/events/{eventId}/registrations`           | none                 | Guest registration                                                                        |
-| `GET /v1/membership-options`                        | none                 | Categories, institutions, settings and committees for the form (no-store)                 |
-| `POST /v1/membership-applications`                  | none                 | Membership application (no ID, no card)                                                   |
-| `POST /v1/membership-applications/status`           | status token (body)  | Applicant's own status                                                                    |
-| `GET /v1/me/membership`                             | member token         | Own membership and application                                                            |
-| `GET /v1/me/profile`                                | member token         | Own profile and feature switches                                                          |
-| `PATCH /v1/me/profile`                              | member token         | Save the phone, or the editable fields                                                    |
-| `GET`, `PUT`, `DELETE /v1/me/profile/photo`         | member token         | Own photo                                                                                 |
-| `POST /v1/me/profile/changes`                       | member token         | Request a name or student ID correction                                                   |
-| `GET /v1/me/verification`                           | member token         | Own SQU student verification                                                              |
-| `GET /v1/me/leadership`                             | member token         | Own appointments, requests and limits                                                     |
-| `POST /v1/me/verification/squ`                      | member token         | Submit SQU student verification evidence                                                  |
-| `GET /v1/me/leadership/options`                     | member token         | Committees, teams and requestable positions                                               |
-| `POST /v1/me/leadership/requests`                   | member token         | Request a Chief or Assistant Chief position                                               |
-| `GET`, `PATCH /v1/me/email-preferences`             | member token         | Own choice about email announcements                                                      |
-| `GET`, `POST /v1/email/unsubscribe?token=`          | signed token (query) | One-click unsubscribe from announcements                                                  |
-| `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | Event date notices, then Email Centre batches within the daily budget                     |
-| `POST /v1/email/webhooks/resend`                    | Resend signature     | Delivered, bounced and complained reports from Resend                                     |
-| `GET /v1/email/images/{id}`                         | none (public)        | An email template image uploaded before the media library                                 |
-| `GET /v1/media/test/{path}`                         | none (public)        | A media library file in the local test storage (`MEDIA_STORAGE=test` only; 404 otherwise) |
-| `GET /v1/me/events`                                 | member token         | Own registrations                                                                         |
-| `POST /v1/me/events/{eventId}/registrations`        | member token         | Member registration                                                                       |
-| `GET /v1/me/events/{eventId}/attendance`            | member token         | Check-in state for one event                                                              |
-| `POST /v1/me/events/{eventId}/attendance`           | member token         | Confirm attendance with the live code                                                     |
-| `GET /v1/me/attendance-pass`                        | member token         | Own check-in pass (token and QR)                                                          |
-| `GET /v1/me/certificates`                           | member token         | Own certificates                                                                          |
-| `GET /v1/me/certificates/{certificateId}/pdf`       | member token         | Own issued certificate as a PDF                                                           |
-| `GET /v1/certificates/verify/{number}`              | none                 | Public verification of a certificate                                                      |
-| `POST /v1/certificates/download`                    | link token (body)    | External recipient's certificate download                                                 |
-| `GET`, `POST /v1/internal/certificates-dispatch`    | dispatch secret      | Finish pending certificates and emails                                                    |
-| `GET /v1/leadership`                                | none                 | Public leadership tree                                                                    |
-| `GET /v1/leadership/{memberId}/photo`               | none                 | A current leader's photo                                                                  |
-| `GET /v1/projects`                                  | none                 | Published projects, 30 per page                                                           |
-| `GET /v1/projects/{id}`                             | none                 | One published project                                                                     |
-| `GET /v1/projects/{id}/media/{media}`               | none or member token | Project image                                                                             |
-| `GET`, `POST /v1/me/projects`                       | member token         | Own projects; create                                                                      |
-| `GET`, `PATCH /v1/me/projects/{id}`                 | member token         | Own project; save or submit                                                               |
-| `POST /v1/me/projects/{id}/media`                   | member token         | Upload a project image                                                                    |
-| `DELETE /v1/me/projects/{id}/media/{media}`         | member token         | Remove an unused image                                                                    |
-| `GET /auth/callback`                                | Auth email link      | Verifies Auth links for the dashboard                                                     |
-| `GET /admin/events/{id}/image`                      | dashboard session    | Cover preview for authorized administrators                                               |
-| `POST /admin/events/{id}/registrations/export`      | dashboard session    | Registration CSV                                                                          |
-| `POST /admin/events/{id}/attendance/export`         | dashboard session    | Attendance CSV or Excel                                                                   |
-| `GET /admin/membership/{id}/document`               | dashboard session    | Legacy application ID card for a reviewer                                                 |
-| `GET /admin/membership/verifications/{id}/document` | dashboard session    | SQU verification evidence for a reviewer                                                  |
-| `GET /admin/projects/{id}/media/{media}`            | dashboard session    | Project image for reviewers                                                               |
-| `POST /admin/certificates/templates/preview`        | dashboard session    | PDF of a design with sample values                                                        |
-| `GET /admin/certificates/templates/{id}/thumbnail`  | dashboard session    | PNG thumbnail of a template draft                                                         |
-| `GET /admin/certificates/backgrounds?key=`          | dashboard session    | A template background image                                                               |
-| `GET /admin/certificates/issued/{id}/pdf`           | dashboard session    | An issued certificate (PDF or PNG)                                                        |
+| Method and path                                     | Auth                 | Purpose                                                                   |
+| --------------------------------------------------- | -------------------- | ------------------------------------------------------------------------- |
+| `GET /v1/health`                                    | none                 | Database reachable and schema compatible                                  |
+| `GET /v1/statistics`                                | none                 | Published public statistics and the annual record (ADR 0039)              |
+| `POST /v1/visits`                                   | website origin       | One website visit, counted once a day per browser (ADR 0039)              |
+| `GET /v1/events`                                    | API key              | Published events, paginated                                               |
+| `GET /v1/events/{eventId}`                          | API key              | One published event                                                       |
+| `GET /v1/events/{eventId}/image`                    | none                 | Cover image of a public event                                             |
+| `POST /v1/events/{eventId}/registrations`           | none                 | Guest registration                                                        |
+| `GET /v1/membership-options`                        | none                 | Categories, institutions, settings and committees for the form (no-store) |
+| `POST /v1/membership-applications`                  | none                 | Membership application (no ID, no card)                                   |
+| `POST /v1/membership-applications/status`           | status token (body)  | Applicant's own status                                                    |
+| `GET /v1/me/membership`                             | member token         | Own membership and application                                            |
+| `GET /v1/me/profile`                                | member token         | Own profile and feature switches                                          |
+| `PATCH /v1/me/profile`                              | member token         | Save the phone, or the editable fields                                    |
+| `GET`, `PUT`, `DELETE /v1/me/profile/photo`         | member token         | Own photo                                                                 |
+| `POST /v1/me/profile/changes`                       | member token         | Request a name or student ID correction                                   |
+| `GET /v1/me/verification`                           | member token         | Own SQU student verification                                              |
+| `GET /v1/me/leadership`                             | member token         | Own appointments, requests and limits                                     |
+| `POST /v1/me/verification/squ`                      | member token         | Submit SQU student verification evidence                                  |
+| `GET /v1/me/leadership/options`                     | member token         | Committees, teams and requestable positions                               |
+| `POST /v1/me/leadership/requests`                   | member token         | Request a Chief or Assistant Chief position                               |
+| `GET`, `PATCH /v1/me/email-preferences`             | member token         | Own choice about email announcements                                      |
+| `GET`, `POST /v1/email/unsubscribe?token=`          | signed token (query) | One-click unsubscribe from announcements                                  |
+| `GET`, `POST /v1/internal/email-dispatch`           | dispatch secret      | Event date notices, then Email Centre batches within the daily budget     |
+| `POST /v1/email/webhooks/resend`                    | Resend signature     | Delivered, bounced and complained reports from Resend                     |
+| `GET /v1/email/images/{id}`                         | none (public)        | An email template image uploaded before the media library                 |
+| `GET /v1/media/{id}/web`                            | none (public)        | The web copy of a media library image, for delivered emails (ADR 0045)    |
+| `GET /v1/me/events`                                 | member token         | Own registrations                                                         |
+| `POST /v1/me/events/{eventId}/registrations`        | member token         | Member registration                                                       |
+| `GET /v1/me/events/{eventId}/attendance`            | member token         | Check-in state for one event                                              |
+| `POST /v1/me/events/{eventId}/attendance`           | member token         | Confirm attendance with the live code                                     |
+| `GET /v1/me/attendance-pass`                        | member token         | Own check-in pass (token and QR)                                          |
+| `GET /v1/me/certificates`                           | member token         | Own certificates                                                          |
+| `GET /v1/me/certificates/{certificateId}/pdf`       | member token         | Own issued certificate as a PDF                                           |
+| `GET /v1/certificates/verify/{number}`              | none                 | Public verification of a certificate                                      |
+| `POST /v1/certificates/download`                    | link token (body)    | External recipient's certificate download                                 |
+| `GET`, `POST /v1/internal/certificates-dispatch`    | dispatch secret      | Finish pending certificates and emails                                    |
+| `GET /v1/leadership`                                | none                 | Public leadership tree                                                    |
+| `GET /v1/leadership/{memberId}/photo`               | none                 | A current leader's photo                                                  |
+| `GET /v1/projects`                                  | none                 | Published projects, 30 per page                                           |
+| `GET /v1/projects/{id}`                             | none                 | One published project                                                     |
+| `GET /v1/projects/{id}/media/{media}`               | none or member token | Project image                                                             |
+| `GET`, `POST /v1/me/projects`                       | member token         | Own projects; create                                                      |
+| `GET`, `PATCH /v1/me/projects/{id}`                 | member token         | Own project; save or submit                                               |
+| `POST /v1/me/projects/{id}/media`                   | member token         | Upload a project image                                                    |
+| `DELETE /v1/me/projects/{id}/media/{media}`         | member token         | Remove an unused image                                                    |
+| `GET /auth/callback`                                | Auth email link      | Verifies Auth links for the dashboard                                     |
+| `GET /admin/events/{id}/image`                      | dashboard session    | Cover preview for authorized administrators                               |
+| `POST /admin/events/{id}/registrations/export`      | dashboard session    | Registration CSV                                                          |
+| `POST /admin/events/{id}/attendance/export`         | dashboard session    | Attendance CSV or Excel                                                   |
+| `GET /admin/membership/{id}/document`               | dashboard session    | Legacy application ID card for a reviewer                                 |
+| `GET /admin/membership/verifications/{id}/document` | dashboard session    | SQU verification evidence for a reviewer                                  |
+| `GET /admin/projects/{id}/media/{media}`            | dashboard session    | Project image for reviewers                                               |
+| `POST /admin/certificates/templates/preview`        | dashboard session    | PDF of a design with sample values                                        |
+| `GET /admin/certificates/templates/{id}/thumbnail`  | dashboard session    | PNG thumbnail of a template draft                                         |
+| `GET /admin/certificates/backgrounds?key=`          | dashboard session    | A template background image                                               |
+| `GET /admin/media/{id}/{original\|web\|thumb}`      | dashboard session    | A media library file (ADR 0045)                                           |
+| `GET /admin/certificates/issued/{id}/pdf`           | dashboard session    | An issued certificate (PDF or PNG)                                        |
 
 Every `/v1` route that a browser calls also answers `OPTIONS` (preflight). The public read routes
 (`/health`, `/events/{id}/image`, `/projects`, `/projects/{id}`, `/leadership` and leader photos) do
@@ -236,7 +239,7 @@ allowed one, and refuse any other.
       "location": "Engineering Building, Room 101",
       "committeeName": "Media Committee",
       "availability": "open",
-      "coverImageUrl": "/v1/events/8d0f6f1e-3c6b-4a59-9d2a-5f6e7a8b9c0d/image?v=2b7c…e1.jpg",
+      "coverImageUrl": "/v1/events/8d0f6f1e-3c6b-4a59-9d2a-5f6e7a8b9c0d/image?v=2b7c…e1.webp",
       "phoneRequired": false
     }
   ],
@@ -269,7 +272,10 @@ and an unknown ID all return the same 404. Source:
 - **Auth:** none. The event must be public (`private.get_public_event`).
 - **Behaviour:** reads `cover_image_key` and fetches the object from the event bucket. The `v`
   query parameter is ignored by the handler; it only makes the URL unique per cover.
-- **Responses:** 200 with `image/jpeg` or `image/png`, `public, max-age=60, must-revalidate`,
+  `?size=card` (600 px) or `?size=thumb` (300 px) returns a smaller copy of an optimized cover
+  (ADR 0044); an older cover, or any other value, returns the cover itself.
+- **Responses:** 200 with `image/webp` (`image/jpeg` or `image/png` for covers stored before
+  0055), `public, max-age=60, must-revalidate`,
   `content-security-policy: default-src 'none'`. 404 for an unknown or private event or no cover.
   503 on a storage or database failure.
 
@@ -499,15 +505,21 @@ disallowed `Origin`.
 
 - **Location:** [`app/v1/me/profile/photo/route.ts`](../../app/v1/me/profile/photo/route.ts),
   [`lib/members/photos.ts`](../../lib/members/photos.ts).
-- **GET:** the member's photo, `image/jpeg`, `private, no-store`, or 404.
+- **GET:** the member's photo, `image/webp` (`image/jpeg` for photos stored before 0055),
+  `private, no-store`, or 404.
 - **PUT:**
-  - the raw body is `image/jpeg` or `image/png`, ≤ 3 MiB; refused with 403 `UPLOADS_DISABLED`
-    when `MEMBER_PHOTO_UPLOADS=disabled`;
-  - the image is decoded and re-encoded to a 512 px square JPEG, uploaded to the member-photo
-    bucket as `member-photos/<uuid>.jpg`, then saved by `private.set_own_photo`;
-  - the previous object is deleted;
-  - returns `201 {"data":{"code":"SUCCESS","photoVersion":"<uuid>"}}`;
-  - an undecodable image gets 422 and a storage failure 503.
+  - the raw body is `image/jpeg`, `image/png` or `image/webp`, ≤ 10 MB; refused with 403
+    `UPLOADS_DISABLED` when `MEMBER_PHOTO_UPLOADS=disabled`, 415 for another type;
+  - the image pipeline's `profile` profile (ADR 0044) checks the real format and the size limits,
+    applies the orientation and makes a 512 px square WebP (smaller sources stay their size,
+    transparency becomes white) without metadata. The website sends the square the member
+    positioned; any other image is cropped around its most interesting part;
+  - it is uploaded to the member-photo bucket as `member-photos/<uuid>.webp`, then saved by
+    `private.set_own_photo`; the previous object is deleted;
+  - returns
+    `201 {"data":{"code":"SUCCESS","photoVersion":"<uuid>","image":{"source":{"width","height","bytes"},"stored":{…}}}}`;
+  - an unsupported, oversized or unreadable image gets 422 `VALIDATION_ERROR` (field `photo`) and
+    a storage failure 503.
 - **DELETE:** always allowed. Clears the photo and deletes the object.
 - **Audit:** `member.photo_changed`.
 
@@ -661,25 +673,31 @@ them as two cards, and either can fail without hiding the other.
   `private.email_image_get` → [`readEmailImage`](../../lib/email/images.ts) (ADR 0041).
 - **Auth:** none. Recipients' mail clients load the images of designed emails, so the route is
   public; it serves only images the Template Studio registered in `private.email_images` before
-  migration 0053, by their random id. Images added since then are media library files in Vercel
-  Blob, linked directly (ADR 0043). No CORS.
+  migration 0053, by their random id. Images added since then are media library files, served by
+  `GET /v1/media/{id}/web` (ADR 0043, 0045). No CORS.
 - **200:** the PNG or JPEG bytes, `Cache-Control: public, max-age=31536000, immutable` (a stored
   image never changes), `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
 default-src 'none'`.
 - **Failure:** 404 for a malformed or unknown id, or a missing object; 503 when the database or
   Storage fails; log line `email_image_failed`.
 
-### `GET /v1/media/test/{path}`
+### `GET /v1/media/{id}/web`
 
-- **Location:** [`app/v1/media/test/[...path]/route.ts`](../../app/v1/media/test/[...path]/route.ts)
-  → `readTestFile` ([`lib/media/storage.ts`](../../lib/media/storage.ts)) (ADR 0043).
-- **When:** only while `MEDIA_STORAGE=test` is in effect (local development and the browser tests;
-  refused on Vercel). Otherwise every request is 404. In real environments the library's files are
-  served by Vercel Blob, not by Core.
-- **200:** the PNG, JPEG or WebP bytes under `media/…` in the test folder,
-  `Cache-Control: public, max-age=31536000, immutable`, `Access-Control-Allow-Origin: *`,
-  `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'`.
-- **Failure:** 404 for another storage mode, a path outside `media/`, another type or a missing file.
+- **Location:** [`app/v1/media/[id]/web/route.ts`](../../app/v1/media/[id]/web/route.ts) →
+  `readLibraryFile` ([`lib/media/read.ts`](../../lib/media/read.ts)) → `private.media_file`, then the
+  private Vercel Blob store read with Core's token (ADR 0045), or the test storage
+  (`MEDIA_STORAGE=test`).
+- **Auth:** none. Delivered emails link a library image's web copy here (`APP_ORIGIN` +
+  `/v1/media/<asset id>/web`), so mail clients load it with no session. Only the web copy (at most
+  1200 px wide) of a ready asset is public; originals and thumbnails are dashboard-only
+  (`/admin/media/{id}/{file}`). No CORS.
+- **200:** the PNG or JPEG bytes, `Cache-Control: public, max-age=31536000, immutable` (a file never
+  changes under its asset), `Content-Disposition: inline`, `X-Content-Type-Options: nosniff`,
+  `Content-Security-Policy: default-src 'none'`. The bytes must match the recorded type.
+- **Failure:** 404 for a malformed or unknown id, an asset being uploaded or deleted, an email
+  image from before 0053, or a missing file; 503 when storage is not configured or the database or
+  Blob fails (log line `media_file_failed` with the operation, Blob's status, code and message;
+  no token).
 
 ### `POST /v1/me/verification/squ`
 
@@ -887,7 +905,7 @@ The Society's current leaders, from the appointments the dashboard manages (ADR 
 
 - **Auth:** none. Only while the member holds an appointment shown on the tree; anyone else, a
   leader without a photo, a stale `?v=` or a malformed id is 404.
-- **200:** `image/jpeg`, `content-security-policy: default-src 'none'`. With `?v=<version>`
+- **200:** `image/webp` (`image/jpeg` for older photos), `content-security-policy: default-src 'none'`. With `?v=<version>`
   (from the tree) `public, max-age=300, s-maxage=300`; without it `public, max-age=0,
 must-revalidate`. Storage failure 503 (log `leader_photo_failed`).
 - **Location:** [`app/v1/leadership/[memberId]/photo/route.ts`](../../app/v1/leadership/[memberId]/photo/route.ts)
@@ -944,8 +962,9 @@ Contract details: [`docs/api/PROJECTS.md`](../api/PROJECTS.md) and the strict co
 - Without a token, it serves only images in the published snapshot.
 - With a member token, it also serves the author's and authorized reviewers' unpublished images
   (`private.project_media_key`).
-- Returns `image/jpeg` or `image/png`, `private, no-store`, `content-disposition: inline`.
-  401 for a bad token, 404 otherwise.
+- Returns `image/webp` (`image/jpeg` or `image/png` for images stored before 0055),
+  `private, no-store`, `content-disposition: inline`. `?size=card` or `?size=thumb` returns a
+  600 px or 300 px copy of an optimized image. 401 for a bad token, 404 otherwise.
 
 ### `/v1/me/projects` routes
 
@@ -955,7 +974,7 @@ Contract details: [`docs/api/PROJECTS.md`](../api/PROJECTS.md) and the strict co
 | `POST /v1/me/projects`                      | `{"operation":"create","content":{…}}`                                                     | `201 {code, id, revision}`                                                |
 | `GET /v1/me/projects/{id}`                  | none                                                                                       | Own record with media and the latest 100 history entries (`historyTotal`) |
 | `PATCH /v1/me/projects/{id}`                | `{"operation":"save","revision":n,"content":{…}}` or `{"operation":"submit","revision":n}` | `{code, id, revision}`                                                    |
-| `POST /v1/me/projects/{id}/media`           | raw `image/jpeg` or `image/png`, ≤ 3 MiB                                                   | `201 {code, id}` (media ID)                                               |
+| `POST /v1/me/projects/{id}/media`           | raw `image/jpeg`, `image/png` or `image/webp`, ≤ 10 MB                                     | `201 {code, id, image}` (media ID; `image` as for the profile photo)      |
 | `DELETE /v1/me/projects/{id}/media/{media}` | none                                                                                       | `{code}`                                                                  |
 
 - **Bodies:** JSON ≤ 64 KiB, with only `operation`, `content` and `revision`.
@@ -967,8 +986,12 @@ Contract details: [`docs/api/PROJECTS.md`](../api/PROJECTS.md) and the strict co
     (`INVALID_TRANSITION`);
   - at most 12 stored images per project and 6 selected (`MEDIA_LIMIT`);
   - an image used by the working or published snapshot cannot be deleted (`MEDIA_IN_USE`).
-- **Storage:** images are re-encoded and stored in the project bucket as
-  `project-images/<uuid>.<ext>`. An object is removed again if the database write fails.
+- **Storage:** images go through the pipeline's `project` profile (ADR 0044): at most 1920 px on
+  the longest side, WebP within 1 MB, transparency kept, no metadata, with 600 px and 300 px
+  copies. They are stored in the project bucket as `project-images/<uuid>.webp` (with
+  `.card.webp` and `.thumb.webp`). An unsupported, oversized or unreadable image gets
+  `VALIDATION_ERROR`; a storage failure `UNAVAILABLE`. The objects are removed again if the
+  database write fails.
 - **Audit:** project history rows in `private.project_history`.
 
 ## Auth callback
@@ -997,13 +1020,14 @@ let the database routine decide scope.
 
 | Method and path                                                              | Purpose and rules                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/events/{id}/image`                                               | Cover of an event in the caller's scope (`private.get_admin_event`), any status. 404 when out of scope. `private, no-store`.                                                                                                                                                                                                                                                                             |
+| `GET /admin/events/{id}/image`                                               | Cover of an event in the caller's scope (`private.get_admin_event`), any status, with `?size=card` or `?size=thumb` as on the public route. 404 when out of scope. `private, no-store`.                                                                                                                                                                                                                  |
 | `POST /admin/events/{id}/registrations/export?status=confirmed\|waitlisted`  | Requires `isSameOriginPost` (an `Origin` equal to `APP_ORIGIN`, or a loopback origin in development), or 403. Exactly one status. Refuses more than 10,000 rows or 10 MiB, and refuses an export whose row count disagrees with `private.count_admin_registrations`. Audits the export snapshot (`private.export_admin_registrations`). CSV attachment `registrations-<id>-<date>.csv`, formula-escaped. |
 | `POST /admin/events/{id}/attendance/export`                                  | Same-origin guard. Form body (≤ 4 KiB) with exactly one `filter`, one `search` and at most one `format` (`csv`, the default, or `xlsx`). At most 10,000 rows (`private.list_event_attendance`, audited with the format). CSV `attendance-<id>.csv` with Method and Admission columns, or Excel `attendance-<id>.xlsx` of text cells in Oman time; no phone numbers.                                      |
 | `GET /admin/membership/{id}/document`                                        | Membership reviewers only (`private.can_review_membership`), otherwise 403. Never the reviewer's own application. The view is audited (`private.get_membership_document`). Returns the original bytes with `private, no-store`, a restrictive CSP and `content-disposition: inline`. 404 after the decision deleted the card.                                                                            |
-| `GET /admin/projects/{id}/media/{media}`                                     | A project image the caller may see (`private.project_media_key`), `private, no-store`.                                                                                                                                                                                                                                                                                                                   |
+| `GET /admin/projects/{id}/media/{media}`                                     | A project image the caller may see (`private.project_media_key`), `private, no-store`; `?size=card` or `?size=thumb` for a copy.                                                                                                                                                                                                                                                                         |
 | `POST /admin/certificates/templates/preview`                                 | Same-origin guard; any of `certificates.design`, `certificates.global` or `certificates.view`. JSON body `{design}` of at most 450,000 characters, validated by `parseDesign` (400 otherwise). The PDF with sample values; nothing is saved. `private, no-store`.                                                                                                                                        |
 | `GET /admin/certificates/templates/{id}/thumbnail`                           | A template's draft as a 480-pixel-wide PNG with sample values, when `private.cert_template_get` allows the caller. `private, max-age=300`.                                                                                                                                                                                                                                                               |
+| `GET /admin/media/{id}/{original\|web\|thumb}`                               | A media library file (ADR 0045) for a signed-in person who sees library images: a `media.*` permission, `email.templates` or `email.manage`, or `certificates.view`, `.design`, `.global`, `.issue` or `.issue_linked` (`private.media_file` checks); anyone else 404. Read from the private Blob store with Core's token. `private, max-age=86400, immutable`.                                          |
 | `GET /admin/certificates/backgrounds?key=certificate-backgrounds/<uuid>.png` | A template background from the event bucket, for holders of a certificate view, design or issue permission; any other key is 404. `private, max-age=3600, immutable`.                                                                                                                                                                                                                                    |
 | `GET /admin/certificates/issued/{id}/pdf`                                    | An issued certificate the caller may see (`private.cert_get`): the PDF or, with `?format=png`, the image the dashboard shows (Core's CSP forbids framing). A revoked certificate that was issued stays viewable.                                                                                                                                                                                         |
 
@@ -1020,8 +1044,8 @@ Found by comparing [`docs/api/openapi.v1.yaml`](../api/openapi.v1.yaml) with the
    describes `GET /v1/me/profile` as `{code,name,email,phone}`. The handler returns the full ADR
    0023 profile and `features`.
 4. **Email and media paths:** `/email/unsubscribe`, `/email/webhooks/resend`, `/email/images/{id}`,
-   `/media/test/{path}` and `/internal/*` are not in the OpenAPI file: they serve mail clients,
-   Resend, the scheduler and local tests, not the website.
+   `/media/{id}/web` and `/internal/*` are not in the OpenAPI file: they serve mail clients,
+   Resend and the scheduler, not the website.
 5. **GET side effects:** `GET /me/membership`, `GET /me/profile`, `GET /me/events` and
    `GET /me/events/{id}/attendance` can write (linking, activation, email sync). Read the
    OpenAPI's GET semantics with this in mind.

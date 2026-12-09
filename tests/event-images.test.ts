@@ -10,9 +10,9 @@ import {
 import { normalizePhone } from "../lib/event-management/phone";
 
 describe("event cover validation", () => {
-  it("decodes and re-encodes a real image, strips metadata and assigns a random safe filename", async () => {
+  it("runs covers through the shared pipeline: WebP, no metadata, a card and a thumbnail", async () => {
     const bytes = await sharp({
-      create: { width: 32, height: 24, channels: 3, background: "#123456" },
+      create: { width: 3200, height: 1800, channels: 3, background: "#123456" },
     })
       .jpeg()
       .withMetadata({ orientation: 1 })
@@ -22,12 +22,16 @@ describe("event cover validation", () => {
         type: "image/jpeg",
       })
     );
-    expect(prepared.key).toMatch(/^event-covers\/[0-9a-f-]{36}\.jpg$/);
-    const info = await sharp(prepared.bytes).metadata();
-    expect(info.width).toBe(32);
+    expect(prepared.renditions.map((r) => [r.name, r.width])).toEqual([
+      ["main", 1600],
+      ["card", 600],
+      ["thumb", 300],
+    ]);
+    const info = await sharp(prepared.renditions[0]!.file).metadata();
+    expect(info.format).toBe("webp");
     expect(info.exif).toBeUndefined();
   });
-  it("rejects SVG, mismatched MIME, corrupt images, oversized payloads and decompression bombs", async () => {
+  it("rejects SVG, mismatched MIME, corrupt images and decompression bombs", async () => {
     for (const file of [
       new File(["<svg onload='alert(1)'/>"], "cover.svg", {
         type: "image/svg+xml",
@@ -45,16 +49,16 @@ describe("event cover validation", () => {
       ),
     ])
       await expect(prepareCover(file)).rejects.toThrow();
-    const large = await sharp({
-      create: { width: 5000, height: 5000, channels: 3, background: "white" },
+    const bomb = await sharp({
+      create: { width: 9000, height: 9000, channels: 3, background: "white" },
     })
       .png()
       .toBuffer();
     await expect(
       prepareCover(
-        new File([new Uint8Array(large)], "bomb.png", { type: "image/png" })
+        new File([new Uint8Array(bomb)], "bomb.png", { type: "image/png" })
       )
-    ).rejects.toThrow();
+    ).rejects.toThrow("IMAGE_TOO_LARGE");
   });
   it("refuses missing event bucket configuration and sharing the membership bucket", () => {
     vi.stubEnv("SUPABASE_S3_EVENT_BUCKET", "");
@@ -84,35 +88,54 @@ describe("event cover validation", () => {
     }))
       vi.stubEnv(name, value);
     const bytes = await sharp({
-      create: { width: 8, height: 8, channels: 3, background: "white" },
+      create: { width: 64, height: 48, channels: 3, background: "white" },
     })
       .png()
       .toBuffer();
     const cover = await prepareCover(
       new File([new Uint8Array(bytes)], "cover.png", { type: "image/png" })
     );
-    const requests: RequestInit[] = [];
+    const requests: { method: string; path: string }[] = [];
+    const stored = new Map<string, Uint8Array>();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: URL, init: RequestInit) => {
-        expect(url.pathname).toBe(`/storage/v1/s3/private-events/${cover.key}`);
+        expect(url.pathname).toMatch(
+          /^\/storage\/v1\/s3\/private-events\/event-covers\/[0-9a-f-]{36}(\.card|\.thumb)?\.webp$/
+        );
         expect((init.headers as Record<string, string>).authorization).toMatch(
           /^AWS4-HMAC-SHA256 Credential=synthetic-access-key\//
         );
-        requests.push(init);
+        requests.push({ method: init.method!, path: url.pathname });
+        if (init.method === "PUT")
+          stored.set(url.pathname, init.body as Uint8Array);
         return init.method === "GET"
-          ? new Response(new Uint8Array(cover.bytes), {
-              headers: { "content-type": "image/png" },
-            })
+          ? new Response(new Uint8Array(stored.get(url.pathname)!))
           : new Response(null, { status: 200 });
       })
     );
     try {
-      await uploadCover(cover);
-      expect((await readCover(cover.key))?.bytes).toEqual(cover.bytes);
-      await removeCover(cover.key);
-      expect(requests.map((r) => r.method)).toEqual(["PUT", "GET", "DELETE"]);
-      expect(await readCover("membership-id-cards/forbidden.png")).toBeNull();
+      const { key, report } = await uploadCover(cover);
+      expect(key).toMatch(/^event-covers\/[0-9a-f-]{36}\.webp$/);
+      expect(report.stored).toMatchObject({ width: 64, height: 48 });
+      expect((await readCover(key))?.bytes).toEqual(
+        Buffer.from(cover.renditions[0]!.file)
+      );
+      expect((await readCover(key, "card"))?.type).toBe("image/webp");
+      await removeCover(key);
+      expect(requests.map((r) => r.method)).toEqual([
+        "PUT",
+        "PUT",
+        "PUT",
+        "GET",
+        "GET",
+        "DELETE",
+        "DELETE",
+        "DELETE",
+      ]);
+      await expect(
+        readCover("membership-id-cards/forbidden.png")
+      ).rejects.toThrow("Invalid image key");
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();

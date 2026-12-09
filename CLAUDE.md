@@ -159,6 +159,21 @@ Every member, event, and project is a permanent record. Full explanation:
   from the closest existing ones. Implemented and tested locally; applied to
   staging on 2026-12-05 after 0052 with the owner's authorization; no Blob
   store connected yet; production needs the owner's approval.
+- **Media library on a private Blob store** (owner request, 2026-12-09): ADR
+  0045, migration 0054 (after 0053). Uploads with `access: private`; Core
+  serves library files (`/v1/media/{id}/web` publicly for emails,
+  `/admin/media/{id}/{file}` for the dashboard) and renders by asset id; the
+  database hands out delivery paths, never storage URLs. Implemented and
+  tested locally; applied to staging on 2026-12-09 with the owner's
+  authorization; production needs the owner's approval.
+- **Image upload optimization** (owner request, 2026-12-09): ADR 0044,
+  migration 0055 (after 0054). One image pipeline with `profile`, `event`
+  and `project` profiles: uploads up to 10 MB, WebP within each profile's
+  size and dimensions, metadata stripped, card and thumbnail copies, only
+  optimized files stored. The media library and certificate assets keep
+  their own rules. Implemented and tested locally; 0055 applied to staging
+  on 2026-12-09 (after 0054) with the owner's authorization; the website
+  must deploy before Core; production needs the owner's approval.
 
 ## Current build decision: event registration without member accounts
 

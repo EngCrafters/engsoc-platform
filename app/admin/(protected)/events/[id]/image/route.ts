@@ -2,8 +2,9 @@ import { getManagerContext } from "@/lib/auth/manager";
 import { getAdminEvent } from "@/lib/admin-events/server";
 import { readCover } from "@/lib/event-management/images";
 import { isUuid } from "@/lib/admin-events/types";
+import { requestedRendition } from "@/lib/images/keys";
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
@@ -13,7 +14,10 @@ export async function GET(
   try {
     const event = await getAdminEvent(manager.userId, id);
     const cover = event?.coverImageKey
-      ? await readCover(event.coverImageKey)
+      ? await readCover(
+          event.coverImageKey,
+          requestedRendition(new URL(request.url).searchParams.get("size"))
+        )
       : null;
     if (!cover) return new Response(null, { status: 404 });
     return new Response(new Uint8Array(cover.bytes), {

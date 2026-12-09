@@ -315,7 +315,7 @@ export const events = pgTable(
       ),
     check(
       "events_cover_key_check",
-      sql`${table.coverImageKey} IS NULL OR ${table.coverImageKey} ~ '^event-covers/[0-9a-f-]{36}\\.(jpg|png)$'`
+      sql`${table.coverImageKey} IS NULL OR ${table.coverImageKey} ~ '^event-covers/[0-9a-f-]{36}\\.(jpg|png|webp)$'`
     ),
     check(
       "events_title_bounds",
@@ -571,7 +571,7 @@ export const projectMedia = privateSchema.table(
     index("project_media_project_idx").on(t.projectId),
     check(
       "project_media_object_key_check",
-      sql`${t.objectKey} ~ '^project-images/[0-9a-f-]{36}\\.(jpg|png)$'`
+      sql`${t.objectKey} ~ '^project-images/[0-9a-f-]{36}\\.(jpg|png|webp)$'`
     ),
   ]
 );

@@ -10,7 +10,11 @@ import {
   mediaDeletionsDue,
   mediaFinishUpload,
 } from "./server";
-import { mediaConfiguration, type MediaStorage } from "./storage";
+import {
+  mediaConfiguration,
+  storageErrorDetails,
+  type MediaStorage,
+} from "./storage";
 import type { MediaAsset, MediaCategory } from "./types";
 
 export type UploadResult =
@@ -95,7 +99,14 @@ export async function uploadMedia(
       throw new Error(finished.code);
     return { code: "SUCCESS", asset: finished.asset };
   } catch (error) {
-    logServerError("media_upload_failed", error);
+    // Blob's status, code and message say why (a public upload into a private store answers
+    // bad_request); the token and the file never reach the log.
+    console.error("media_upload_failed", {
+      assetId: id,
+      storage: config.storage.kind,
+      filesStored: stored.length,
+      ...storageErrorDetails(error),
+    });
     await mediaAbortUpload(actor, id, stored).catch((abort) =>
       logServerError("media_upload_abort_failed", abort)
     );
@@ -127,7 +138,11 @@ export async function processMediaDeletions(limit = 20) {
       await mediaDeletionDone(item.id, true, null);
       done++;
     } catch (error) {
-      logServerError("media_deletion_failed", error);
+      console.error("media_deletion_failed", {
+        deletionId: item.id,
+        storage: item.storage,
+        ...storageErrorDetails(error),
+      });
       await mediaDeletionDone(
         item.id,
         false,

@@ -239,8 +239,10 @@ type Fetch = typeof fetch;
  * covers, project images and member photos, matching the queue's own CHECK. Reads and uploads
  * accept the two document prefixes only.
  */
+// Images from the shared pipeline (ADR 0044) are WebP, and event and project images have card and
+// thumbnail copies beside them; older images keep their JPEG or PNG keys.
 export const QUEUED_KEY_PATTERN =
-  /^((membership-id-cards|squ-verification)\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp|pdf)|event-covers\/[0-9a-f-]{36}\.(jpg|png)|project-images\/[0-9a-f-]{36}\.(jpg|png)|member-photos\/[0-9a-f-]{36}\.jpg)$/;
+  /^((membership-id-cards|squ-verification)\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp|pdf)|(event-covers|project-images)\/[0-9a-f-]{36}(\.(jpg|png|webp)|\.(card|thumb)\.webp)|member-photos\/[0-9a-f-]{36}\.(jpg|webp))$/;
 
 function objectUrl(
   config: StorageConfig,

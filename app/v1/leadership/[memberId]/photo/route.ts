@@ -20,16 +20,19 @@ export async function GET(
     return new Response(null, { status: 404 });
   try {
     const key = await leaderPhotoKey(memberId);
-    if (!key || (version !== null && key !== `member-photos/${version}.jpg`))
+    if (
+      !key ||
+      (version !== null && !key.startsWith(`member-photos/${version}.`))
+    )
       return new Response(null, {
         status: 404,
         headers: { "cache-control": "no-store" },
       });
     const photo = await readPhoto(key);
     if (!photo) return new Response(null, { status: 404 });
-    return new Response(new Uint8Array(photo), {
+    return new Response(new Uint8Array(photo.bytes), {
       headers: {
-        "content-type": "image/jpeg",
+        "content-type": photo.type,
         "cache-control": version
           ? "public, max-age=300, s-maxage=300"
           : "public, max-age=0, must-revalidate",

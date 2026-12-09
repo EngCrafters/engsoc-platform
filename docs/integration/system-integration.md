@@ -228,6 +228,19 @@ website's `/login` page renders: that depends only on the website's own `SUPABAS
 
    The full steps are in [Development Cycle 2](../development-cycle-2.md#release-steps).
 
+7. **The image pipeline (ADR 0044, migration 0055)** reverses the usual order for the website.
+   Core starts storing WebP images (`…/<uuid>.webp` versions in `coverImageUrl`, `image/webp`
+   bodies), which the previous website refuses: its event schema accepts only `.jpg` or `.png`
+   cover versions and its media proxies only JPEG or PNG. So:
+   - deploy the website first: it accepts both the old and the new formats and asks for
+     `?size=card` or `?size=thumb` copies only of WebP images, which older Core never stores;
+   - apply 0055;
+   - deploy Core (the release gate refuses it without 0055).
+
+   Between the two deployments the website offers 10 MB uploads and WebP files, but the previous
+   Core still refuses WebP and anything over 3 MiB with its earlier answers. Keep that window
+   short.
+
 ## Diagnosing integration failures
 
 | Symptom on the website                                                      | Where to look                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

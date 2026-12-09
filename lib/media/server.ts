@@ -97,6 +97,28 @@ export const mediaSaveSettings = (
     sql`SELECT private.media_settings_save(${actor}::uuid, ${json(spec)}) AS result`
   );
 
+export type MediaFileVariant = "original" | "web" | "thumb";
+
+/**
+ * One ready library file's storage URL and type (0054, ADR 0045). With an actor, the routine
+ * checks that they may see library images; without one, it is Core's own read (the public web
+ * copy, or an original for a renderer).
+ */
+export const mediaFile = (
+  actor: string | null,
+  id: string,
+  variant: MediaFileVariant
+) =>
+  call<
+    Result & {
+      storage?: "blob" | "test";
+      url?: string;
+      type?: "image/png" | "image/jpeg" | "image/webp";
+    }
+  >(
+    sql`SELECT private.media_file(${actor}::uuid, ${id}::uuid, ${variant}) AS result`
+  );
+
 export type ResolvedAsset = {
   url: string;
   webUrl: string;

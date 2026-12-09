@@ -87,7 +87,13 @@ beforeEach(() => {
   state.mediaChange.mockResolvedValue({ code: "SUCCESS", id: MEDIA });
   state.mediaKey.mockResolvedValue(null);
   state.boundedBytes.mockResolvedValue(Buffer.from([1, 2, 3]));
-  state.uploadProjectImage.mockResolvedValue(`project-images/${MEDIA}.png`);
+  state.uploadProjectImage.mockResolvedValue({
+    key: `project-images/${MEDIA}.png`,
+    report: {
+      source: { width: 4032, height: 3024, bytes: 3 },
+      stored: { width: 1920, height: 1440, bytes: 2 },
+    },
+  });
   state.removeProjectImage.mockResolvedValue(undefined);
 });
 

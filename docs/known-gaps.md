@@ -97,12 +97,24 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   live** (ADR 0043, migration 0053). Database (7 tests under the real roles), unit, the
   full suite and a browser test (upload, settings, both studios, delete protection, recipient
   selection) pass with the local test storage, and 0053 was rehearsed on a seeded 0052 database
-  and **applied to staging on 2026-12-05** after 0052; production is untouched. **No
-  Vercel Blob store is connected** to any environment (`BLOB_READ_WRITE_TOKEN` is unset), so no
-  upload has gone to Blob and the Blob adapter (`lib/media/storage.ts`, written against the API
-  of `@vercel/blob` 2.9 without the package) is tested only against a recorded request shape. No
-  designed email with a library image has been delivered or opened in real mail clients, and no
-  certificate email's delivered state has come from Resend's webhook yet.
+  and **applied to staging on 2026-12-05** after 0052. A **private** Blob store is connected in
+  production, where every upload failed with `bad_request` because Core uploaded publicly (fixed by
+  ADR 0045 and migration 0054, applied to staging on 2026-12-09; **Core with the fix is not
+  deployed** and production's database is untouched). The Blob adapter
+  (`lib/media/storage.ts`, written against the API of `@vercel/blob` 2.9 without the package) is
+  tested only against recorded request shapes and the local test storage: **no upload, read or
+  deletion has reached a real Blob store yet**. No designed email with a library image has been
+  opened in real mail clients (the browser test delivers one through the recording adapter), and
+  no certificate email's delivered state has come from Resend's webhook yet.
+- **Media files served by Core (ADR 0045).** Each library image a browser or mail client loads
+  without a cached copy is a Core function call and a private Blob read, and the public web copy
+  of any ready asset can be loaded by anyone who has its address (an unguessable asset id, as in
+  the emails that link it). With host enforcement on (`CORE_API_HOST_ENFORCEMENT`, at the domain
+  cutover) the admin host refuses `/v1` paths, so the dashboard's email previews would not show
+  library images or older email images until previews use the API host. Designs saved before 0054
+  could only use the local test storage (no real upload succeeded); they still render, because
+  images are read by asset id, but the Certificate Studio canvas shows such an image only after it
+  is chosen again.
 - **Media library limits (ADR 0043).** Uploads are at most 3.5 MB (a server action's body). SVG is
   stored as PNG (rasterized at 300 dpi), so vector logos print as bitmaps; SVGs with scripts,
   handlers or external references are refused rather than cleaned. Drag and drop needs a mouse or
@@ -113,6 +125,23 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   from it and must be set below the plan's allowance. Duplicates are recognized only for the same
   uploaded file, not for visually identical images. Email images uploaded before 0053 can be used
   in emails but not in certificates.
+- **The image pipeline is not deployed** (ADR 0044, migration 0055). Unit tests (formats,
+  orientation, transparency, CMYK and 16-bit sources, limits, copies, keys), database tests
+  (0055's checks and routines under the real roles), the full suite and the browser tests
+  (profile photo, event cover, project images, leadership photos) pass locally against a local
+  S3-compatible stand-in. 0055 is applied to staging (2026-12-09), but **neither application is
+  deployed with the pipeline**, and no image has been optimized into
+  real Supabase Storage. The website must be deployed before this Core release (the previous
+  website refuses WebP covers).
+- **Image pipeline limits (ADR 0044).** Vercel refuses request bodies over 4.5 MB, so a file over
+  3.5 MB is shrunk in the browser before it is sent (needs `createImageBitmap`; a large file the
+  browser cannot decode is refused with a message). The server then optimizes what arrives, not
+  the original. HEIC and AVIF are not accepted; iPhones usually convert HEIC to JPEG on upload. Images stored before 0055 are not
+  reprocessed: they keep their JPEG or PNG files, have no card or thumbnail copies, and lists
+  download them whole until someone replaces them. Optimization runs inside the request (typically
+  under half a second for a 48-megapixel photo on a development machine; the 20-second decode
+  timeout bounds the worst case). Profile photos that come from somewhere other than the website's
+  positioning step are cropped automatically around their most interesting part.
 - **Event communication limits (ADR 0042).** Scheduled sends and reminder rules go out at the first
   email dispatch after their time: after a send, a registration or a promotion, when an event page
   with due email is viewed, from "Send waiting now", or by the daily Vercel Cron job (Hobby allows

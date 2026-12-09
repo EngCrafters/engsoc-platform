@@ -16,6 +16,7 @@ import {
   TestStorage,
   mediaConfiguration,
   readTestFile,
+  storageErrorDetails,
 } from "../lib/media/storage";
 import {
   imageUrl,
@@ -26,10 +27,11 @@ import {
 import { parseDesign as parseCertificate } from "../lib/certificates/design";
 
 // ADR 0043: the media library's processing and storage adapters, and how the email and
-// certificate designs carry library images. The database side is tests/db/media-library.test.ts.
+// certificate designs carry library images; ADR 0045: the private Blob store. The database side is
+// tests/db/media-library.test.ts and tests/db/media-private-storage.test.ts.
 
 const TOKEN = "vercel_blob_rw_AbC123xyz_secretpart0123";
-const ORIGIN = "https://abc123xyz.public.blob.vercel-storage.com/";
+const ORIGIN = "https://abc123xyz.private.blob.vercel-storage.com/";
 
 const png = (width: number, height: number, alpha = true) =>
   sharp({
@@ -168,7 +170,7 @@ describe("processing uploads", () => {
 });
 
 describe("storage adapters", () => {
-  it("uploads to Vercel Blob with the SDK's protocol and keeps only this store's URLs", async () => {
+  it("uploads privately to Vercel Blob with the SDK's protocol and keeps only this store's URLs", async () => {
     const fetcher = vi.fn<
       (url: string, init: RequestInit) => Promise<Response>
     >(async () =>
@@ -196,7 +198,7 @@ describe("storage adapters", () => {
       authorization: `Bearer ${TOKEN}`,
       "x-api-version": "13",
       "x-vercel-blob-store-id": "AbC123xyz",
-      "x-vercel-blob-access": "public",
+      "x-vercel-blob-access": "private",
       "x-content-type": "image/png",
       "x-add-random-suffix": "1",
       "x-content-length": "3",
@@ -211,29 +213,108 @@ describe("storage adapters", () => {
     await expect(
       storage.put("media/a/b.png", Buffer.from([1]), "image/png")
     ).rejects.toBeInstanceOf(MediaStorageError);
-    // Errors keep the provider's code.
+    // Errors keep the provider's code, the operation, the status and Vercel's request id.
     fetcher.mockResolvedValueOnce(
       Response.json(
         { error: { code: "store_suspended", message: "Suspended" } },
-        { status: 403 }
+        { status: 403, headers: { "x-vercel-id": "fra1::abc" } }
       )
     );
     await expect(
       storage.put("media/a/b.png", Buffer.from([1]), "image/png")
     ).rejects.toMatchObject({
       code: "store_suspended",
+      operation: "put",
+      status: 403,
+      vercelId: "fra1::abc",
     });
-    // Deleting sends this store's files only.
+    // Deleting sends this store's files only (including files from a public upload).
     fetcher.mockResolvedValueOnce(new Response(null, { status: 200 }));
     await storage.delete([
       `${ORIGIN}media/a/original-k9.png`,
+      "https://abc123xyz.public.blob.vercel-storage.com/media/a/old.png",
       "https://evil.example/x.png",
     ]);
     const [deleteUrl, deleteInit] = fetcher.mock.calls.at(-1)!;
     expect(deleteUrl).toBe("https://vercel.com/api/blob/delete");
     expect(JSON.parse(deleteInit.body as string)).toEqual({
-      urls: [`${ORIGIN}media/a/original-k9.png`],
+      urls: [
+        `${ORIGIN}media/a/original-k9.png`,
+        "https://abc123xyz.public.blob.vercel-storage.com/media/a/old.png",
+      ],
     });
+  });
+
+  it("reads private files with the token, bounded, and never other addresses", async () => {
+    const fetcher = vi.fn<
+      (url: string, init: RequestInit) => Promise<Response>
+    >(async () => new Response(new Uint8Array([7, 8, 9])));
+    const storage = new BlobStorage(TOKEN, fetcher as unknown as typeof fetch);
+    const bytes = await storage.read(`${ORIGIN}media/a/web-k9.png`);
+    expect(bytes).toEqual(Buffer.from([7, 8, 9]));
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url).toBe(`${ORIGIN}media/a/web-k9.png`);
+    expect(init.method).toBe("GET");
+    expect(init.headers).toEqual({ authorization: `Bearer ${TOKEN}` });
+    // Missing is null; a refusal is an error with Blob's status.
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    expect(await storage.read(`${ORIGIN}media/a/gone.png`)).toBeNull();
+    fetcher.mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "forbidden", message: "Access denied" } },
+        { status: 403 }
+      )
+    );
+    await expect(
+      storage.read(`${ORIGIN}media/a/web-k9.png`)
+    ).rejects.toMatchObject({
+      code: "forbidden",
+      operation: "read",
+      status: 403,
+    });
+    // Too large to read.
+    fetcher.mockResolvedValueOnce(
+      new Response(new Uint8Array(1), {
+        headers: { "content-length": String(13 * 1024 * 1024) },
+      })
+    );
+    await expect(
+      storage.read(`${ORIGIN}media/a/web-k9.png`)
+    ).rejects.toMatchObject({ code: "file_too_large" });
+    // Another store's file, or anything else, is never fetched with the token.
+    const calls = fetcher.mock.calls.length;
+    await expect(
+      storage.read(
+        "https://other1.private.blob.vercel-storage.com/media/a/x.png"
+      )
+    ).rejects.toThrow();
+    await expect(
+      storage.read("https://evil.example/media/a.png")
+    ).rejects.toThrow();
+    expect(fetcher.mock.calls.length).toBe(calls);
+  });
+
+  it("logs storage failures without credentials", () => {
+    const leaked = new MediaStorageError(
+      "bad_request",
+      `Access must match the store (token ${TOKEN}, Bearer ${TOKEN})`,
+      "put",
+      400,
+      "fra1::xyz"
+    );
+    const details = storageErrorDetails(leaked);
+    expect(details).toMatchObject({
+      name: "MediaStorageError",
+      code: "bad_request",
+      operation: "put",
+      status: 400,
+      vercelId: "fra1::xyz",
+    });
+    expect(JSON.stringify(details)).not.toContain("secretpart0123");
+    expect(JSON.stringify(details)).toContain("[redacted]");
+    expect(storageErrorDetails(new Error(`x ${TOKEN}`)).message).toBe(
+      "x [redacted]"
+    );
   });
 
   it("says why uploads are off, and refuses the test storage on Vercel", () => {
@@ -260,6 +341,10 @@ describe("storage adapters", () => {
       /^\/v1\/media\/test\/media\/unit\/original-[a-z0-9]+\.png$/
     );
     expect(await readTestFile(stored.pathname)).not.toBeNull();
+    expect(await storage.read(stored.url)).toEqual(
+      await readTestFile(stored.pathname)
+    );
+    expect(await storage.read("https://evil.example/x.png")).toBeNull();
     expect(await readTestFile("media/../../secret")).toBeNull();
     await storage.delete([stored.url]);
     expect(await readTestFile(stored.pathname)).toBeNull();
@@ -267,7 +352,7 @@ describe("storage adapters", () => {
 });
 
 describe("library images in designs", () => {
-  const blobUrl = `${ORIGIN}media/11111111-1111-4111-8111-111111111111/web-x.png`;
+  const blobUrl = "/v1/media/11111111-1111-4111-8111-111111111111/web";
   const design = (src: unknown, role = "body"): Design =>
     parseDesign({
       version: 1,
@@ -296,7 +381,7 @@ describe("library images in designs", () => {
       ],
     })!;
 
-  it("accepts library URLs only, and loads them without Core's origin", () => {
+  it("accepts library URLs only, and loads library images from Core by id", () => {
     const ok = design({
       kind: "media",
       id: "11111111-1111-4111-8111-111111111111",
@@ -316,21 +401,40 @@ describe("library images in designs", () => {
       url: "https://evil.example/x.png",
     });
     expect((bad.sections[0] as { blocks: unknown[] }).blocks).toHaveLength(2);
-    expect(imageUrl({ kind: "media", id: "x", url: blobUrl }, null)).toBe(
-      blobUrl
+    // A private Blob address never goes into a design.
+    const privateUrl = design({
+      kind: "media",
+      id: "11111111-1111-4111-8111-111111111111",
+      url: `${ORIGIN}media/a/web-x.png`,
+    });
+    expect(
+      (privateUrl.sections[0] as { blocks: unknown[] }).blocks
+    ).toHaveLength(2);
+    // Addresses saved before 0054 still parse, and every one loads through Core by id.
+    for (const url of [
+      "https://abc123xyz.public.blob.vercel-storage.com/media/a/web-x.png",
+      "/v1/media/test/media/a/b.png",
+      blobUrl,
+    ]) {
+      const old = design({
+        kind: "media",
+        id: "11111111-1111-4111-8111-111111111111",
+        url,
+      });
+      expect((old.sections[0] as { blocks: unknown[] }).blocks).toHaveLength(3);
+      expect(
+        imageUrl(
+          { kind: "media", id: "11111111-1111-4111-8111-111111111111", url },
+          "https://core.example"
+        )
+      ).toBe(
+        "https://core.example/v1/media/11111111-1111-4111-8111-111111111111/web"
+      );
+    }
+    expect(imageUrl({ kind: "media", id: "x", url: blobUrl }, null)).toBeNull();
+    expect(imageUrl({ kind: "media", id: "x", url: blobUrl }, "")).toBe(
+      "/v1/media/x/web"
     );
-    expect(
-      imageUrl(
-        { kind: "media", id: "x", url: "/v1/media/test/media/a/b.png" },
-        null
-      )
-    ).toBeNull();
-    expect(
-      imageUrl(
-        { kind: "media", id: "x", url: "/v1/media/test/media/a/b.png" },
-        "http://localhost:3000"
-      )
-    ).toBe("http://localhost:3000/v1/media/test/media/a/b.png");
     expect(imageUrl({ kind: "logo", logo: "squ-vertical" }, "")).toBe(
       "/certificates/logos/squ-vertical.png"
     );
@@ -349,7 +453,7 @@ describe("library images in designs", () => {
       language: "both",
       subject: "S",
       values: {},
-      assetOrigin: null,
+      assetOrigin: "",
       unsubscribeUrl: null,
     });
     expect(html.split(blobUrl).length - 1).toBe(1);
@@ -371,7 +475,7 @@ describe("library images in designs", () => {
       language: "both",
       subject: "S",
       values: {},
-      assetOrigin: null,
+      assetOrigin: "",
       unsubscribeUrl: null,
     });
     expect(both.html.split(blobUrl).length - 1).toBe(2);
@@ -396,7 +500,7 @@ describe("library images in designs", () => {
   });
 
   it("parses certificate media elements and library backgrounds, dropping foreign URLs", () => {
-    const url = `${ORIGIN}media/22222222-2222-4222-8222-222222222222/original-y.png`;
+    const url = "/admin/media/22222222-2222-4222-8222-222222222222/original";
     const parsed = parseCertificate({
       version: 1,
       page: { orientation: "landscape" },

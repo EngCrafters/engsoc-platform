@@ -66,9 +66,10 @@ page names what is missing. Supabase Auth's own email (Resend SMTP,
   block, a section or the email to edit it on the right. "Both" shows the shared header once, the
   English body, the Arabic body right to left, and the shared footer once, exactly as sent.
 - **Images** come from the shared media library (Administration → Storage & media, or the Images
-  tab and the image picker in the studio). Library images are public files in Vercel Blob, linked
-  by their address; built-in logos and images uploaded before the library load from `APP_ORIGIN`
-  (without it, those are left out). An image a template, a waiting email or an issued certificate
+  tab and the image picker in the studio). The Blob store is private (ADR 0045): emails link a
+  library image's web copy at Core's public `/v1/media/{id}/web`; library images, built-in logos
+  and images uploaded before the library all load from `APP_ORIGIN` (without it, they are left
+  out). An image a template, a waiting email or an issued certificate
   uses cannot be deleted; one that only older versions used can be, and then disappears from the
   emails that showed it.
 - **Recipients.** The list shows everyone the filters match with a checkbox. By default everyone
