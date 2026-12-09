@@ -55,6 +55,8 @@ against production** without explicit owner approval.
 | 0051      | The Email Template Studio: designed templates with immutable versions, template images, event recipients, campaign custom text and fields, certificate email templates and retries, seven permissions (ADR 0041); applied to staging on 2026-12-04                                                                                                           |
 | 0052      | Event communications: event emails as Email Centre campaigns (kinds, scheduling, request keys), guest deliveries and retry rounds, per-event settings, reminder rules, twelve default event templates, automatic confirmation/waitlist/promotion emails, no more automatic date-change notices, six permissions (ADR 0042); applied to staging on 2026-12-05 |
 | 0053      | The shared media library (assets, settings, deletion queue; email images moved in), recipient selection, certificate email delivery state and `certificates.email_send`, five `media.*` permissions (ADR 0043); applied to staging on 2026-12-05                                                                                                             |
+| 0054      | The media library on a private Vercel Blob store: private Blob URLs accepted, delivery paths handed out instead of storage URLs, `media_file` for Core's media routes (ADR 0045); applied to staging on 2026-12-09                                                                                                                                           |
+| 0055      | The image pipeline: event cover, project image, member photo and deletion-queue keys may end in `.webp`; the four routines that check them redefined with only the pattern widened (ADR 0044); applied to staging on 2026-12-09 after 0054                                                                                                                   |
 
 ## Commands in the repository
 
@@ -91,11 +93,11 @@ Hosted databases therefore track applied migrations in `supabase_migrations.sche
 
 ## What is applied where
 
-| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local tests | Every run replays 0000–0053                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
-| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, **0045 on 2026-11-29**, **0046, 0047 and 0048 on 2026-11-30**, **0049 on 2026-12-01**, **0050 on 2026-12-03**, **0051 on 2026-12-04**, **0052 and 0053 on 2026-12-05**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
-| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                                                                                                                                                                                          | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
+| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local tests | Every run replays 0000–0055                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
+| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, **0045 on 2026-11-29**, **0046, 0047 and 0048 on 2026-11-30**, **0049 on 2026-12-01**, **0050 on 2026-12-03**, **0051 on 2026-12-04**, **0052 and 0053 on 2026-12-05**, **0054 and 0055 on 2026-12-09**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
+| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                                                                                                                                                                                                                           | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
 
 Never assume production matches `main`. Check `GET /v1/health` on the deployment. With database
 access, `SELECT private.core_schema_version();` and the latest rows of
@@ -593,6 +595,64 @@ Restoring from a logical dump is the only rollback path for most migrations. Thi
   scope), then applied to staging on 2026-12-05 after 0052 with the owner's authorization (backup
   `staging-pre-0053-20261205-223056`; pre-flight all checks, no email images to move; one
   transaction with its history row, 6.9 s; post-flight 10 of 10). Production is untouched.
+
+### Migration 0054 (media library on a private Blob store)
+
+[ADR 0045](../adr/0045-media-library-private-blob-storage.md). Requires 0053.
+
+- **Changes:** `media_url_valid` also accepts `https://<store>.private.blob.vercel-storage.com/media/...`;
+  new internal `media_delivery_url`; `media_json` and `media_resolve` (their 0053 definitions)
+  hand out `/v1/media/<id>/web` and `/admin/media/<id>/<original|thumb>` instead of storage URLs
+  for Blob and test files; new `media_file(uuid, uuid, text)` for `app_runtime`. No table,
+  column, row, permission or grant on tables changes. A built-in self-check fails the migration
+  unless the URL rule, owners, `SECURITY DEFINER`, `search_path` and grants are as expected.
+  `core_schema_version` becomes 54.
+- **Compatibility:** every stored row stays valid. The previous Core release keeps working with
+  it, except that its dashboard and emails would load library files from the delivery paths it
+  does not serve (it has no successful private upload to show anyway). A Core release with this
+  change needs it (the schema version check requires the highest journaled migration). It does
+  not depend on the image pipeline or on the website, so it can be released before 0055.
+- **Rollout:** like 0053: a backup, a pre-flight (schema 53; `media_file` absent; counts of
+  `private.media_assets` by storage and status), `apply-migration.cjs 0054_media_private_storage
+53 54 <environment> --i-am-authorized` (one transaction with its history row), and a
+  post-flight (`backup-0054.cjs`; `flight-0054-0055.cjs pre-0054` and `post-0054`, kept outside the
+  repository with the other rollout scripts).
+- **Status:** replayed and tested locally (`tests/db/media-private-storage.test.ts`, the database
+  suite and the media browser test), rehearsed on a fresh 0053 replay (pre-flight 4 of 4, one
+  transaction, post-flight 7 of 7), then **applied to staging on 2026-12-09** with the owner's
+  authorization (backup `staging-pre-0054-20261209-190547`, 69 tables, 1117 rows; pre-flight 4 of
+  4, no media library assets; one transaction with its history row, 4.7 s; post-flight 7 of 7).
+  Production is untouched.
+
+### Migration 0055 (image pipeline)
+
+[ADR 0044](../adr/0044-image-pipeline.md). Requires 0054.
+
+- **Changes:** the checks `events_cover_key_check`, `project_media_object_key_check`,
+  `members_photo_key_check` and `membership_storage_deletion_key_shape` also accept `.webp` keys;
+  `save_event_details`, `project_media_change`, `set_own_photo` and `public_leadership` are
+  redefined from their latest definitions (0044, 0029, 0031, 0043) with only their key patterns
+  widened. No table, column, row, permission or grant changes, and no image is converted. A
+  built-in self-check fails the migration unless each routine keeps its owner
+  (`uc02_routine_owner`), `SECURITY DEFINER`, its `search_path` and `app_runtime`'s
+  `EXECUTE` (not `anon` or `authenticated`), and each check accepts `webp`.
+  `core_schema_version` becomes 55.
+- **Compatibility:** every existing key stays valid. The previous Core release keeps working with
+  it (it still stores JPEG and PNG keys). This Core release needs it (the schema version check
+  requires 55). The website must be deployed **before** this Core release, because the previous
+  website refuses WebP covers
+  ([Deployment order](../integration/system-integration.md#deployment-order-and-compatibility)).
+- **Rollout:** like 0053: a backup, a pre-flight (schema 54; the four checks and routines as
+  0053 left them), `apply-migration.cjs 0055_image_pipeline 54 55 <environment>
+--i-am-authorized` (one transaction with its history row), and a post-flight (`backup-0055.cjs`;
+  `flight-0054-0055.cjs pre-0055` and `post-0055`, kept outside the repository).
+- **Status:** replayed and tested locally (`tests/db/image-pipeline.test.ts` and the database
+  suite), rehearsed after 0054 on the same replay (pre-flight 7 of 7, one transaction, post-flight
+  12 of 12), then **applied to staging on 2026-12-09** after 0054 with the owner's authorization
+  (backup `staging-pre-0055-20261209-190656`; pre-flight 7 of 7; one transaction with its history
+  row, 4.4 s; post-flight 12 of 12; the 9 event covers, 5 project images and 3 member photos
+  stored before it stay valid). The website and Core with the pipeline are not deployed;
+  production is untouched.
 
 ## Adding a migration
 

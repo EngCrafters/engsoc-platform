@@ -18,7 +18,8 @@ import {
   removeProjectImage,
   readProjectImage,
 } from "./storage";
-import { MAX_COVER_BYTES } from "@/lib/event-management/images";
+import { requestedRendition } from "@/lib/images/keys";
+import { IMAGE_PROFILES, IMAGE_TYPES } from "@/lib/images/profiles";
 const CORS = {
   methods: "GET, POST, PATCH, DELETE, OPTIONS",
   headers: "Authorization, Content-Type, X-Request-Id",
@@ -165,7 +166,10 @@ export async function projectImage(
     }
     const key = await mediaKey(actor, id, media);
     if (!key) return problem("not-found", rid, { headers });
-    const image = await readProjectImage(key);
+    const image = await readProjectImage(
+      key,
+      requestedRendition(new URL(request.url).searchParams.get("size"))
+    );
     if (!image) return problem("not-found", rid, { headers });
     return new Response(new Uint8Array(image.bytes), {
       headers: {
@@ -211,16 +215,17 @@ export async function memberMedia(
     )
       return reply({ code: "INVALID_TRANSITION" });
     const type = request.headers.get("content-type") ?? "";
-    if (!["image/jpeg", "image/png"].includes(type))
+    if (!(IMAGE_TYPES as readonly string[]).includes(type))
       return reply({ code: "VALIDATION_ERROR" });
-    const bytes = await boundedBytes(request, MAX_COVER_BYTES);
+    const bytes = await boundedBytes(
+      request,
+      IMAGE_PROFILES.project.maxUploadBytes
+    );
     if (!bytes || !bytes.length)
       return problem("payload-too-large", auth.requestId!, { headers });
-    let key: string;
+    let uploaded: Awaited<ReturnType<typeof uploadProjectImage>>;
     try {
-      key = await uploadProjectImage(
-        new File([new Uint8Array(bytes)], "upload", { type })
-      );
+      uploaded = await uploadProjectImage(Buffer.from(bytes));
     } catch (error) {
       return reply({
         code:
@@ -230,9 +235,15 @@ export async function memberMedia(
       });
     }
     // Retain the object on an uncertain database commit; never delete a possibly saved image.
-    const saved = await mediaChange(auth.actor!, id, "add", null, key);
-    if (saved.code !== "SUCCESS") await removeProjectImage(key);
-    return reply({ code: saved.code, id: saved.id }, 201);
+    const saved = await mediaChange(auth.actor!, id, "add", null, uploaded.key);
+    if (saved.code !== "SUCCESS") {
+      await removeProjectImage(uploaded.key);
+      return reply({ code: saved.code });
+    }
+    return reply(
+      { code: saved.code, id: saved.id, image: uploaded.report },
+      201
+    );
   } catch {
     return problem("service-unavailable", auth.requestId!, { headers });
   }

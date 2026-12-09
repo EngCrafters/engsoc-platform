@@ -24,7 +24,10 @@ const ctx = (memberId: string) => ({ params: Promise.resolve({ memberId }) });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  state.readPhoto.mockResolvedValue(Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+  state.readPhoto.mockResolvedValue({
+    bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    type: "image/jpeg",
+  });
 });
 
 describe("GET /v1/leadership", () => {

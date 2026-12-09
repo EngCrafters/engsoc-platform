@@ -14,6 +14,8 @@ import { EventDetailTabs } from "@/components/admin/event-detail-tabs";
 import { EventStatusBadge } from "@/components/admin/event-status-badge";
 import { Button } from "@/components/ui/button";
 import { EventForm } from "../event-form";
+import { decodeReport } from "@/lib/images/profiles";
+import { CoverNotice } from "./cover-notice";
 import { LifecycleActions } from "../lifecycle-actions";
 import { PermanentDeletionDialog } from "@/components/admin/permanent-deletion-dialog";
 import {
@@ -42,8 +44,17 @@ function hasDueEmail(overview: CommOverview) {
 
 export default async function EventPage({
   params,
+  searchParams,
 }: PageProps<"/admin/events/[id]">) {
-  const [{ id }, manager] = await Promise.all([params, getManagerContext()]);
+  const [{ id }, manager, search] = await Promise.all([
+    params,
+    getManagerContext(),
+    searchParams,
+  ]);
+  // A new event's cover report, from the redirect that created it (ADR 0044).
+  const coverReport = decodeReport(
+    typeof search.image === "string" ? search.image : null
+  );
   if (manager.kind !== "manager") return null;
   const event = await getAdminEvent(manager.userId, id);
   if (!event) notFound();
@@ -69,6 +80,7 @@ export default async function EventPage({
   if (comms && sending.on && hasDueEmail(comms)) scheduleEmailDispatch();
   return (
     <section aria-labelledby="edit-event-title" className="flex flex-col gap-6">
+      {coverReport && <CoverNotice report={coverReport} />}
       <AdminPageHeader
         headingId="edit-event-title"
         title={event.title}

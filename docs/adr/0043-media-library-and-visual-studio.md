@@ -1,7 +1,7 @@
 # 0043 — Shared media library, visual email studio and certificate email delivery
 
-Status: accepted (owner request, 2026-12-05, Development Cycle 5). Related: migration
-`0053_media_library`. Builds on ADR 0041 (the Template Studio), ADR 0033 (certificates), ADR 0040
+Status: accepted (owner request, 2026-12-05, Development Cycle 5); storage amended by ADR 0045 (a
+private Blob store, files served by Core). Related: migration `0053_media_library`. Builds on ADR 0041 (the Template Studio), ADR 0033 (certificates), ADR 0040
 (delivery through Resend), ADR 0042 (event communications) and ADR 0027 (configurable permissions).
 
 ## Context

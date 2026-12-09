@@ -237,10 +237,10 @@ test("register → confirm → pending → approved → avatar → profile → e
     await expect(page.getByText("Your profile is saved.")).toBeVisible();
     await expect(about).toContainText("Civil");
 
-    // Photo: preview, save, and the navbar follows.
+    // Photo: choose the square, save, and the navbar follows (ADR 0044: Core keeps a 512 px WebP).
     // The photo picker, not the SQU evidence picker of "Verification & Society Roles".
     const photoInput = page.locator(
-      'input[type="file"][accept="image/jpeg,image/png"]'
+      'input[type="file"][accept="image/jpeg,image/png,image/webp"]'
     );
     const photo = await sharp({
       create: { width: 900, height: 600, channels: 3, background: "#234bc4" },
@@ -253,8 +253,13 @@ test("register → confirm → pending → approved → avatar → profile → e
       buffer: photo,
     });
     await expect(page.getByText("Preview: not saved yet.")).toBeVisible();
+    const square = page.getByRole("group", { name: "Position of your photo" });
+    await expect(square).toBeVisible();
+    await square.press("ArrowRight");
     await page.getByRole("button", { name: "Save photo" }).click();
-    await expect(page.getByText("Your photo is saved.")).toBeVisible();
+    await expect(
+      page.getByText(/^Profile photo optimized · 900 × 600 → 512 × 512 · /)
+    ).toBeVisible();
     await expect(avatar.locator("img")).toBeVisible();
     await expect(
       page.getByAltText(`Profile photo of ${applicant.name}`)
@@ -266,7 +271,7 @@ test("register → confirm → pending → approved → avatar → profile → e
       buffer: Buffer.from("not an image"),
     });
     await expect(
-      page.getByText("Choose a JPEG or PNG image of up to 3 MB.")
+      page.getByText("Choose a JPEG, PNG or WebP image of up to 10 MB.")
     ).toBeVisible();
 
     // A verified field changes only through a reviewer.
@@ -304,7 +309,7 @@ test("register → confirm → pending → approved → avatar → profile → e
       category: "university_student",
       institution_id: "squ",
     });
-    expect(row.photo_key).toMatch(/^member-photos\/[0-9a-f-]{36}\.jpg$/);
+    expect(row.photo_key).toMatch(/^member-photos\/[0-9a-f-]{36}\.webp$/);
     const audit =
       await db`SELECT action FROM private.uc02_audit WHERE actor_user_id=${row.id} ORDER BY occurred_at`;
     expect(audit.map((a) => a.action)).toEqual(
@@ -329,7 +334,7 @@ test("register → confirm → pending → approved → avatar → profile → e
       headers: own,
     });
     expect(ownPhoto.status()).toBe(200);
-    expect(ownPhoto.headers()["content-type"]).toBe("image/jpeg");
+    expect(ownPhoto.headers()["content-type"]).toBe("image/webp");
     expect(ownPhoto.headers()["cache-control"]).toContain("no-store");
     const renamed = await page.request.patch(`${CORE}/v1/me/profile`, {
       headers: { ...own, "Content-Type": "application/json" },

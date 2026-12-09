@@ -1,6 +1,7 @@
 /** Shared user-facing messages for expected manager operation outcomes. */
 export const ADMIN_ERROR_MESSAGES: Record<string, string> = {
-  INVALID_IMAGE: "Choose a JPEG or PNG image up to 3 MiB and 20 megapixels.",
+  INVALID_IMAGE:
+    "Choose a JPEG, PNG or WebP image up to 10 MB and 70 megapixels.",
   IMAGE_UPLOAD_FAILED:
     "The image could not be uploaded. Check event Storage configuration and try again.",
   CHECKIN_CLOSED:

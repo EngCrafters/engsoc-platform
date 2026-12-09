@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { describeOptimization } from "@/lib/images/profiles";
 import { AnimatePresence, motion } from "motion/react";
 import { Save } from "lucide-react";
 import { saveEventAction, type ChangeNotification } from "./actions";
@@ -152,7 +153,11 @@ export function EventForm({
     if (state?.code && state.code !== "SUCCESS") errorRef.current?.focus();
     if (state?.code === "SUCCESS") {
       toast.success("Event changes saved", {
-        description: "The latest event details are shown.",
+        // ADR 0044: a new cover reports what the image pipeline made of it.
+        description:
+          "image" in state && state.image
+            ? `Cover image optimized: ${describeOptimization(state.image)}`
+            : "The latest event details are shown.",
         id: `event-save-${event?.id ?? "new"}`,
       });
       router.refresh();

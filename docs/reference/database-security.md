@@ -441,6 +441,31 @@ a time under an advisory lock), `email_settle_send`, `email_release_sends`, `ema
 `email_record_provider_event` (calls `email_record_event` for campaign deliveries). With an actor:
 `email_provider_status` (any Email Centre permission; counts only, never addresses).
 
+### Media library on a private Blob store (0054, ADR 0045)
+
+Applied to staging on 2026-12-09; not applied to production. No table, policy or grant changes on tables.
+
+- **Internal (no grants):** `media_delivery_url` (an asset's delivery path for one file:
+  `/v1/media/<id>/web` or `/admin/media/<id>/<file>`; email images from before 0053 keep their
+  own); `media_url_valid` now accepts private as well as public Blob URLs; `media_json` hands out
+  delivery paths instead of storage URLs.
+- **Runtime:** `media_resolve` (unchanged checks) hands out delivery paths; new `media_file(actor,
+asset, file)` gives Core one ready Blob or test file's storage URL and type. Without an actor it
+  is Core's own read (the public route asks only for web copies, the certificate renderer for
+  originals); with one, the actor must hold a `media.*` permission, `email.templates`,
+  `email.manage`, or `certificates.view`, `.design`, `.global`, `.issue` or `.issue_linked`
+  (`FORBIDDEN` otherwise). Owner `uc02_routine_owner`, `SECURITY DEFINER`,
+  `search_path = public, pg_temp`, `EXECUTE` for `app_runtime` only; the migration's self-check
+  verifies these and the URL rule.
+
+### Image pipeline (0055, ADR 0044)
+
+Applied to staging on 2026-12-09; not applied to production. No table, policy or grant changes. `save_event_details`,
+`project_media_change`, `set_own_photo` and `public_leadership` are replaced with their previous
+bodies and only their key patterns widened to accept `.webp`; each keeps its owner
+(`uc02_routine_owner`), `SECURITY DEFINER`, `search_path = public, pg_temp`, and `EXECUTE` for
+`app_runtime` only, which the migration's self-check verifies.
+
 ### Media library, recipient selection, certificate email delivery (0053, ADR 0043)
 
 Applied to staging on 2026-12-05; not applied to production. `private.media_assets`, `private.media_settings` and

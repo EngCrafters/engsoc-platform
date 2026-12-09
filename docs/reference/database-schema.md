@@ -285,7 +285,7 @@ are summarized under each table. The complete definitions are in the migrations 
 - **Naming:** `year` holds the academic year and `major` the discipline ID. The API exposes them
   as `academicYear` and `discipline`.
 - **Phone:** `^\+[1-9][0-9]{6,14}$`.
-- **Photo:** `photo_key` matches `^member-photos/<uuid>.jpg$`.
+- **Photo:** `photo_key` matches `^member-photos/<uuid>.(jpg|webp)$` (`webp` since 0055, ADR 0044).
 - **Interests:** at most 4, no `NULL`s, a subset of `cad`, `simulation`, `embedded`, `robotics`,
   `structures`, `process`, `data`, `programming`, `power`, `reservoir`, `quality`, `management`,
   `sustainability`, `hse`.
@@ -356,7 +356,8 @@ nothing.
   - `review_required` implies `flagged_by`;
   - when not review-required, `flagged_by` and every approval field are `NULL`;
   - `approved_by <> flagged_by` (no self-approval).
-- **Cover:** `cover_image_key` matches `^event-covers/<uuid>.(jpg|png)$`.
+- **Cover:** `cover_image_key` matches `^event-covers/<uuid>.(jpg|png|webp)$` (`webp` since 0055).
+  The card and thumbnail copies of a WebP cover are found from its key and are not recorded.
 - **Indexes:** `(committee_id, event_date, id)`, and a partial index on `(event_date, id)` for
   live published or full events.
 - **Lifecycle** (derived by [`lib/admin-events/status.ts`](../../lib/admin-events/status.ts), not
@@ -524,7 +525,7 @@ approval refused), `account_activation` (0038: `email_confirmation` by default, 
 ADR 0030), plus `updated_by` and `updated_at` (`NULL` after 0037 recorded the owner's
 decision as a migration).
 
-#### `private.membership_submission_attempts` (0025) and `private.membership_storage_deletions` (0026; key shapes widened 0032)
+#### `private.membership_submission_attempts` (0025) and `private.membership_storage_deletions` (0026; key shapes widened 0032 and 0055)
 
 The submission log `(ip_address, created_at)` is pruned after one day.
 
@@ -533,7 +534,8 @@ last_attempt_at, completed_at)`:
 
 - `reason` is `document_removed`, `upload_abandoned` or `record_deleted`;
 - keys match the five object prefixes (`membership-id-cards/`, `squ-verification/` since 0033,
-  `event-covers/`, `project-images/`, `member-photos/`);
+  `event-covers/`, `project-images/`, `member-photos/`), with the same extensions as the columns
+  that hold them (`webp` images since 0055); the worker deletes an image's copies with it;
 - `(bucket, key)` is unique.
 
 #### `private.member_change_requests` (0031)
@@ -645,7 +647,11 @@ routines below read or write them.
 
 ### Media library, recipient selection, certificate email delivery (0053, ADR 0043)
 
-Applied to staging on 2026-12-05; not applied to production.
+Applied to staging on 2026-12-05; not applied to production. Since 0054 (ADR 0045, applied to staging on
+2026-12-09) `url`, `web_url` and `thumb_url` may hold private Blob URLs
+(`https://<store>.private.blob.vercel-storage.com/media/...`). They are storage addresses for
+Core's reads and deletions: routines hand out delivery paths instead (`/v1/media/<id>/web`,
+`/admin/media/<id>/<file>`), through `media_delivery_url` and `media_file`.
 
 | Object                                           | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -797,7 +803,7 @@ anonymizes the person's certificates and deletes their links.
 #### `private.project_media`, `private.project_history`
 
 - **`project_media`:** `id`, `project_id` (foreign key), `object_key` (unique,
-  `project-images/<uuid>.(jpg|png)`), `created_at`.
+  `project-images/<uuid>.(jpg|png|webp)`, `webp` since 0055), `created_at`.
 - **`project_history`:**
   - `id`, `project_id` (foreign key), `actor_id` (foreign key to `auth.users`), `revision`,
     `feedback` (at most 2,000 characters), `occurred_at`;

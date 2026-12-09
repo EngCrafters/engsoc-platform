@@ -19,18 +19,18 @@ include the latest 100 entries and `historyTotal`. Full audit history is retaine
 Six images may be selected for each revision. Up to 12 stored assets allow a
 full six-image published gallery to stay online while replacements are reviewed.
 
-| Route                                       | Input                                                                     |
-| ------------------------------------------- | ------------------------------------------------------------------------- |
-| GET `/v1/me/projects`                       | optional `offset`, 30 records per page                                    |
-| POST `/v1/me/projects`                      | `{operation:"create",content}`                                            |
-| GET `/v1/me/projects/{id}`                  | own record with uploaded media and review history                         |
-| PATCH `/v1/me/projects/{id}`                | `{operation:"save",revision,content}` or `{operation:"submit",revision}`  |
-| POST `/v1/me/projects/{id}/media`           | raw JPEG/PNG body, at most 3 MiB                                          |
-| DELETE `/v1/me/projects/{id}/media/{media}` | only assets absent from working/published snapshots                       |
-| GET `/v1/projects/{id}/media/{media}`       | public if in the published snapshot; otherwise own-member/reviewer Bearer |
+| Route                                       | Input                                                                                                               |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| GET `/v1/me/projects`                       | optional `offset`, 30 records per page                                                                              |
+| POST `/v1/me/projects`                      | `{operation:"create",content}`                                                                                      |
+| GET `/v1/me/projects/{id}`                  | own record with uploaded media and review history                                                                   |
+| PATCH `/v1/me/projects/{id}`                | `{operation:"save",revision,content}` or `{operation:"submit",revision}`                                            |
+| POST `/v1/me/projects/{id}/media`           | raw JPEG, PNG or WebP body, at most 10 MB (optimized to WebP, ADR 0044)                                             |
+| DELETE `/v1/me/projects/{id}/media/{media}` | only assets absent from working/published snapshots                                                                 |
+| GET `/v1/projects/{id}/media/{media}`       | public if in the published snapshot; otherwise own-member/reviewer Bearer; `?size=card` or `?size=thumb` for a copy |
 
 Successful writes return `{data:{code:"SUCCESS",id,revision}}` (media writes
-return the media ID). Validation uses 422; ownership/missing IDs use 404;
+return the media ID and `image`, the source and stored sizes). Validation uses 422; ownership/missing IDs use 404;
 wrong role/nonmember/self-review uses 403; stale revision/invalid transition
 uses 409; dependency failure uses 503. `errors[0].code` identifies the precise
 domain result. All private responses and media are no-store.

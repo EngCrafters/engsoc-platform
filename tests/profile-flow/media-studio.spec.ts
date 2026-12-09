@@ -1,3 +1,6 @@
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import postgres from "postgres";
 import sharp from "sharp";
@@ -6,7 +9,20 @@ import sharp from "sharp";
 // Studio and recipient selection in the Email Centre (ADR 0043), in the browser on the local
 // two-app harness: a fresh database, real restricted-role routines, synthetic Auth, and the local
 // test media storage (MEDIA_STORAGE=test; Vercel Blob is never contacted). Every person is synthetic.
+// Library files are served only through Core's routes, as with the private Blob store (ADR 0045):
+// the web copy publicly, every file to the dashboard. With EVENT_FLOW_EMAIL=test a test email is
+// delivered through the recording adapter and its library image loads with no session.
 const CORE = "http://127.0.0.1:3600";
+const SENDING = process.env.EVENT_FLOW_EMAIL === "test";
+const OUTBOX = join(tmpdir(), "essqu-event-flow-email.jsonl");
+const outbox = (): { to: string; html: string }[] =>
+  existsSync(OUTBOX)
+    ? readFileSync(OUTBOX, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+    : [];
 const password = "Synthetic-test-password-42!";
 const BOARD = "91000000-0000-4000-8000-000000000006";
 const BANNER = "Synthetic banner";
@@ -119,14 +135,40 @@ test("images go into the shared library and are used in the email and certificat
       alt_ar: "لافتة الجماعة الهندسية",
       committee_id: null,
     });
-    for (const [url, type] of [
-      [asset.url, "image/png"],
-      [asset.thumb_url, "image/webp"],
-    ]) {
-      const served = await board.request.get(`${CORE}${url}`);
-      expect(served.status()).toBe(200);
+    // Served by Core, never from storage: the dashboard gets every file; without a session only
+    // the web copy (emails) is served, and the storage address itself is not.
+    const outsider = await browser.newContext();
+    contexts.push(outsider);
+    for (const [path, type, anonymous] of [
+      [`/admin/media/${asset.id}/original`, "image/png", 404],
+      [`/admin/media/${asset.id}/web`, "image/png", 404],
+      [`/admin/media/${asset.id}/thumb`, "image/webp", 404],
+      [`/v1/media/${asset.id}/web`, "image/png", 200],
+    ] as const) {
+      const served = await board.request.get(`${CORE}${path}`);
+      expect(served.status(), path).toBe(200);
       expect(served.headers()["content-type"]).toBe(type);
+      expect(
+        (await outsider.request.get(`${CORE}${path}`)).status(),
+        path
+      ).toBe(anonymous);
     }
+    const publicCopy = await outsider.request.get(
+      `${CORE}/v1/media/${asset.id}/web`
+    );
+    expect(publicCopy.headers()["cache-control"]).toBe(
+      "public, max-age=31536000, immutable"
+    );
+    expect((await sharp(await publicCopy.body()).metadata()).width).toBe(1200);
+    for (const path of [
+      `/v1/media/${asset.id}/original`,
+      `/v1/media/${asset.id}/thumb`,
+      asset.url,
+    ])
+      expect(
+        (await outsider.request.get(`${CORE}${path}`)).status(),
+        path
+      ).toBe(404);
     const library = board.getByRole("list", { name: "Library" });
     await expect(
       library.getByRole("button", { name: /^Synthetic banner/ })
@@ -278,7 +320,7 @@ test("images go into the shared library and are used in the email and certificat
     const sent = (await board
       .locator('iframe[title="Email preview"]')
       .getAttribute("srcdoc"))!;
-    expect(sent.indexOf(`/v1/media/test/media/${asset.id}/`)).toBeLessThan(
+    expect(sent.indexOf(`/v1/media/${asset.id}/web`)).toBeLessThan(
       sent.indexOf("Write your message here.")
     );
     expect(sent.indexOf("Write your message here.")).toBeLessThan(
@@ -286,7 +328,7 @@ test("images go into the shared library and are used in the email and certificat
     );
     // The header's images appear once, not once per language.
     const library_image = frame.locator(
-      `img[src*="/v1/media/test/media/${asset.id}/"]`
+      `img[src*="/v1/media/${asset.id}/web"]`
     );
     await expect(library_image).toHaveCount(1);
     await expect
@@ -338,9 +380,26 @@ test("images go into the shared library and are used in the email and certificat
     ).elements.filter((e) => e.type === "media");
     expect(media).toEqual([
       expect.objectContaining({
-        asset: { id: asset.id, url: asset.url },
+        asset: { id: asset.id, url: `/admin/media/${asset.id}/original` },
       }),
     ]);
+    // The studio's canvas shows the original, and the server renders it by asset id.
+    await expect
+      .poll(() =>
+        board.evaluate(
+          (src) =>
+            performance
+              .getEntriesByType("resource")
+              .some((e) => e.name.endsWith(src)),
+          `/admin/media/${asset.id}/original`
+        )
+      )
+      .toBe(true);
+    const rendered = await board.request.get(
+      `${CORE}/admin/certificates/templates/${certificateId}/thumbnail`
+    );
+    expect(rendered.status()).toBe(200);
+    expect(rendered.headers()["content-type"]).toBe("image/png");
 
     // 5. An image in use cannot be deleted; the library says where it is used.
     await open(board, `${CORE}/admin/administration/media`);
@@ -414,6 +473,47 @@ test("images go into the shared library and are used in the email and certificat
     await expect(count).toHaveText(
       `${total} selected of ${total} listed; each receives an individual message.`
     );
+
+    // 7. A delivered email: publish the studio template, send a test of it, and load its library
+    // image the way a mail client does, from Core's public address with no session.
+    if (SENDING) {
+      rmSync(OUTBOX, { force: true });
+      await open(
+        board,
+        `${CORE}/admin/communications/email/templates/${templateId}`
+      );
+      await board.getByRole("button", { name: "Publish", exact: true }).click();
+      await expect
+        .poll(
+          async () =>
+            (
+              await db`SELECT published_version_id FROM private.email_templates WHERE id = ${templateId}`
+            )[0].published_version_id
+        )
+        .not.toBeNull();
+      await open(board, `${CORE}/admin/communications/email`);
+      await board.getByRole("button", { name: "New message" }).click();
+      await board
+        .getByRole("button", { name: "Designed template", exact: true })
+        .click();
+      await board
+        .getByLabel("Subject (English)")
+        .fill("Synthetic library email");
+      await board
+        .getByRole("button", { name: "Send me a test", exact: true })
+        .click();
+      await expect
+        .poll(() => outbox().filter((m) => m.to === "board-admin@example.test"))
+        .toHaveLength(1);
+      const [mail] = outbox();
+      const src = `${CORE}/v1/media/${asset.id}/web`;
+      expect(mail.html).toContain(`src="${src}"`);
+      expect(mail.html).not.toContain("blob.vercel-storage.com");
+      expect(mail.html).not.toContain("/v1/media/test/");
+      const delivered = await outsider.request.get(src);
+      expect(delivered.status()).toBe(200);
+      expect(delivered.headers()["content-type"]).toBe("image/png");
+    }
   } finally {
     for (const c of contexts) await c.close();
     await db.end();

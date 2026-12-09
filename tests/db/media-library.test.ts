@@ -152,7 +152,7 @@ describe("media library, recipient selection and certificate email (0053, real r
       (
         await admin`SELECT core_schema_version FROM private.core_schema_version()`
       )[0].core_schema_version
-    ).toBe(53);
+    ).toBeGreaterThanOrEqual(53);
   });
 
   it("reserves room for an upload against the Society's limits, recognizes a duplicate, and records the stored files", async () => {

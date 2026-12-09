@@ -5,6 +5,7 @@ import { cache } from "react";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { canAdministerAuth } from "@/lib/auth/admin";
+import { objectsOf } from "@/lib/images/keys";
 import {
   claimStorageDeletionsThroughRoutine,
   completeStorageDeletionThroughRoutine,
@@ -414,9 +415,13 @@ export async function processMembershipStorageDeletions(
   let failed = 0;
   try {
     for (const item of await claimStorageDeletionsThroughRoutine(limit)) {
-      // The S3 keys are project-wide; the queued bucket is the one it was stored in.
+      // The S3 keys are project-wide; the queued bucket is the one it was stored in. An optimized
+      // image (ADR 0044) goes with its card and thumbnail copies, which the queue does not list.
       const config = { ...storage.config, bucket: item.bucket };
-      if (await deleteDocumentObject(config, item.key)) {
+      const removed = await Promise.all(
+        objectsOf(item.key).map((key) => deleteDocumentObject(config, key))
+      );
+      if (removed.every(Boolean)) {
         await completeStorageDeletionThroughRoutine(item.id);
         deleted += 1;
       } else {

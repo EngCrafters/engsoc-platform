@@ -17,6 +17,8 @@ import {
   uploadCover,
   removeCover,
 } from "@/lib/event-management/images";
+import { ImageError } from "@/lib/images/optimize";
+import { encodeReport, type OptimizationReport } from "@/lib/images/profiles";
 
 function one(form: FormData, key: string) {
   const values = form.getAll(key);
@@ -110,18 +112,23 @@ export async function saveEventAction(form: FormData) {
     return { code: "NOT_FOUND" };
   const cover = form.get("cover");
   let uploadedKey: string | null = null;
+  let image: OptimizationReport | null = null;
   if (cover instanceof File && cover.size) {
+    // The shared image pipeline (ADR 0044): validated, optimized and stored with its copies.
     let prepared;
     try {
       prepared = await prepareCover(cover);
-    } catch {
-      return { code: "INVALID_IMAGE" };
+    } catch (error) {
+      return {
+        code:
+          error instanceof ImageError ? "INVALID_IMAGE" : "IMAGE_UPLOAD_FAILED",
+      };
     }
     try {
-      await uploadCover(prepared);
-      uploadedKey = prepared.key;
+      const uploaded = await uploadCover(prepared);
+      uploadedKey = uploaded.key;
+      image = uploaded.report;
     } catch {
-      await removeCover(prepared.key);
       return { code: "IMAGE_UPLOAD_FAILED" };
     }
   } else if (cover && !(cover instanceof File))
@@ -164,8 +171,11 @@ export async function saveEventAction(form: FormData) {
   if (result.code === "SUCCESS" && oldKey && oldKey !== key)
     await removeCover(oldKey);
   if (result.code === "SUCCESS" && !id && result.eventId)
-    redirect(`/admin/events/${result.eventId}`);
-  if (result.code !== "SUCCESS" || !id || !previous) return result;
+    redirect(
+      `/admin/events/${result.eventId}${image ? `?image=${encodeReport(image)}` : ""}`
+    );
+  if (result.code !== "SUCCESS" || !id || !previous)
+    return image && result.code === "SUCCESS" ? { ...result, image } : result;
   revalidatePath(`/admin/events/${id}`);
   // ADR 0042: a new date or location is saved first; then, only if the organizer chose to, the
   // notice is queued through event communications. A notice that cannot be queued never undoes
@@ -175,6 +185,7 @@ export async function saveEventAction(form: FormData) {
   const relocated = (previous.location ?? "") !== location.trim();
   return {
     ...result,
+    ...(image ? { image } : {}),
     notification: await notifyParticipants(id, notify, moved, relocated),
   };
 }

@@ -2,9 +2,11 @@ import { getPublicEvent } from "@/lib/events";
 import { publicEventOptions } from "@/lib/event-management/server";
 import { readCover } from "@/lib/event-management/images";
 import { isUuid } from "@/lib/admin-events/types";
+import { requestedRendition } from "@/lib/images/keys";
 export const dynamic = "force-dynamic";
+/** An event's cover; `?size=card` or `?size=thumb` for the smaller copies (ADR 0044). */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ eventId: string }> }
 ) {
   const { eventId } = await params;
@@ -15,7 +17,10 @@ export async function GET(
     const key = (await publicEventOptions([eventId])).get(
       eventId.toLowerCase()
     )?.coverImageKey;
-    const cover = key ? await readCover(key) : null;
+    const rendition = requestedRendition(
+      new URL(request.url).searchParams.get("size")
+    );
+    const cover = key ? await readCover(key, rendition) : null;
     if (!cover) return new Response(null, { status: 404 });
     return new Response(new Uint8Array(cover.bytes), {
       headers: {

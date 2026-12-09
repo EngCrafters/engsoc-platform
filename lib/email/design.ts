@@ -3,7 +3,7 @@
 // text. Every value is escaped; links must be https or mailto (or a link field); colours must be
 // hex; unknown blocks are dropped. Pure: no I/O, so it is unit tested directly.
 
-import { MEDIA_FILE_URL } from "@/lib/media/types";
+import { MEDIA_FILE_URL, mediaWebPath } from "@/lib/media/types";
 import { safeHref } from "./format";
 
 export type Language = "en" | "ar";
@@ -33,7 +33,8 @@ export type FontId = keyof typeof FONTS;
 /**
  * A bundled logo, an image uploaded with the Template Studio before the media library (served by
  * /v1/email/images/{id}), or a media library image (ADR 0043): its id and the URL of its web copy,
- * which Core sets from the library when saving.
+ * which Core sets from the library when saving. Emails load a library image from Core's public
+ * /v1/media/{id}/web (ADR 0045: the store is private), whatever URL the design carries.
  */
 export type ImageSource =
   | { kind: "logo"; logo: LogoId }
@@ -554,13 +555,12 @@ const alignFor = (a: Align | undefined, lang: Language) =>
 
 /** Where an image is loaded from; null when it needs Core's origin and that is unknown. */
 export function imageUrl(src: ImageSource, origin: string | null) {
-  if (src.kind === "media" && src.url.startsWith("https://")) return src.url;
   if (origin === null) return null;
   return src.kind === "logo"
     ? `${origin}/certificates/logos/${src.logo}.png`
     : src.kind === "upload"
       ? `${origin}/v1/email/images/${src.id}`
-      : `${origin}${src.url}`;
+      : `${origin}${mediaWebPath(src.id)}`;
 }
 
 function blockHtml(

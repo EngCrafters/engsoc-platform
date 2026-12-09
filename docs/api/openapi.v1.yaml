@@ -849,12 +849,14 @@ paths:
   /me/profile/photo:
     get:
       operationId: getOwnPhoto
-      summary: The member's own photo, re-encoded by Core
+      summary: The member's own photo, optimized by Core
       security: [{ memberSession: [] }]
       responses:
         "200":
-          description: Private, no-store 512×512 JPEG
+          description: Private, no-store square WebP of at most 512×512 (a JPEG for photos stored before migration 0055)
           content:
+            image/webp:
+              schema: { type: string, format: binary }
             image/jpeg:
               schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -865,11 +867,13 @@ paths:
       operationId: putOwnPhoto
       summary: Replace the member's photo
       description: |
-        The raw bytes of a JPEG or PNG of at most 3 MiB. Core checks the
-        signature, strips metadata, crops it to a 512×512 JPEG and stores it in
-        the private SUPABASE_S3_MEMBER_PHOTO_BUCKET; the replaced object is
-        deleted. Refused with 403 UPLOADS_DISABLED while MEMBER_PHOTO_UPLOADS
-        is `disabled`.
+        The raw bytes of a JPEG, PNG or WebP of at most 10 MB, 70 megapixels
+        and 16384 px a side (ADR 0044). Core checks the real format, applies
+        the EXIF orientation, crops a square, makes a WebP of at most 512×512
+        within about 300 KB without metadata, and stores it in the private
+        SUPABASE_S3_MEMBER_PHOTO_BUCKET; the replaced object is deleted.
+        Refused with 403 UPLOADS_DISABLED while MEMBER_PHOTO_UPLOADS is
+        `disabled`.
       security: [{ memberSession: [] }]
       requestBody:
         required: true
@@ -877,6 +881,8 @@ paths:
           image/jpeg:
             schema: { type: string, format: binary }
           image/png:
+            schema: { type: string, format: binary }
+          image/webp:
             schema: { type: string, format: binary }
       responses:
         "201":
@@ -888,15 +894,17 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [code, photoVersion]
+                    required: [code, photoVersion, image]
                     properties:
                       code: { const: SUCCESS }
                       photoVersion: { type: string, format: uuid }
+                      image: { $ref: "#/components/schemas/ImageReport" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "413": { description: Larger than 3 MiB. }
-        "415": { description: Not image/jpeg or image/png. }
-        "422": { description: Not a readable JPEG or PNG. }
+        "413": { description: Larger than 10 MB. }
+        "415": { description: Not image/jpeg, image/png or image/webp. }
+        "422":
+          description: Not really a JPEG, PNG or WebP, beyond the pixel limits, or unreadable (VALIDATION_ERROR, field photo).
         "503": { $ref: "#/components/responses/Unavailable" }
     delete:
       operationId: deleteOwnPhoto
@@ -1766,8 +1774,9 @@ paths:
       security: []
       responses:
         "200":
-          description: The JPEG photo
+          description: The WebP photo (a JPEG for photos stored before migration 0055)
           content:
+            image/webp: { schema: { type: string, format: binary } }
             image/jpeg: { schema: { type: string, format: binary } }
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -1779,14 +1788,22 @@ paths:
           required: true,
           schema: { type: string, format: uuid },
         }
+      - {
+          name: size,
+          in: query,
+          required: false,
+          schema: { enum: [card, thumb] },
+          description: "A 600 px (card) or 300 px (thumb) copy of an optimized cover; older covers and other values return the cover itself",
+        }
     get:
       operationId: getEventCover
       summary: Sanitized cover image of a currently public event
       security: []
       responses:
         "200":
-          description: JPEG or PNG; no private Storage URL or credentials
+          description: WebP (JPEG or PNG for covers stored before migration 0055); no private Storage URL or credentials
           content:
+            image/webp: { schema: { type: string, format: binary } }
             image/jpeg: { schema: { type: string, format: binary } }
             image/png: { schema: { type: string, format: binary } }
         "404": { description: No public event or cover. }
@@ -1812,6 +1829,20 @@ components:
       description: Correlation id, echoed from a valid caller value or generated.
       schema: { type: string }
   schemas:
+    ImageReport:
+      type: object
+      description: What an upload became (ADR 0044), in pixels and bytes.
+      required: [source, stored]
+      properties:
+        source: { $ref: "#/components/schemas/ImageFacts" }
+        stored: { $ref: "#/components/schemas/ImageFacts" }
+    ImageFacts:
+      type: object
+      required: [width, height, bytes]
+      properties:
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+        bytes: { type: integer, minimum: 1 }
     OptionalLocalized:
       type: object
       description: Text in English and Arabic; either may be null (ADR 0036).

@@ -171,14 +171,14 @@ test("page states and the live leadership tree: Coming Soon, appointments, photo
       .png()
       .toBuffer();
     await holder
-      .locator('input[type="file"][accept="image/jpeg,image/png"]')
+      .locator('input[type="file"][accept="image/jpeg,image/png,image/webp"]')
       .setInputFiles({
         name: "leader.png",
         mimeType: "image/png",
         buffer: photo,
       });
     await holder.getByRole("button", { name: "Save photo" }).click();
-    await expect(holder.getByText("Your photo is saved.")).toBeVisible();
+    await expect(holder.getByText(/^Profile photo optimized · /)).toBeVisible();
     const [{ photo_key: key }] =
       await db`SELECT photo_key FROM public.members WHERE id = ${HOLDER}`;
     const version = (key as string).slice(14, 50);
@@ -194,7 +194,7 @@ test("page states and the live leadership tree: Coming Soon, appointments, photo
       `${WEB}/media/leaders/${HOLDER}?v=${version}`
     );
     expect(served.status()).toBe(200);
-    expect(served.headers()["content-type"]).toBe("image/jpeg");
+    expect(served.headers()["content-type"]).toBe("image/webp");
     // A member who leads nothing has no public photo, even with one on file.
     expect(
       (

@@ -376,6 +376,15 @@ describe("member audience and public leadership (0043, real restricted roles)", 
     for (const m of [former, pausedLead, archivedLead])
       expect(await call("public_leader_photo_key", [m.id])).toBeNull();
     expect(await call("public_leader_photo_key", [randomUUID()])).toBeNull();
+
+    // A photo from the shared image pipeline (0055, ADR 0044) is a WebP; its version reads the same.
+    const webp = randomUUID();
+    await admin`UPDATE public.members SET photo_key = ${`member-photos/${webp}.webp`} WHERE id = ${president.id}`;
+    const again = await call("public_leadership", []);
+    expect(again.committees[0].leaders[0]).toMatchObject({
+      memberId: president.id,
+      photo: webp,
+    });
   });
 
   it("grants only the entry points, and keeps the shared matcher internal", async () => {

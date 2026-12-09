@@ -89,7 +89,26 @@ beforeEach(() => {
   state.setPhoto.mockResolvedValue({ code: "SUCCESS", previousKey: null });
   state.registrations.mockResolvedValue({ code: "SUCCESS", registrations: [] });
   state.change.mockResolvedValue({ code: "SUCCESS", changeRequests: [] });
-  state.upload.mockResolvedValue(undefined);
+  state.upload.mockImplementation(
+    async (photo: {
+      source: { width: number; height: number; bytes: number };
+      renditions: { width: number; height: number; bytes: number }[];
+    }) => ({
+      key: "member-photos/dddddddd-dddd-4ddd-8ddd-dddddddddddd.webp",
+      report: {
+        source: {
+          width: photo.source.width,
+          height: photo.source.height,
+          bytes: photo.source.bytes,
+        },
+        stored: {
+          width: photo.renditions[0]!.width,
+          height: photo.renditions[0]!.height,
+          bytes: photo.renditions[0]!.bytes,
+        },
+      },
+    })
+  );
 });
 
 describe("own profile API (ADR 0023)", () => {
@@ -224,7 +243,7 @@ describe("own profile API (ADR 0023)", () => {
     expect(features).toEqual({ photoUploads: false, profileEditing: false });
   });
 
-  it("accepts only real JPEG/PNG photos, re-encodes them and deletes the replaced one", async () => {
+  it("accepts only real JPEG, PNG and WebP photos, optimizes them and deletes the replaced one", async () => {
     expect(
       (
         await photo.PUT(
@@ -255,19 +274,22 @@ describe("own profile API (ADR 0023)", () => {
       request("PUT", png, { "content-type": "image/png" })
     );
     expect(saved.status).toBe(201);
+    // The shared pipeline's profile settings (ADR 0044): a 512 px square WebP without metadata.
     const stored = state.upload.mock.calls[0][0];
-    expect(stored.key).toMatch(/^member-photos\/[0-9a-f-]{36}\.jpg$/);
-    const meta = await sharp(stored.bytes).metadata();
+    const meta = await sharp(stored.renditions[0].file).metadata();
     expect([meta.format, meta.width, meta.height, meta.exif]).toEqual([
-      "jpeg",
+      "webp",
       512,
       512,
       undefined,
     ]);
     expect(state.remove).toHaveBeenCalledWith(previous);
-    expect((await saved.json()).data.photoVersion).toBe(
-      stored.key.slice(14, -4)
-    );
+    const body = (await saved.json()).data;
+    expect(body.photoVersion).toBe("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+    expect(body.image).toEqual({
+      source: { width: 900, height: 600, bytes: png.length },
+      stored: { width: 512, height: 512, bytes: expect.any(Number) },
+    });
     // A failed save removes the new object and keeps the old one.
     state.setPhoto.mockResolvedValue({ code: "MEMBER_REQUIRED" });
     state.remove.mockClear();
@@ -285,7 +307,10 @@ describe("own profile API (ADR 0023)", () => {
     state.photoKey.mockResolvedValue(
       "member-photos/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jpg"
     );
-    state.read.mockResolvedValue(new Uint8Array([255, 216, 255]));
+    state.read.mockResolvedValue({
+      bytes: Buffer.from([255, 216, 255]),
+      type: "image/jpeg",
+    });
     const response = await photo.GET(request("GET"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");

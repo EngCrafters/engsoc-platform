@@ -216,7 +216,13 @@ test("member draft and images → changes requested → reviewed publication →
       `${WEB}/media/projects/${id}/${media}`
     );
     expect(publicImage.status()).toBe(200);
-    expect(publicImage.headers()["content-type"]).toBe("image/png");
+    // The shared image pipeline (ADR 0044): a WebP, with a thumbnail for the catalogue.
+    expect(publicImage.headers()["content-type"]).toBe("image/webp");
+    const thumbnail = await reviewer.request.get(
+      `${WEB}/media/projects/${id}/${media}?size=thumb`
+    );
+    expect(thumbnail.status()).toBe(200);
+    expect((await sharp(await thumbnail.body()).metadata()).width).toBe(300);
     await page.reload();
     await page
       .getByRole("button", { name: /Synthetic project journey/ })

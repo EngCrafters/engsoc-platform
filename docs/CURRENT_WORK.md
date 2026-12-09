@@ -1,6 +1,44 @@
 # Current work - handoff state
 
-**CURRENT — Visual email studio, shared media library and certificate email delivery (Development
+**CURRENT — Media library on a private Vercel Blob store (December 9, 2026, Muscat):** ADR 0045,
+migration `0054_media_private_storage` (requires 0053; independent of the image pipeline). In
+production every Storage & media upload failed with `media_upload_failed { MediaStorageError,
+bad_request }`: the connected Blob store is private and Core uploaded with `access: public`; the
+database would also have refused the private file address. Now Core uploads with `access: private`,
+reads files back with its token and serves them itself: `GET /v1/media/{id}/web` (the web copy,
+public, for delivered emails) and `GET /admin/media/{id}/{original|web|thumb}` (dashboard,
+checked by `private.media_file`); the certificate renderer reads originals by asset id. The
+database keeps the private storage URLs and hands out only those delivery paths. Storage failures
+are logged with the operation, Blob's status, code, message and request id, tokens redacted.
+`BLOB_WEBHOOK_PUBLIC_KEY` is not needed (browser-direct uploads only). Tested locally: unit,
+database, the full suite, and the media browser test with a test email delivered through the
+recording adapter whose library image loads with no session. **0054 applied to staging on
+2026-12-09** with the owner's authorization (backup `staging-pre-0054-20261209-190547`; pre-flight
+4 of 4; one transaction, 4.7 s; post-flight 7 of 7); committed with the image pipeline. **No real
+Blob store contacted yet; Core with the fix not deployed; production untouched.** Release: apply
+0054 and 0055 to production, deploy the website, then Core; each needs the owner's approval.
+
+**Image upload optimization (December 9, 2026, Muscat):** ADR 0044, migration
+`0055_image_pipeline` (requires 0054). One image pipeline (`lib/images/`) for member profile
+photos, event covers and project images, with a profile for each: uploads of JPEG, PNG or WebP up
+to 10 MB, the real format checked from the bytes, decompression bombs refused from the header (70
+megapixels, 16384 px a side), EXIF orientation applied, then a 512 px square (profile photos), at
+most 1600 px (event covers) or 1920 px (project images), never enlarged, compressed to WebP within
+300 KB, 900 KB or 1 MB, metadata and colour profiles stripped, transparency kept (white behind
+photos), and 600 px card and 300 px thumbnail copies for events and projects. Only the optimized
+files are stored, all or nothing; a failure keeps the existing image. Image routes take
+`?size=card|thumb`; older JPEG and PNG images stay valid and are not reprocessed. Files over 3.5
+MB are shrunk in the browser first (Vercel's 4.5 MB request limit). The dashboard and the website
+report "4032 × 3024 → 1600 × 1200 · 6.8 MB → 412 KB"; the website's profile photo is positioned
+by the member (drag, arrow keys, zoom) before saving, and its lists use the copies. The media
+library (ADR 0043), certificates, documents and evidence are untouched. Tested locally: unit,
+database, browser tests of the four upload flows, type-check and lint. **0055 applied to staging
+on 2026-12-09** after 0054 (backup `staging-pre-0055-20261209-190656`; pre-flight 7 of 7; one
+transaction, 4.4 s; post-flight 12 of 12). Release order: the website first (the previous website
+refuses WebP covers), then Core; each needs the owner's approval. The health check requires
+schema 55.
+
+**Visual email studio, shared media library and certificate email delivery (Development
 Cycle 5, December 5, 2026, Muscat):** ADR 0043, migration `0053_media_library` (requires 0052).
 _Email templates_ open in a three-panel studio: elements, sections, reusable headers and footers,
 dynamic fields and library images dragged (or clicked) onto a live canvas drawn by the sending

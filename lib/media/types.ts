@@ -140,9 +140,17 @@ export type PickedImage =
   | { kind: "logo"; id: BuiltInLogo; name: string }
   | { kind: "asset"; asset: MediaAsset };
 
-/** A media library file: a public Vercel Blob URL, or the local test storage's path. */
+/**
+ * A media library file as designs carry it: Core's delivery paths (0054, ADR 0045), the public
+ * web copy `/v1/media/<id>/web` or the dashboard's `/admin/media/<id>/<file>`. Addresses saved
+ * before 0054 (a public Blob URL, or the test storage's path) still parse; every renderer reads
+ * library images by the asset id beside the URL, never from the URL itself.
+ */
 export const MEDIA_FILE_URL =
-  /^(?:https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com|\/v1\/media\/test)\/media\/[A-Za-z0-9/_.-]{1,250}$/;
+  /^(?:\/v1\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/web|\/admin\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(?:original|web|thumb)|(?:https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com|\/v1\/media\/test)\/media\/[A-Za-z0-9/_.-]{1,250})$/;
+
+/** The public address of a library image's web copy, as emails link it. */
+export const mediaWebPath = (id: string) => `/v1/media/${id}/web`;
 
 /** The drag-and-drop payload type between the pickers and the studios' canvases. */
 export const MEDIA_DRAG_TYPE = "application/x-essqu-media";

@@ -360,9 +360,14 @@ stateDiagram-v2
   Every lifecycle routine checks `expected_revision`, locks the event row, increments `revision`
   and writes one audit row (`event.*`).
 - **Archived committees** cannot receive new events (trigger `events_committee_not_archived`).
-- **Covers and phone.** `saveEventAction` uploads a JPEG or PNG cover (≤ 3 MiB, re-encoded) to the
-  event bucket before saving. It removes the new object if the save fails, and removes the old
-  object after a replacement. `phone_required` forces registrants to give a phone number.
+- **Covers and phone.** The cover field accepts a JPEG, PNG or WebP up to 10 MB and, for a file
+  over 3.5 MB, shrinks it in the browser first. `saveEventAction` runs it through the image
+  pipeline's `event` profile (ADR 0044: at most 1600 px, WebP within about 900 KB, 600 px and
+  300 px copies) and stores it in the event bucket before saving. It removes the new objects if
+  the save fails, and removes the old ones after a replacement; a cover that cannot be optimized
+  leaves the event and its existing cover unchanged. The organizer is told what the cover became
+  ("Cover image optimized: 4032 × 3024 → 1600 × 1200 · 6.8 MB → 412 KB"). `phone_required`
+  forces registrants to give a phone number.
 
 **Archive and restore.** `archive_event` accepts drafts, and published or full events only after
 their date (`INVALID_TRANSITION` otherwise). `restore_event` clears `archived_at` and keeps the
@@ -503,7 +508,10 @@ stateDiagram-v2
 - **Publication.** `publish` copies the approved revision into `published_content`. `unpublish`
   removes it from public reads immediately: the website reads with `no-store`.
 - **Media.** Up to 12 stored images per project and 6 selected per revision. An image used by the
-  working or published snapshot cannot be deleted.
+  working or published snapshot cannot be deleted. Each upload (JPEG, PNG or WebP up to 10 MB) is
+  optimized by the image pipeline's `project` profile (ADR 0044: at most 1920 px, WebP within
+  1 MB, transparency kept, 600 px and 300 px copies for cards and the catalogue), and the author is
+  told the result.
 - **History.** Every step adds a `project_history` row, and authors follow decisions there. No
   email is sent.
 - **Deletion.** Permanent deletion requires the project to be unpublished first (see below).

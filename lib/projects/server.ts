@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import type { OptimizationReport } from "@/lib/images/profiles";
 import type { ProjectContent } from "./content";
 export type ProjectHistory = {
   id: string;
@@ -28,6 +29,8 @@ export type Result = {
   id?: string;
   revision?: number;
   key?: string | null;
+  /** An image upload's dimensions and size, before and after the pipeline (ADR 0044). */
+  image?: OptimizationReport;
 };
 export type ProjectList = Result & { projects: ProjectRecord[]; total: number };
 async function result<T>(query: ReturnType<typeof sql>) {
