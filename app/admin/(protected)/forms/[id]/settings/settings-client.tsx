@@ -70,6 +70,15 @@ export function SettingsClient({
     confirmationEn: form.confirmationEn,
     confirmationAr: form.confirmationAr,
     projectId: form.context.kind === "project" ? form.context.projectId : "",
+    // ADR 0047: a form without an event has its own activity and attendance switch.
+    activityStartsAt: form.activityStartsAt
+      ? toMuscatInput(form.activityStartsAt)
+      : "",
+    activityEndsAt: form.activityEndsAt
+      ? toMuscatInput(form.activityEndsAt)
+      : "",
+    activityLocation: form.activityLocation ?? "",
+    attendanceEnabled: form.attendanceEnabled,
   });
   const set = <K extends keyof typeof v>(key: K, value: (typeof v)[K]) =>
     setV((x) => ({ ...x, [key]: value }));
@@ -77,8 +86,19 @@ export function SettingsClient({
   function save() {
     const opensAt = v.opensAt ? fromMuscatInput(v.opensAt) : null;
     const closesAt = v.closesAt ? fromMuscatInput(v.closesAt) : null;
-    if ((v.opensAt && !opensAt) || (v.closesAt && !closesAt))
+    const startsAt = v.activityStartsAt
+      ? fromMuscatInput(v.activityStartsAt)
+      : null;
+    const endsAt = v.activityEndsAt ? fromMuscatInput(v.activityEndsAt) : null;
+    if (
+      (v.opensAt && !opensAt) ||
+      (v.closesAt && !closesAt) ||
+      (v.activityStartsAt && !startsAt) ||
+      (v.activityEndsAt && !endsAt)
+    )
       return toast.error("Enter valid dates and times.");
+    if (endsAt && (!startsAt || endsAt < startsAt))
+      return toast.error("The activity must end after it starts.");
     const team = v.participation !== "individual";
     const spec: Record<string, unknown> = {
       titleEn: v.titleEn,
@@ -104,6 +124,10 @@ export function SettingsClient({
             capacity: v.capacity.trim() ? Number(v.capacity) : null,
             phoneMode: v.phoneMode,
             projectId: v.projectId || null,
+            activityStartsAt: startsAt,
+            activityEndsAt: endsAt,
+            activityLocation: v.activityLocation.trim() || null,
+            attendanceEnabled: v.attendanceEnabled,
           }),
     };
     start(async () => {
@@ -382,6 +406,77 @@ export function SettingsClient({
             </div>
           ) : null}
         </CardContent>
+      </Card>
+
+      <Card id="activity">
+        <CardHeader>
+          <CardTitle>Activity and attendance</CardTitle>
+          <CardDescription>
+            {event
+              ? "An event's form takes its date and location from the event, and the event takes attendance."
+              : "When and where the activity takes place, for emails, reminders, check-in and certificates. Times are in Oman time."}
+          </CardDescription>
+        </CardHeader>
+        {event ? (
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              Change them on{" "}
+              {form.context.kind === "event" ? (
+                <Link
+                  className="underline"
+                  href={`/admin/events/${form.context.eventId}`}
+                >
+                  the event
+                </Link>
+              ) : null}
+              ; its attendance page runs check-in.
+            </p>
+          </CardContent>
+        ) : (
+          <CardContent className="grid gap-4 md:grid-cols-2">
+            <Field label="Starts (optional)" id="s-act-start">
+              <Input
+                id="s-act-start"
+                type="datetime-local"
+                disabled={!canEdit}
+                value={v.activityStartsAt}
+                onChange={(e) => set("activityStartsAt", e.target.value)}
+              />
+            </Field>
+            <Field label="Ends (optional)" id="s-act-end">
+              <Input
+                id="s-act-end"
+                type="datetime-local"
+                disabled={!canEdit}
+                value={v.activityEndsAt}
+                onChange={(e) => set("activityEndsAt", e.target.value)}
+              />
+            </Field>
+            <Field label="Location (optional)" id="s-act-location">
+              <Input
+                id="s-act-location"
+                maxLength={200}
+                disabled={!canEdit}
+                value={v.activityLocation}
+                onChange={(e) => set("activityLocation", e.target.value)}
+              />
+            </Field>
+            <label className="flex items-center justify-between gap-2 self-end rounded-md border p-3 text-sm">
+              <span>
+                Take attendance
+                <span className="block text-xs text-muted-foreground">
+                  Check people in with the live QR, member passes or by hand on
+                  the Attendance tab.
+                </span>
+              </span>
+              <Switch
+                checked={v.attendanceEnabled}
+                disabled={!canEdit}
+                onCheckedChange={(c) => set("attendanceEnabled", c)}
+              />
+            </label>
+          </CardContent>
+        )}
       </Card>
 
       <Card>

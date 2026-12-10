@@ -104,6 +104,10 @@ export async function ownPhotoKey(actor: string): Promise<string | null> {
 export const ownRegistrations = (actor: string) =>
   call(sql`SELECT private.list_own_registrations(${actor}::uuid) AS result`);
 
+/** The member's own registrations in forms without an event (ADR 0047). */
+export const ownFormRegistrations = (actor: string) =>
+  call(sql`SELECT private.form_own_registrations(${actor}::uuid) AS result`);
+
 export const requestProfileChange = (
   actor: string,
   field: "full_name" | "university_id",

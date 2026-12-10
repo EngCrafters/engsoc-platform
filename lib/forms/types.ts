@@ -74,6 +74,20 @@ export type FormAbilities = {
   review: boolean;
   templates: boolean;
   create: boolean;
+  /** ADR 0047: attendance.view, events.comms_view and certificates.view in the committee. */
+  attendance: boolean;
+  communications: boolean;
+  certificates: boolean;
+};
+
+/**
+ * When and where a form's activity takes place (ADR 0047): a form without an event sets it; an
+ * event's form takes the event's date (an event has no end) and location.
+ */
+export type FormActivity = {
+  startsAt: string | null;
+  endsAt: string | null;
+  location: string | null;
 };
 
 export type AdminForm = FormSettings & {
@@ -92,6 +106,12 @@ export type AdminForm = FormSettings & {
   updatedAt: string | null;
   hasRegistrations: boolean;
   abilities: FormAbilities;
+  /** A form without an event: its own activity and whether it takes attendance (ADR 0047). */
+  activityStartsAt: string | null;
+  activityEndsAt: string | null;
+  activityLocation: string | null;
+  attendanceEnabled: boolean;
+  activity: FormActivity & { title: string | null };
 };
 
 export type FormSummary = {
@@ -194,6 +214,8 @@ export type FormResponse = {
   walkIn: boolean;
   attended: boolean;
   checkedInAt: string | null;
+  /** The organizers' completion mark (ADR 0047); never changes the status. */
+  completedAt: string | null;
   answers: Answers;
   team: { name: string; members: TeamMember[] } | null;
   uploads: Upload[];
@@ -206,9 +228,16 @@ export type ResponseCounts = Record<
   | "rejected"
   | "withdrawn"
   | "superseded"
-  | "all",
+  | "all"
+  | "completed",
   number
 >;
+
+/** What organizers decide about responses; the completion mark never changes a status (ADR 0047). */
+export type ReviewDecision = "approve" | "reject" | "complete" | "uncomplete";
+
+/** The first person on the waitlist: the only one who can be promoted (ADR 0047). */
+export type WaitlistHead = { id: string; name: string; registeredAt: string };
 
 /** A published form as anyone may see it. */
 export type PublicForm = {
@@ -238,6 +267,9 @@ export type PublicForm = {
   >;
   version: number;
   structure: Structure;
+  /** ADR 0047: when and where, and whether it takes attendance. */
+  activity?: FormActivity;
+  attendance?: boolean;
 };
 
 export const STATUS_LABELS: Record<RegistrationStatus, string> = {

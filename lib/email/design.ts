@@ -450,6 +450,47 @@ const fieldValue = (values: FieldValues, name: string) => {
 export const fillText = (value: string, values: FieldValues) =>
   value.replace(FIELD, (_, name: string) => fieldValue(values, name));
 
+const DETAIL_LINE = /^\s*\*\*[^*\n]+\*\*\s*\{\{\s*([A-Za-z]+)\s*\}\}\s*$/;
+
+/**
+ * The design without its empty details: a "**Date:** {{eventDate}}" line whose field has no value
+ * is left out. For registration forms without an event (ADR 0047), which may have no date or place.
+ */
+export function withoutEmptyDetails(
+  design: Design,
+  values: { en: FieldValues; ar: FieldValues }
+): Design {
+  const clean = (text: string, v: FieldValues) =>
+    text
+      .split("\n")
+      .filter((line) => {
+        const field = DETAIL_LINE.exec(line)?.[1];
+        return !field || fieldValue(v, field).trim() !== "";
+      })
+      .join("\n");
+  return {
+    ...design,
+    sections: design.sections.map((s) =>
+      "blocks" in s
+        ? {
+            ...s,
+            blocks: s.blocks.map((b) =>
+              b.type === "text"
+                ? {
+                    ...b,
+                    text: {
+                      en: clean(b.text.en, values.en),
+                      ar: clean(b.text.ar, values.ar),
+                    },
+                  }
+                : b
+            ),
+          }
+        : s
+    ),
+  };
+}
+
 /** Inline markup on escaped text, then fields (their values escaped too). */
 function inlineHtml(raw: string, values: FieldValues, linkColor: string) {
   const escaped = escapeHtml(raw)

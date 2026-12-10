@@ -90,4 +90,20 @@ describe("admin navigation", () => {
       { label: "Request" },
     ]);
   });
+
+  it("places every section of a registration form under its form", () => {
+    const form = "11111111-1111-4111-8111-111111111111";
+    for (const [path, label] of [
+      ["responses", "Responses"],
+      ["attendance", "Attendance"],
+      ["communications", "Communications"],
+      ["certificates", "Certificates"],
+      ["settings", "Settings"],
+    ])
+      expect(adminBreadcrumbs(`/admin/forms/${form}/${path}`)).toEqual([
+        { label: "Registration forms", href: "/admin/forms" },
+        { label: "Form", href: `/admin/forms/${form}` },
+        { label },
+      ]);
+  });
 });

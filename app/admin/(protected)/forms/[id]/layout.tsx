@@ -18,9 +18,10 @@ const LINK_LABELS = {
 };
 
 /**
- * A registration form's workspace (ADR 0046): its title, status and link, and the sections
- * Overview, Build, Responses and Settings. An event's form also links to its event's attendance,
- * communications and certificates (phase 1: they work through the event).
+ * A registration form's workspace (ADRs 0046, 0047): its title, status and link, and the sections
+ * Overview, Build, Responses, Attendance, Communications, Certificates and Settings, each shown
+ * when the account holds that engine's view permission. An event's form keeps its attendance and
+ * communications on the event's pages, so those tabs link there.
  */
 export default async function FormLayout({
   children,
@@ -68,20 +69,30 @@ export default async function FormLayout({
     ...(form.abilities.responses
       ? [{ href: `${base}/responses`, label: "Responses" }]
       : []),
-    { href: `${base}/settings`, label: "Settings" },
   ];
-  if (form.context.kind === "event") {
-    const event = `/admin/events/${form.context.eventId}`;
+  const event =
+    form.context.kind === "event"
+      ? `/admin/events/${form.context.eventId}`
+      : null;
+  if (form.abilities.attendance)
     tabs.push(
-      { href: `${event}/attendance`, label: "Attendance", external: true },
-      { href: event, label: "Event and communications", external: true },
-      {
-        href: `/admin/certificates/issue?event=${form.context.eventId}`,
-        label: "Certificates",
-        external: true,
-      }
+      event
+        ? { href: `${event}/attendance`, label: "Attendance", external: true }
+        : { href: `${base}/attendance`, label: "Attendance" }
     );
-  }
+  if (form.abilities.communications)
+    tabs.push(
+      event
+        ? {
+            href: `${event}?tab=communications`,
+            label: "Communications",
+            external: true,
+          }
+        : { href: `${base}/communications`, label: "Communications" }
+    );
+  if (form.abilities.certificates)
+    tabs.push({ href: `${base}/certificates`, label: "Certificates" });
+  tabs.push({ href: `${base}/settings`, label: "Settings" });
   return (
     <section aria-labelledby="form-title" className="flex flex-col gap-5">
       <AdminPageHeader

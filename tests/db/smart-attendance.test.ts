@@ -140,7 +140,11 @@ describe("smart QR attendance (0041, real restricted roles)", () => {
     expect(await audit(f.eventId, "attendance.settings_changed")).toEqual([
       expect.objectContaining({
         actor_user_id: f.managerId,
-        changes: { mode: "open", previousMode: "registration_required" },
+        changes: {
+          mode: "open",
+          previousMode: "registration_required",
+          formId: expect.any(String),
+        },
       }),
     ]);
     // Unchanged mode writes nothing.
@@ -246,11 +250,11 @@ describe("smart QR attendance (0041, real restricted roles)", () => {
       ).code
     ).toBe("NOT_FOUND");
 
-    // A Chief whose committee grants only registrations.view reads state without the live code,
-    // and cannot act.
+    // A Chief whose committee grants only attendance.view reads state without the live code,
+    // and cannot act (0058: attendance has its own keys).
     const c = await member();
     await grantCommittee(f.committeeId, [
-      { key: "registrations.view", scope: "own" },
+      { key: "attendance.view", scope: "own" },
     ]);
     await appoint(c.id, f.committeeId, "chief");
     await session(f.managerId, f.eventId, "open");
@@ -296,8 +300,11 @@ describe("smart QR attendance (0041, real restricted roles)", () => {
   it("gives Chiefs and Assistant Chiefs exactly the same attendance powers", async () => {
     const f = await createFixture(admin, { status: "published" });
     await grantCommittee(f.committeeId, [
-      { key: "registrations.view", scope: "own" },
-      { key: "registrations.manage", scope: "own" },
+      { key: "attendance.view", scope: "own" },
+      { key: "attendance.configure", scope: "own" },
+      { key: "attendance.scan", scope: "own" },
+      { key: "attendance.record", scope: "own" },
+      { key: "attendance.export", scope: "own" },
     ]);
     const chief = await member();
     const assistant = await member();
@@ -531,7 +538,7 @@ describe("smart QR attendance (0041, real restricted roles)", () => {
     // A self-scan is refused even for a member who manages the event.
     const leader = await member();
     await grantCommittee(f.committeeId, [
-      { key: "registrations.manage", scope: "own" },
+      { key: "attendance.scan", scope: "own" },
     ]);
     await appoint(leader.id, f.committeeId, "chief");
     expect(await scan(leader.id, f.eventId, await pass(leader.id))).toEqual({
@@ -608,6 +615,7 @@ describe("smart QR attendance (0041, real restricted roles)", () => {
       rowCount: 3,
       filter: "all",
       format: "xlsx",
+      formId: expect.any(String),
     });
 
     // Correcting a walk-in: undone, it no longer counts as present or absent.

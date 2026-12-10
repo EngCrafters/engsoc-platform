@@ -5,6 +5,7 @@ import {
   memberResult,
 } from "@/lib/event-management/api";
 import { registerMember } from "@/lib/event-management/server";
+import { scheduleAutomaticCertificates } from "@/lib/certificates/schedule";
 import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 import { isUuid } from "@/lib/admin-events/types";
 import { json, problem, readJsonBody } from "@/lib/api/http";
@@ -46,6 +47,8 @@ export async function POST(
     if (["SUCCESS", "WAITLISTED"].includes(result.code)) {
       // An automatic confirmation or waitlist email may have been queued (ADR 0042).
       scheduleEmailDispatch();
+      // So may a certificate, when the event's form issues on acceptance (ADR 0047).
+      if (result.code === "SUCCESS") scheduleAutomaticCertificates();
       return json(
         {
           data: {

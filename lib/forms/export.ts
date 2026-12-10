@@ -47,6 +47,8 @@ export function responseTable(
     "Status",
     "Submitted (Oman time)",
     "Reviewed (Oman time)",
+    "Checked in (Oman time)",
+    "Completed (Oman time)",
     "Form version",
     ...(options.team ? ["Participation", "Team name"] : []),
     ...(options.team
@@ -68,6 +70,8 @@ export function responseTable(
       STATUS_LABELS[r.status] ?? r.status,
       muscat(r.registeredAt),
       muscat(r.reviewedAt),
+      muscat(r.attended ? r.checkedInAt : null),
+      muscat(r.completedAt ?? null),
       String(r.formVersion),
       ...(options.team
         ? [r.team ? "Team" : "Individual", r.team?.name ?? ""]

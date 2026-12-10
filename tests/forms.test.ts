@@ -249,7 +249,12 @@ describe("the responses export", () => {
     ]);
     const table = responseTable(
       [
-        row({ answers: { q_old0000001: "x", q_both000001: true } }),
+        row({
+          attended: true,
+          checkedInAt: "2026-12-02T08:00:00Z",
+          completedAt: "2026-12-03T08:00:00Z",
+          answers: { q_old0000001: "x", q_both000001: true },
+        }),
         row({
           name: "=HYPERLINK(1)",
           formVersion: 2,
@@ -271,6 +276,8 @@ describe("the responses export", () => {
       "Status",
       "Submitted (Oman time)",
       "Reviewed (Oman time)",
+      "Checked in (Oman time)",
+      "Completed (Oman time)",
       "Form version",
       "Participation",
       "Team name",
@@ -281,8 +288,18 @@ describe("the responses export", () => {
       "Old",
     ]);
     expect(table[1].slice(-3)).toEqual(["Yes", "", "x"]);
-    expect(table[2].slice(8, 12)).toEqual(["Team", "T", "B", "b@example.test"]);
+    expect(table[2].slice(10, 14)).toEqual([
+      "Team",
+      "T",
+      "B",
+      "b@example.test",
+    ]);
     expect(table[1][5]).toBe("2026-12-01 12:00");
+    expect(table[1].slice(7, 9)).toEqual([
+      "2026-12-02 12:00",
+      "2026-12-03 12:00",
+    ]);
+    expect(table[2].slice(7, 9)).toEqual(["", ""]);
     // Formulas never run: CSV cells are quoted and prefixed, Excel cells are text.
     expect(responsesCsv(table)).toContain(`"'=HYPERLINK(1)"`);
     expect(responsesCsv(table).charCodeAt(0)).toBe(0xfeff);

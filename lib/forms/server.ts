@@ -10,6 +10,8 @@ import type {
   FormTemplate,
   PublicForm,
   ResponseCounts,
+  ReviewDecision,
+  WaitlistHead,
 } from "./types";
 
 // Typed wrappers for the private.form_* routines (migration 0057, ADR 0046). Every routine checks
@@ -152,6 +154,8 @@ export const formResponses = (
       counts?: ResponseCounts;
       responses?: FormResponse[];
       versions?: Record<string, Structure>;
+      /** ADR 0047: the first person on the waitlist, whatever the page shows. */
+      nextWaitlisted?: WaitlistHead | null;
     }
   >(
     sql`SELECT private.form_responses(${actor}::uuid, ${form}::uuid, ${json(filter)}) AS result`
@@ -190,11 +194,12 @@ export const formResponsesExport = (
     sql`SELECT private.form_responses_export(${actor}::uuid, ${form}::uuid, ${json(spec)}) AS result`
   );
 
+/** Accepts or rejects responses, or (ADR 0047) marks confirmed ones completed or clears the mark. */
 export const formReview = (
   actor: string,
   form: string,
   ids: string[],
-  decision: "approve" | "reject"
+  decision: ReviewDecision
 ) =>
   call<
     Result & {
@@ -203,6 +208,8 @@ export const formReview = (
       rejected?: number;
       full?: number;
       skipped?: number;
+      completed?: number;
+      uncompleted?: number;
     }
   >(
     sql`SELECT private.form_review(${actor}::uuid, ${form}::uuid, ${json({ ids, decision })}) AS result`

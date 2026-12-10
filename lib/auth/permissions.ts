@@ -88,6 +88,12 @@ export const PERMISSION_KEYS = [
   "forms.export",
   "forms.review",
   "forms.templates",
+  // ADR 0047: attendance for events and registration forms.
+  "attendance.view",
+  "attendance.configure",
+  "attendance.scan",
+  "attendance.record",
+  "attendance.export",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -258,6 +264,7 @@ export const PERMISSION_AREAS = [
   ["event_communications", "Event communications"],
   ["media", "Storage and media"],
   ["forms", "Registration forms"],
+  ["attendance", "Attendance"],
 ] as const;
 
 /** The catalog's labels (migration 0035); a database test keeps them identical. */
@@ -407,6 +414,14 @@ export const PERMISSION_INFO: Record<
   "forms.export": { area: "forms", label: "Export responses" },
   "forms.review": { area: "forms", label: "Review responses" },
   "forms.templates": { area: "forms", label: "Manage registration templates" },
+  "attendance.view": { area: "attendance", label: "View attendance" },
+  "attendance.configure": { area: "attendance", label: "Run check-in" },
+  "attendance.scan": { area: "attendance", label: "Scan member passes" },
+  "attendance.record": {
+    area: "attendance",
+    label: "Record attendance by hand",
+  },
+  "attendance.export": { area: "attendance", label: "Export attendance" },
 };
 
 /** What the account page shows: plain data, safe to pass to client components. */

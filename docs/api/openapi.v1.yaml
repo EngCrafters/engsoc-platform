@@ -1436,7 +1436,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           {
-            description: "RFC 9457 errors code NOT_REGISTERED, WAITLISTED, CHECKIN_CLOSED, CHECKIN_PAUSED, CHECKIN_NOT_STARTED, CHALLENGE_EXPIRED or INVALID_CHALLENGE.",
+            description: "RFC 9457 errors code NOT_REGISTERED, PENDING_REVIEW (registered, not accepted yet; ADR 0047), WAITLISTED, CHECKIN_CLOSED, CHECKIN_PAUSED, CHECKIN_NOT_STARTED, CHALLENGE_EXPIRED or INVALID_CHALLENGE.",
           }
         "503": { $ref: "#/components/responses/Unavailable" }
   /me/attendance-pass:
@@ -1978,6 +1978,159 @@ paths:
           }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /me/forms:
+    get:
+      operationId: listOwnFormRegistrations
+      tags: [Registration forms]
+      summary: The member's own registrations in forms without an event, most recent first
+      description: Event registrations stay in GET /me/events. Guest registrations made with the member's confirmed email are linked first (ADR 0047).
+      security: [{ memberSession: [] }]
+      responses:
+        "200":
+          description: Private, no-store list of at most 100
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [code, registrations]
+                    properties:
+                      code: { const: SUCCESS }
+                      registrations:
+                        type: array
+                        items:
+                          type: object
+                          required: [formId, title, context, activity, status]
+                          properties:
+                            formId: { type: string, format: uuid }
+                            title:
+                              { $ref: "#/components/schemas/LocalizedText" }
+                            context:
+                              type: object
+                              description: "{kind: project, projectId (null while unpublished), title} or {kind: standalone}."
+                              required: [kind]
+                              properties:
+                                kind:
+                                  { type: string, enum: [project, standalone] }
+                            activity:
+                              { $ref: "#/components/schemas/FormActivity" }
+                            status:
+                              {
+                                type: string,
+                                enum:
+                                  [pending, confirmed, waitlisted, rejected],
+                              }
+                            registeredAt: { type: string, format: date-time }
+                            attended: { type: boolean }
+                            checkedInAt:
+                              { type: [string, "null"], format: date-time }
+                            completedAt:
+                              { type: [string, "null"], format: date-time }
+                            attendance:
+                              {
+                                type: boolean,
+                                description: "The form takes attendance now",
+                              }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /me/forms/{formId}/attendance:
+    parameters:
+      - {
+          name: formId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: getOwnFormAttendance
+      tags: [Registration forms]
+      summary: Read own eligibility in a form that takes attendance; never records it
+      description: The event contract for a registration form (ADR 0047). 404 while the form takes no attendance.
+      security: [{ memberSession: [] }]
+      responses:
+        "200":
+          description: Private eligibility and attendance state; no challenge is exposed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { const: SUCCESS }
+                      profile: { $ref: "#/components/schemas/MemberProfile" }
+                      registration:
+                        type: [object, "null"]
+                        properties:
+                          status:
+                            {
+                              type: string,
+                              enum: [pending, confirmed, waitlisted],
+                            }
+                          attended: { type: boolean }
+                          checkedInAt:
+                            { type: [string, "null"], format: date-time }
+                          walkIn: { type: boolean }
+                      checkinOpen: { type: boolean }
+                      checkinState:
+                        {
+                          type: string,
+                          enum: [closed, scheduled, live, paused],
+                        }
+                      mode:
+                        { type: string, enum: [registration_required, open] }
+                      opensAt: { type: [string, "null"], format: date-time }
+                      closesAt: { type: [string, "null"], format: date-time }
+                      formId: { type: string, format: uuid }
+                      eventId: { type: [string, "null"], format: uuid }
+                      title: { $ref: "#/components/schemas/LocalizedText" }
+                      activity: { $ref: "#/components/schemas/FormActivity" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: confirmOwnFormAttendance
+      tags: [Registration forms]
+      summary: Explicit idempotent check-in with an unexpired challenge
+      security: [{ memberSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge]
+              properties:
+                challenge: { type: string, pattern: "^[0-9a-f]{64}$" }
+      responses:
+        "200":
+          description: Recorded attendance or original result of an idempotent retry
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { const: SUCCESS }
+                      checkedInAt: { type: string, format: date-time }
+                      alreadyAttended: { type: boolean }
+                      walkIn: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          {
+            description: "As for an event: NOT_REGISTERED, PENDING_REVIEW, WAITLISTED, CHECKIN_CLOSED, CHECKIN_PAUSED, CHECKIN_NOT_STARTED, CHALLENGE_EXPIRED or INVALID_CHALLENGE.",
+          }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /me/forms/{formId}/registrations:
     parameters:
       - {
@@ -2215,6 +2368,13 @@ components:
           type: object
           description: Question id → text, number, YYYY-MM-DD, option id, option ids, boolean, or an upload id.
         team: { $ref: "#/components/schemas/FormTeam" }
+    FormActivity:
+      type: object
+      description: When and where a form's activity takes place (ADR 0047); an event's form has the event's.
+      properties:
+        startsAt: { type: [string, "null"], format: date-time }
+        endsAt: { type: [string, "null"], format: date-time }
+        location: { type: [string, "null"] }
     PublicForm:
       type: object
       required:
@@ -2281,6 +2441,12 @@ components:
             opensAt: { type: [string, "null"], format: date-time }
             closesAt: { type: [string, "null"], format: date-time }
             phoneMode: { type: string, enum: [hidden, optional, required] }
+        activity: { $ref: "#/components/schemas/FormActivity" }
+        attendance:
+          {
+            type: boolean,
+            description: "Whether the form takes attendance (an event's always does)",
+          }
         version: { type: integer }
         structure:
           type: object

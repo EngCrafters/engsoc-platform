@@ -385,6 +385,8 @@ nothing.
 | `form_version`   | integer             | no (0057)      |                     |
 | `reviewed_by`    | uuid                | yes            |                     |
 | `reviewed_at`    | timestamptz         | yes            |                     |
+| `completed_at`   | timestamptz         | yes            |                     |
+| `completed_by`   | uuid                | yes            |                     |
 
 - **Attendee fields:** the email is stored lower-cased and trimmed, at most 254 characters; the
   name is 1–200 characters after trimming; the phone is in international format.
@@ -404,12 +406,15 @@ nothing.
   `(form_id, attendee_email)` and per `(form_id, member_id)`, where active includes `pending`;
   the index `(form_id, status, registered_at, id)` serves a form's order. `reviewed_by` and
   `reviewed_at` record an organizer's accept or reject.
+- **Completion** (0058, ADR 0047): `completed_at` and `completed_by` are an organizer's mark on a
+  confirmed response. It neither changes the status nor blocks a later change of it.
 
-#### `private.event_checkin_sessions` (0028; per-minute codes 0030; settings 0041)
+#### `private.event_checkin_sessions` (0028; per-minute codes 0030; settings 0041; per form 0058)
 
 | Column        | Type        | Null | Default                 |
 | ------------- | ----------- | ---- | ----------------------- |
-| `event_id`    | uuid        | no   |                         |
+| `form_id`     | uuid        | no   |                         |
+| `event_id`    | uuid        | yes  |                         |
 | `is_open`     | boolean     | no   | `false`                 |
 | `closes_at`   | timestamptz | yes  |                         |
 | `code_secret` | text        | yes  |                         |
@@ -417,7 +422,8 @@ nothing.
 | `opens_at`    | timestamptz | yes  |                         |
 | `paused_at`   | timestamptz | yes  |                         |
 
-Primary key and foreign key `event_id`. An open session requires `closes_at` and a 64-hex
+Primary key and foreign key `form_id` (cascade); `event_id` is unique and derived from the form (NULL
+without an event, 0058). An open session requires `closes_at` and a 64-hex
 `code_secret`; `opens_at` is before `closes_at`; a closed session has no `opens_at` or
 `paused_at` and keeps its `mode` (`open` or `registration_required`). Codes are
 `sha256(secret || ':' || minute)` (`private.checkin_code`), so they are never stored.
@@ -680,6 +686,25 @@ The structure JSON is `{ "items": [...] }`: questions (`short_text`, `long_text`
 questions, ids `q_…` and option ids `o_…`, at most one condition per item on an earlier choice or
 yes/no question or on `$participation`; a section's condition hides everything up to the next
 section ([`lib/forms/structure.ts`](../../lib/forms/structure.ts) is the TypeScript copy).
+
+### Registration form engines (0058, ADR 0047)
+
+Applied to staging on 2026-12-10; not applied to production. Attendance, communications and certificates are keyed on the
+registration form. Table names are historical. `event_id` stays where it was, derived: the trigger
+`form_context_event` fills it from the form (and the form from the event for a caller that gives only
+the event) and refuses any other value (`23514`).
+
+| Object                                                         | Change                                                                                                                                                                                                                                                        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `private.registration_forms`                                   | `activity_starts_at`, `activity_ends_at` (not before the start), `activity_location` (≤ 200), `attendance_enabled`. An event's form leaves the first three NULL and always takes attendance. `form_activity(form)` answers when, where and the title for both |
+| `private.event_checkin_sessions`, `certificate_event_settings` | Primary key `form_id` (one row per form); `event_id` nullable and unique                                                                                                                                                                                      |
+| `private.event_comm_settings`                                  | Primary key `(form_id, kind)`; kinds also `submission_received`, `accepted`, `rejected`; recipients also `all`, `pending`, `rejected`                                                                                                                         |
+| `private.event_reminder_rules`, `email_campaigns`              | `form_id` (cascade); a campaign has a form exactly when it has an `event_kind` and an `origin`                                                                                                                                                                |
+| `private.certificate_event_settings`                           | `rule` (`disabled`, `manual`, `on_acceptance`, `on_attendance`, `on_completion`); `enabled` only with an automatic rule; a template unless disabled                                                                                                           |
+| `private.certificate_batches`, `issued_certificates`           | `form_id`; batch kind `form`. Certificates of a form without an event use the key `form:<form>:<role>:<person>`; an event's keep `event:…`                                                                                                                    |
+| Email templates                                                | Three published Society templates, `0e000000-0000-4000-8000-000000000113` to `…115`                                                                                                                                                                           |
+| Permissions                                                    | Area `attendance`: `attendance.view`, `.configure`, `.scan`, `.record`, `.export` (sort 160–164, scopable)                                                                                                                                                    |
+| Audit                                                          | `registration.completed`, `registration.uncompleted`; rows about a form carry `changes.formId` (index for attendance history)                                                                                                                                 |
 
 ### Media library, recipient selection, certificate email delivery (0053, ADR 0043)
 

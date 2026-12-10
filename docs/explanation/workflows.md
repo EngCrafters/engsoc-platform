@@ -432,12 +432,26 @@ flowchart LR
   hasn't started.
 - **Files** are uploaded before sending (PDF, JPEG, PNG, at most 4 MB), attached by the
   registration, and removed with it ([Storage](../reference/storage.md)).
-- **Not yet (ADR 0046, phase 2):** attendance, event communications and certificates still work
-  on event registrations; standalone and project forms have no check-in, emails or certificates.
+- **Attendance, emails and certificates** ([ADR 0047](../adr/0047-registration-form-engines.md),
+  migration 0058) work on every form; an event's form uses its event's pages. A form without an
+  event sets its **activity** (start, end, location) and whether it takes attendance in Settings.
+  The sections below describe the engines; for a form, read "event" as the form, with these
+  differences:
+  - check-in runs while the form is published or closed and attendance is on, at the website's
+    `/forms/{id}/attendance`; a response awaiting review is refused (`PENDING_REVIEW`);
+  - emails: `submission_received`, `accepted` and `rejected` follow the review, sent once per
+    outcome and only after an organizer turns them on; date changes, cancellation, postponement and
+    reopening stay with events; reminder rules need the activity's start;
+  - certificates follow the form's rule: disabled, manual (selected confirmed responses), on
+    acceptance, on attendance or on completion.
+- **Completion.** An organizer marks confirmed responses completed (`forms.review`; audited
+  `registration.completed`), or clears the mark. It changes no status; clearing it revokes nothing.
 
 ### Attendance
 
-ADRs 0020, 0022 and [0032](../adr/0032-smart-qr-attendance.md); routines in migration 0041.
+ADRs 0020, 0022 and [0032](../adr/0032-smart-qr-attendance.md); routines in migration 0041. Since
+0058 (ADR 0047) the session belongs to the registration form, the routines named here are wrappers
+over `form_attendance_*` for the event's form, and access follows the `attendance.*` permissions.
 
 1. **Settings.** Each event has an attendance mode (`manage_attendance_session` `set_mode`,
    audited `attendance.settings_changed`): `registration_required` (the default) admits only

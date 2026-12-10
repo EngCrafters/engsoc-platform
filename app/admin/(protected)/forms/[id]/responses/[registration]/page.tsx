@@ -74,7 +74,12 @@ export default async function ResponsePage({
           <Link href={`/admin/forms/${id}/responses`}>Back to responses</Link>
         </Button>
         {form.abilities.review ? (
-          <ReviewButtons formId={id} registration={r.id} status={r.status} />
+          <ReviewButtons
+            formId={id}
+            registration={r.id}
+            status={r.status}
+            completed={Boolean(r.completedAt)}
+          />
         ) : null}
       </div>
       <Card>
@@ -88,6 +93,9 @@ export default async function ResponsePage({
               <Badge variant="outline">Guest</Badge>
             )}
             {r.walkIn ? <Badge variant="outline">Walk-in</Badge> : null}
+            {r.completedAt ? (
+              <Badge variant="secondary">Completed</Badge>
+            ) : null}
           </CardTitle>
           <CardDescription>
             {r.email}
@@ -106,7 +114,8 @@ export default async function ResponsePage({
               ? ` (the form is now at version ${form.publishedVersion})`
               : ""}
           </p>
-          {form.context.kind === "event" ? (
+          {r.completedAt ? <p>Completed: {when(r.completedAt)}</p> : null}
+          {form.attendanceEnabled ? (
             <p>
               Attendance:{" "}
               {r.attended

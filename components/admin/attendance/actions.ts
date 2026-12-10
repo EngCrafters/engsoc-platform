@@ -16,25 +16,28 @@ import {
   type SessionOperation,
 } from "@/lib/event-management/server";
 import {
+  attendanceScope,
   fromMuscatInput,
   normalizePassToken,
 } from "@/lib/event-management/attendance";
 import { checkinDisplay } from "@/lib/event-management/qr";
 import { logServerError } from "@/lib/api/log";
 
-// Every action re-reads the signed-in person; the database decides scope and permission
-// (registrations.view to read, registrations.manage to act) for the event's committee.
+// Attendance for an event or a registration form (ADRs 0032, 0047). Every action re-reads the
+// signed-in person and checks the scope's shape; the database decides the permission
+// (attendance.view, .configure, .scan, .record, .export) in the event's or form's committee.
 
 export async function attendanceListAction(
-  event: string,
+  target: unknown,
   filter: string,
   search: string,
   offset = 0
 ) {
   const actor = await getManagerContext();
+  const scope = attendanceScope(target);
   if (
     actor.kind !== "manager" ||
-    !isUuid(event) ||
+    !scope ||
     !Number.isInteger(offset) ||
     offset < 0 ||
     offset > 100_000 ||
@@ -45,14 +48,14 @@ export async function attendanceListAction(
     return { code: "VALIDATION_ERROR" } as const;
   try {
     const [data, session] = await Promise.all([
-      listAttendance(actor.userId, event, filter, search, offset),
-      manageAttendance(actor.userId, event, "read"),
+      listAttendance(actor.userId, scope, filter, search, offset),
+      manageAttendance(actor.userId, scope, "read"),
     ]);
     return {
       ...data,
       session:
         session.code === "SUCCESS"
-          ? await checkinDisplay(event, session)
+          ? await checkinDisplay(scope, session)
           : null,
     };
   } catch (error) {
@@ -66,14 +69,15 @@ export async function attendanceListAction(
  * at `closes`, or 60 minutes after the start when no end is given; the window is at most 12 hours.
  */
 export async function sessionAction(
-  event: string,
+  target: unknown,
   operation: string,
   input: { opens?: string; closes?: string; mode?: string } = {}
 ) {
   const actor = await getManagerContext();
+  const scope = attendanceScope(target);
   if (
     actor.kind !== "manager" ||
-    !isUuid(event) ||
+    !scope ||
     !(SESSION_OPERATIONS as readonly string[]).includes(operation) ||
     !input ||
     typeof input !== "object"
@@ -106,13 +110,13 @@ export async function sessionAction(
     mode = input.mode;
   }
   try {
-    const session = await manageAttendance(actor.userId, event, op, {
+    const session = await manageAttendance(actor.userId, scope, op, {
       opensAt,
       closesAt,
       mode,
     });
     if (session.code !== "SUCCESS") return session;
-    return await checkinDisplay(event, session);
+    return await checkinDisplay(scope, session);
   } catch (error) {
     logServerError("checkin_session_failed", error);
     return { code: "SERVER_ERROR" } as const;
@@ -120,15 +124,16 @@ export async function sessionAction(
 }
 
 /** A member pass read by the camera or typed by a handheld scanner. */
-export async function scanPassAction(event: string, raw: string) {
+export async function scanPassAction(target: unknown, raw: string) {
   const actor = await getManagerContext();
-  if (actor.kind !== "manager" || !isUuid(event) || typeof raw !== "string")
+  const scope = attendanceScope(target);
+  if (actor.kind !== "manager" || !scope || typeof raw !== "string")
     return { code: "VALIDATION_ERROR" } as const;
   const token = normalizePassToken(raw);
   if (!token) return { code: "INVALID_PASS" } as const;
   try {
-    const result = await scanMemberPass(actor.userId, event, token);
-    // ADR 0033: finish any automatic attendance certificate after answering.
+    const result = await scanMemberPass(actor.userId, scope, token);
+    // ADRs 0033, 0047: finish any automatic certificate after answering.
     if (result.code === "SUCCESS" && !result.alreadyAttended)
       scheduleCertificateWork(5);
     return result;
@@ -138,18 +143,19 @@ export async function scanPassAction(event: string, raw: string) {
   }
 }
 
-export async function historyAction(event: string, offset = 0) {
+export async function historyAction(target: unknown, offset = 0) {
   const actor = await getManagerContext();
+  const scope = attendanceScope(target);
   if (
     actor.kind !== "manager" ||
-    !isUuid(event) ||
+    !scope ||
     !Number.isInteger(offset) ||
     offset < 0 ||
     offset > 100_000
   )
     return { code: "VALIDATION_ERROR" } as const;
   try {
-    return await attendanceHistory(actor.userId, event, offset);
+    return await attendanceHistory(actor.userId, scope, offset);
   } catch (error) {
     logServerError("attendance_history_failed", error);
     return { code: "SERVER_ERROR" } as const;
@@ -158,18 +164,19 @@ export async function historyAction(event: string, offset = 0) {
 
 /** Organizer-assisted attendance; the database enforces scope, eligibility and the audit. */
 export async function manualAttendanceAction(
-  event: string,
+  target: unknown,
   registration: string,
   attended: boolean,
   reason: string
 ) {
   const actor = await getManagerContext();
+  const scope = attendanceScope(target);
   const reasons: readonly string[] = attended
     ? MANUAL_CHECKIN_REASONS
     : MANUAL_UNDO_REASONS;
   if (
     actor.kind !== "manager" ||
-    !isUuid(event) ||
+    !scope ||
     !isUuid(registration) ||
     typeof attended !== "boolean" ||
     !reasons.includes(reason)
@@ -178,7 +185,7 @@ export async function manualAttendanceAction(
   try {
     const result = await recordManualAttendance(
       actor.userId,
-      event,
+      scope,
       registration,
       attended,
       reason

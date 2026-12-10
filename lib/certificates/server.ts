@@ -214,6 +214,26 @@ export const eventSettingsSave = (
     sql`SELECT private.cert_event_settings_save(${actor}::uuid, ${event}::uuid, ${template}::uuid, ${enabled}, ${delivery}, ${title}) AS result`
   );
 
+/** A registration form's certificates (ADR 0047): its rule, templates, confirmed responses, issued. */
+export const formOverview = (actor: string, form: string) =>
+  call(
+    sql`SELECT private.cert_form_overview(${actor}::uuid, ${form}::uuid) AS result`
+  );
+/** A form's rule and its template, delivery and title (certificates.automation). */
+export const formSettingsSave = (
+  actor: string,
+  form: string,
+  spec: {
+    rule: string;
+    templateId: string | null;
+    delivery: string;
+    title: string | null;
+  }
+) =>
+  call(
+    sql`SELECT private.cert_form_settings_save(${actor}::uuid, ${form}::uuid, ${JSON.stringify(spec)}::text::jsonb) AS result`
+  );
+
 export const list = (
   actor: string,
   filter: {

@@ -1,5 +1,6 @@
 // The default event communication templates (ADR 0042). Migration 0052 seeds the same designs as
-// published Society templates (purpose "event"), one per kind; tests keep the two identical.
+// published Society templates (purpose "event"), one per kind, and 0058 the three review kinds
+// (ADR 0047); tests keep the two identical.
 // Organizers can choose any other published template, or design their own in the Template Studio.
 
 import type { Block, Design } from "@/lib/email/design";
@@ -14,7 +15,11 @@ type Content = {
   message: Text;
   /** The date, time and location below the message (not for a cancellation or a thank-you). */
   details: Text | null;
+  /** The button's label; "View the event" unless given (the review kinds also serve forms). */
+  button?: Text;
 };
+
+const VIEW_DETAILS: Text = { en: "View details", ar: "عرض التفاصيل" };
 
 const DETAILS: Text = {
   en: "**Date:** {{eventDate}}\n**Time:** {{eventTime}}\n**Location:** {{eventLocation}}",
@@ -181,6 +186,48 @@ const CONTENT: Record<EventCommKind, Content> = {
     },
     details: null,
   },
+  submission_received: {
+    name: "Form: registration received",
+    subject: {
+      en: "We received your registration: {{eventName}}",
+      ar: "استلمنا تسجيلك: {{eventName}}",
+    },
+    heading: { en: "We received your registration", ar: "استلمنا تسجيلك" },
+    message: {
+      en: "Dear {{recipientName}},\n\nThank you for registering for **{{eventName}}**. The organizers will review your registration and let you know.",
+      ar: "عزيزنا {{recipientName}}،\n\nشكرًا لتسجيلك في **{{eventName}}**. سيراجع المنظمون تسجيلك ويبلغونك بالنتيجة.",
+    },
+    details: DETAILS,
+    button: VIEW_DETAILS,
+  },
+  accepted: {
+    name: "Form: registration accepted",
+    subject: {
+      en: "You're accepted: {{eventName}}",
+      ar: "تم قبولك: {{eventName}}",
+    },
+    heading: { en: "Your registration is accepted", ar: "تم قبول تسجيلك" },
+    message: {
+      en: "Dear {{recipientName}},\n\nGood news: your registration for **{{eventName}}** has been accepted.",
+      ar: "عزيزنا {{recipientName}}،\n\nخبر سار: تم قبول تسجيلك في **{{eventName}}**.",
+    },
+    details: DETAILS,
+    button: VIEW_DETAILS,
+  },
+  rejected: {
+    name: "Form: registration not accepted",
+    subject: {
+      en: "About your registration: {{eventName}}",
+      ar: "بخصوص تسجيلك: {{eventName}}",
+    },
+    heading: { en: "About your registration", ar: "بخصوص تسجيلك" },
+    message: {
+      en: "Dear {{recipientName}},\n\nThank you for your interest in **{{eventName}}**. We are sorry that we cannot accept your registration this time.",
+      ar: "عزيزنا {{recipientName}}،\n\nشكرًا لاهتمامك بـ **{{eventName}}**. نأسف لعدم تمكننا من قبول تسجيلك هذه المرة.",
+    },
+    details: null,
+    button: VIEW_DETAILS,
+  },
 };
 
 function design(c: Content): Design {
@@ -205,7 +252,7 @@ function design(c: Content): Design {
     {
       id: "button",
       type: "button",
-      label: { en: "View the event", ar: "عرض الفعالية" },
+      label: c.button ?? { en: "View the event", ar: "عرض الفعالية" },
       url: "{{eventLink}}",
       background: "#1d4ed8",
       color: "#ffffff",
@@ -258,7 +305,7 @@ function design(c: Content): Design {
   };
 }
 
-/** Template and version ids seeded by 0052, by kind (…0101 to …0112 and …0201 to …0212). */
+/** Template and version ids seeded by 0052 and 0058, by kind (…0101 to …0115 and …0201 to …0215). */
 export function defaultTemplateIds(kind: EventCommKind) {
   const n = String(EVENT_COMM_KINDS.indexOf(kind) + 1).padStart(2, "0");
   return {

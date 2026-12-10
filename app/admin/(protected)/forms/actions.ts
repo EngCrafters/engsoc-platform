@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getManagerContext } from "@/lib/auth/manager";
 import { logServerError } from "@/lib/api/log";
+import { scheduleAutomaticCertificates } from "@/lib/certificates/schedule";
+import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 import { formText, isUuid } from "@/lib/administration/access";
 import {
   formCreate,
@@ -25,7 +27,11 @@ import {
   structureValid,
   type Structure,
 } from "@/lib/forms/structure";
-import type { AdminForm, FormTemplate } from "@/lib/forms/types";
+import type {
+  AdminForm,
+  FormTemplate,
+  ReviewDecision,
+} from "@/lib/forms/types";
 
 // Server actions for registration forms (ADR 0046). Each resolves the signed-in person; every
 // routine checks the permission for the form's or template's owner.
@@ -102,6 +108,17 @@ export async function saveFormAction(
   }
   try {
     const result = await formSave(who, id, revision, next);
+    // ADR 0047: attendance stays on while certificates are issued on attendance.
+    if (
+      result.code === "VALIDATION_ERROR" &&
+      result.field === "attendanceEnabled"
+    )
+      return {
+        ok: false,
+        code: result.code,
+        message:
+          "Attendance stays on while this form's certificates are issued on attendance. Change the certificate rule first.",
+      };
     if (result.code !== "SUCCESS" || !result.form) return fail(result.code);
     revalidatePath(`/admin/forms/${id}`, "layout");
     return { ok: true, message: "Saved.", form: result.form, repaired };
@@ -204,10 +221,15 @@ export async function deleteFormAction(id: string): Promise<ActionResult> {
   }
 }
 
+/**
+ * Accepts or rejects responses, or marks confirmed ones completed (or clears the mark). The review
+ * emails that are turned on, and certificates issued on acceptance or completion, are queued by the
+ * database in the same transaction (ADR 0047) and sent after this response.
+ */
 export async function reviewAction(
   form: string,
   ids: string[],
-  decision: "approve" | "reject"
+  decision: ReviewDecision
 ): Promise<ActionResult<{ summary: string }>> {
   const who = await actor();
   if (!who) return fail("FORBIDDEN");
@@ -216,14 +238,18 @@ export async function reviewAction(
     !ids.length ||
     ids.length > 500 ||
     !ids.every(isUuid) ||
-    !["approve", "reject"].includes(decision)
+    !["approve", "reject", "complete", "uncomplete"].includes(decision)
   )
     return fail("VALIDATION_ERROR");
   try {
     const r = await formReview(who, form, ids, decision);
     if (r.code !== "SUCCESS") return fail(r.code);
+    if (r.approved || r.waitlisted || r.rejected) scheduleEmailDispatch();
+    if (r.approved || r.completed) scheduleAutomaticCertificates(20);
     revalidatePath(`/admin/forms/${form}`, "layout");
     const parts = [
+      r.completed ? `${r.completed} marked completed` : "",
+      r.uncompleted ? `${r.uncompleted} no longer marked completed` : "",
       r.approved ? `${r.approved} accepted` : "",
       r.waitlisted ? `${r.waitlisted} placed on the waitlist` : "",
       r.rejected ? `${r.rejected} rejected` : "",
@@ -231,7 +257,11 @@ export async function reviewAction(
         ? `${r.full} left pending because the form is full and has no waitlist`
         : "",
       r.skipped
-        ? `${r.skipped} skipped (already decided or registered again)`
+        ? decision === "complete"
+          ? `${r.skipped} skipped (not confirmed, or already completed)`
+          : decision === "uncomplete"
+            ? `${r.skipped} skipped (not marked completed)`
+            : `${r.skipped} skipped (already decided or registered again)`
         : "",
     ].filter(Boolean);
     const summary = parts.length ? `${parts.join(", ")}.` : "Nothing changed.";
@@ -264,6 +294,8 @@ export async function promoteAction(
         message: special[result.code] ?? formMessage(result.code),
       };
     }
+    scheduleEmailDispatch();
+    scheduleAutomaticCertificates();
     revalidatePath(`/admin/forms/${form}`, "layout");
     return { ok: true, message: "Promoted from the waitlist." };
   } catch (error) {

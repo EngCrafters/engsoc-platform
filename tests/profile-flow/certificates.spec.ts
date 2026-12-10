@@ -366,8 +366,9 @@ test("certificates: studio, issuing four ways, automatic attendance certificates
       }
     ).background;
     expect(background.imageKey).toBeNull();
+    // Core serves library files itself since 0054 (ADR 0045).
     expect(background.imageAsset.url).toMatch(
-      /^\/v1\/media\/test\/media\/[0-9a-f-]{36}\/original-[a-z0-9]+\.png$/
+      /^\/admin\/media\/[0-9a-f-]{36}\/original$/
     );
     const served = await board.request.get(
       `${CORE}${background.imageAsset.url}`
@@ -759,6 +760,9 @@ test("certificates: studio, issuing four ways, automatic attendance certificates
       new RegExp(`^${WEB}/events/${event}/attendance#checkin=[a-f0-9]{64}$`)
     );
     const member = await newPage({ acceptDownloads: true });
+    // `next dev` compiles this route on its first request, longer than the website waits for Core.
+    await fetch(`${CORE}/v1/events/${event}`);
+    await fetch(`${CORE}/v1/me/events/${event}/attendance`);
     await open(member, scan!);
     await expect(member).toHaveURL(/\/login\?next=/);
     await signIn(member, "event-member@example.test");

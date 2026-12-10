@@ -18,6 +18,7 @@ import { logServerError } from "@/lib/api/log";
 import type { RegistrationConflictReason } from "@/lib/api/problems";
 import { bearerToken, verifyMemberAccessToken } from "@/lib/auth/member";
 import { resolveClientIp } from "@/lib/client-ip/server";
+import { scheduleAutomaticCertificates } from "@/lib/certificates/schedule";
 import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 import {
   formMyRegistration,
@@ -266,7 +267,9 @@ export async function registerGuest(request: Request, id: string) {
       checked.spec
     );
     if (["SUCCESS", "WAITLISTED", "PENDING"].includes(result.code)) {
+      // Automatic emails and, when confirmed, an automatic certificate (ADR 0047).
       scheduleEmailDispatch();
+      if (result.code === "SUCCESS") scheduleAutomaticCertificates();
       return created(result, requestId, cors);
     }
     return formProblem(result, requestId, cors);
@@ -337,7 +340,9 @@ export async function registerMember(request: Request, id: string) {
       checked.spec
     );
     if (["SUCCESS", "WAITLISTED", "PENDING"].includes(result.code)) {
+      // Automatic emails and, when confirmed, an automatic certificate (ADR 0047).
       scheduleEmailDispatch();
+      if (result.code === "SUCCESS") scheduleAutomaticCertificates();
       return created(result, requestId, cors);
     }
     return formProblem(result, requestId, cors);

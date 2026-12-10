@@ -1,4 +1,5 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { normalizeCertificateMedia } from "@/lib/media/designs";
 import { getManagerContext } from "@/lib/auth/manager";
 import { canAny } from "@/lib/auth/permissions";
@@ -312,11 +313,13 @@ export async function importRecipientsAction(form: FormData): Promise<Result> {
 }
 
 type IssueSpec = {
-  kind: "event" | "project" | "individual" | "bulk";
+  /** ADR 0047: "form" issues to selected confirmed responses of a registration form. */
+  kind: "event" | "project" | "individual" | "bulk" | "form";
   templateId: string;
   committeeId: string | null;
   eventId: string | null;
   projectId: string | null;
+  formId?: string | null;
   delivery: "profile" | "profile_email";
   /** ADR 0041: a published email template for profile_email (null: the default one). */
   emailTemplateId?: string | null;
@@ -354,10 +357,12 @@ function validSpec(spec: IssueSpec) {
     v === null || v === undefined || (typeof v === "string" && isUuid(v));
   return (
     spec &&
-    ["event", "project", "individual", "bulk"].includes(spec.kind) &&
+    ["event", "project", "individual", "bulk", "form"].includes(spec.kind) &&
     typeof spec.templateId === "string" &&
     isUuid(spec.templateId) &&
     uuidOrNull(spec.committeeId) &&
+    uuidOrNull(spec.formId) &&
+    (spec.kind !== "form" || Boolean(spec.formId)) &&
     uuidOrNull(spec.eventId) &&
     uuidOrNull(spec.projectId) &&
     uuidOrNull(spec.emailTemplateId) &&
@@ -426,7 +431,11 @@ export async function issueAction(spec: IssueSpec, confirmMissing = false) {
       recipientName: "x",
       certificateTitle: spec.title || "x",
       activityName:
-        spec.values.activityName || event?.title || project?.title || "",
+        spec.values.activityName ||
+        event?.title ||
+        project?.title ||
+        // A form batch takes the form's title in the database (ADR 0047).
+        (spec.kind === "form" ? "x" : ""),
       activityDate: spec.values.activityDate || (event ? "x" : ""),
       activityDateAr: spec.values.activityDate || (event ? "x" : ""),
       signatoryName: spec.values.signatoryName || settings.signatoryName || "",
@@ -541,6 +550,51 @@ export async function automationAction(
       title.trim() || null
     )
   );
+}
+
+/**
+ * A registration form's certificate rule (ADR 0047): disabled, manual, or issued automatically on
+ * acceptance, attendance or completion, with its template, delivery and title. The database checks
+ * certificates.automation (and certificates.email_send for automatic email delivery).
+ */
+export async function formRuleAction(
+  form: string,
+  spec: {
+    rule: string;
+    templateId: string | null;
+    delivery: string;
+    title: string;
+  }
+) {
+  const actor = await manager();
+  if (
+    !actor ||
+    !isUuid(form) ||
+    !spec ||
+    typeof spec !== "object" ||
+    ![
+      "disabled",
+      "manual",
+      "on_acceptance",
+      "on_attendance",
+      "on_completion",
+    ].includes(spec.rule) ||
+    (spec.templateId !== null && !isUuid(spec.templateId)) ||
+    !["profile", "profile_email"].includes(spec.delivery) ||
+    text(spec.title, 200) === null
+  )
+    return fail("VALIDATION_ERROR");
+  return guarded("certificate_form_rule_failed", async () => {
+    const result = await db.formSettingsSave(actor.userId, form, {
+      rule: spec.rule,
+      templateId: spec.templateId,
+      delivery: spec.delivery,
+      title: spec.title.trim() || null,
+    });
+    if (result.code === "SUCCESS")
+      revalidatePath(`/admin/forms/${form}/certificates`);
+    return result;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

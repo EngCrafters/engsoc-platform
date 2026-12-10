@@ -140,6 +140,8 @@ Allowed methods and headers by route group:
 | `POST /v1/forms/{id}/registrations`                     | none                 | Guest registration through a form                                         |
 | `POST /v1/forms/{id}/uploads`                           | none or member token | A file answer, stored before the registration is sent                     |
 | `POST /v1/me/forms/{id}/registrations`                  | member token         | Member registration through a form                                        |
+| `GET /v1/me/forms`                                      | member token         | Own registrations in forms without an event                               |
+| `GET`, `POST /v1/me/forms/{id}/attendance`              | member token         | Check-in state of a form, and confirming with the live code               |
 | `GET`, `PATCH`, `DELETE /v1/me/forms/{id}/registration` | member token         | Own registration: read, edit answers, withdraw                            |
 | `GET /v1/projects/{id}/forms`                           | API key              | A published project's public forms                                        |
 | `GET /v1/membership-options`                            | none                 | Categories, institutions, settings and committees for the form (no-store) |
@@ -820,7 +822,8 @@ member first (`registration.member_linked`). Source:
     minutes;
   - returns `{"data":{"code":"SUCCESS","checkedInAt","alreadyAttended","walkIn"}}`;
   - repeating it returns the original time without a second audit row;
-  - errors `NOT_REGISTERED`, `WAITLISTED` (registration-required events), `CHECKIN_CLOSED`,
+  - errors `NOT_REGISTERED`, `WAITLISTED` (registration-required events), `PENDING_REVIEW` (the
+    response awaits review, ADR 0047), `CHECKIN_CLOSED`,
     `CHECKIN_PAUSED`, `CHECKIN_NOT_STARTED`, `CHALLENGE_EXPIRED`, `INVALID_CHALLENGE` (409).
 - **Location:** [`app/v1/me/events/[eventId]/attendance/route.ts`](../../app/v1/me/events/[eventId]/attendance/route.ts)
   → `private.get_member_event`, `private.confirm_member_attendance`.
@@ -1033,6 +1036,23 @@ comes from the profile (a form that requires a phone uses the profile's; save it
   `{ data: { status: "updated" } }`.
 - **DELETE:** withdraws an active registration while the form allows it and the event hasn't
   started (`withdraw-not-allowed`). `{ data: { status: "withdrawn" } }`.
+
+### `GET /v1/me/forms`
+
+The member's registrations in forms without an event (ADR 0047), the 100 most recent by activity:
+`{"data":{"code":"SUCCESS","registrations":[{formId,title,context,activity:{startsAt,endsAt,location},status,registeredAt,attended,checkedInAt,completedAt,attendance}]}}`.
+`status` is `pending`, `confirmed`, `waitlisted` or `rejected`; `attendance` is true while the form
+takes it. Links guest registrations made with the member's confirmed email first. Archived forms are
+left out. Event registrations stay in `GET /v1/me/events`.
+[`app/v1/me/forms/route.ts`](../../app/v1/me/forms/route.ts) → `private.form_own_registrations`.
+
+### `GET` and `POST /v1/me/forms/{id}/attendance`
+
+The event attendance contract above for a registration form (ADR 0047), with `formId`, `eventId`,
+`title` and `activity` added to the GET and `pending` a possible registration status. 404 while the
+form takes no attendance.
+[`app/v1/me/forms/[id]/attendance/route.ts`](../../app/v1/me/forms/[id]/attendance/route.ts) →
+`private.form_member_attendance`, `private.form_confirm_attendance`.
 
 ## Projects
 

@@ -14,6 +14,7 @@ shell for one run; never commit it or write it to a file in the repository.
 | `replay.mjs`           | Replays migrations up to one into an empty rehearsal database; `--sample` adds synthetic events and registrations     | The rehearsal database only           |
 | `backup.mjs`           | Every row of `public`, `private`, `supabase_migrations` and `storage.buckets`, the schema, and a SHA-256 manifest     | Files outside the repository only     |
 | `flight-0056-0057.mjs` | Pre-flight and post-flight checks for 0056 and 0057; counts only                                                      | Nothing (read-only transaction)       |
+| `flight-0058.mjs`      | Pre-flight and post-flight checks for 0058; counts only                                                               | Nothing (read-only transaction)       |
 | `apply-migration.mjs`  | One journaled migration in one transaction with its history row, checking the schema version before and after         | The target database, when not refused |
 
 Environments:
@@ -79,3 +80,22 @@ statuses.
 **Release order.** Apply 0056 and 0057 before deploying the Core release that contains them (its
 schema check requires schema 57). The website release with the form pages may deploy before or
 after: without Core's `registrationForm` field the event pages keep the plain registration.
+
+## 0058 (attendance, communications and certificates on forms, ADR 0047)
+
+One transaction, after 0057. **Applied to staging on 2026-12-10** with these scripts (staging is at
+schema 58); production is not. Rehearse on a loopback
+database replayed with `--through 0057 --sample`, then, only with the owner's approval of 0058:
+
+```sh
+node scripts/rollout/backup.mjs --environment staging --expect-version 57 --out <a new, empty directory outside the repository>
+node scripts/rollout/flight-0058.mjs --environment staging --stage pre | tee <outside>/pre-0058.txt
+node scripts/rollout/apply-migration.mjs --environment staging --migration 0058_registration_form_engines --from 57 --to 58 --i-am-authorized
+node scripts/rollout/flight-0058.mjs --environment staging --stage post | tee <outside>/post-0058.txt
+```
+
+Every `INFO` line of the two files must be equal unless people used the site in between: 0058 re-keys
+existing sessions, settings, rules, campaigns and certificates and changes none. Apply it when no
+check-in is running: it takes brief exclusive locks on those tables and on registrations. The
+running Core keeps working on it; deploy this release of Core (it requires schema 58) and then the
+website. No down migration: the way back is the backup.

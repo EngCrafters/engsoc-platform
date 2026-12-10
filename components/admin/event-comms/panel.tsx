@@ -43,7 +43,10 @@ import {
   KIND_INFO,
   OFFSET_PRESETS,
   RULE_KINDS,
+  kindWords,
   offsetLabel,
+  overviewScope,
+  type CommScope,
   type DefaultGroup,
   type EventCommKind,
 } from "@/lib/event-comms/kinds";
@@ -66,6 +69,10 @@ import {
   sendCommAction,
   sendWaitingAction,
 } from "./actions";
+
+/** A kind in the words of what the overview describes: an event or a form. */
+const words = (overview: CommOverview, kind: EventCommKind) =>
+  kindWords(kind, overviewScope(overview.event).kind);
 
 export type SendingStatus = {
   on: boolean;
@@ -203,6 +210,9 @@ export function CommunicationsPanel({
 }) {
   const router = useRouter();
   const { abilities, event } = overview;
+  // An event's communications, or a registration form's without an event (ADR 0047).
+  const scope = overviewScope(event);
+  const noun = scope.kind === "form" ? "form" : "event";
   const settings = useMemo(
     () => new Map(overview.settings.map((s) => [s.kind, s])),
     [overview.settings]
@@ -219,7 +229,10 @@ export function CommunicationsPanel({
     title: string;
     target: { campaignId: string } | { automaticKind: string };
   } | null>(null);
-  const closed = event.archived || event.status === "draft";
+  const closed =
+    scope.kind === "form"
+      ? event.available === false
+      : event.archived || event.status === "draft";
 
   // While anything is waiting, show its real progress as the worker sends it.
   const waiting =
@@ -262,10 +275,12 @@ export function CommunicationsPanel({
       ) : null}
       {closed ? (
         <Alert>
-          <AlertTitle>This event cannot send emails now</AlertTitle>
+          <AlertTitle>This {noun} cannot send emails now</AlertTitle>
           <AlertDescription>
-            Archived events and unpublished drafts send nothing. History stays
-            visible.
+            {scope.kind === "form"
+              ? "Only published or closed forms send emails."
+              : "Archived events and unpublished drafts send nothing."}{" "}
+            History stays visible.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -273,7 +288,7 @@ export function CommunicationsPanel({
       <section aria-labelledby="comm-kinds" className="flex flex-col gap-4">
         <div>
           <h2 id="comm-kinds" className="text-base font-semibold">
-            Emails for this event
+            Emails for this {noun}
           </h2>
           <p className="text-sm text-muted-foreground">
             Each kind has its own template, recipients and message. Emails go
@@ -281,112 +296,123 @@ export function CommunicationsPanel({
             limit.
           </p>
         </div>
-        {GROUPS.map((group) => (
-          <div key={group.title} className="flex flex-col gap-2">
-            <div>
-              <h3 className="text-sm font-medium">{group.title}</h3>
-              <p className="text-xs text-muted-foreground">
-                {group.description}
-              </p>
-            </div>
-            <ul className="divide-y rounded-lg border">
-              {group.kinds.map((kind) => {
-                const s = settings.get(kind);
-                const automatic = AUTOMATIC_KINDS.includes(kind);
-                const change = CHANGE_KINDS.includes(kind);
-                return (
-                  <li
-                    key={kind}
-                    className="flex flex-wrap items-start justify-between gap-3 p-3"
-                  >
-                    <div className="flex min-w-0 max-w-xl flex-col gap-1">
-                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                        {KIND_INFO[kind].label}
-                        {automatic ? (
-                          <Badge variant={s?.enabled ? "default" : "outline"}>
-                            {s?.enabled ? "On" : "Off"}
-                          </Badge>
-                        ) : null}
-                        {change ? (
-                          <Badge variant="outline">
-                            {s?.enabled
-                              ? "Notify by default"
-                              : "Do not notify by default"}
-                          </Badge>
-                        ) : null}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {KIND_INFO[kind].description}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {s ? templateName(s.templateId) : ""} ·{" "}
-                        {
-                          GROUP_LABELS[
-                            s?.recipients ?? KIND_INFO[kind].recipients
-                          ]
-                        }{" "}
-                        · {LANGUAGE_LABELS[s?.language ?? "both"]}
-                      </p>
-                      {automatic && s?.enabled && !s.senderAuthorized ? (
-                        <p className="text-xs text-destructive">
-                          Paused:{" "}
-                          {s.updatedByEmail ?? "the person who turned it on"}{" "}
-                          can no longer send event emails, so registrations are
-                          not emailed. Save the settings again to send as you.
+        {GROUPS.map((group) => ({
+          ...group,
+          // A form without an event offers no event-only kinds (ADR 0047).
+          kinds: group.kinds.filter((kind) => settings.has(kind)),
+        }))
+          .filter((group) => group.kinds.length > 0)
+          .map((group) => (
+            <div key={group.title} className="flex flex-col gap-2">
+              <div>
+                <h3 className="text-sm font-medium">{group.title}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {group.description}
+                </p>
+              </div>
+              <ul className="divide-y rounded-lg border">
+                {group.kinds.map((kind) => {
+                  const s = settings.get(kind);
+                  const automatic = AUTOMATIC_KINDS.includes(kind);
+                  const change = CHANGE_KINDS.includes(kind);
+                  return (
+                    <li
+                      key={kind}
+                      className="flex flex-wrap items-start justify-between gap-3 p-3"
+                    >
+                      <div className="flex min-w-0 max-w-xl flex-col gap-1">
+                        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                          {words(overview, kind).label}
+                          {automatic ? (
+                            <Badge variant={s?.enabled ? "default" : "outline"}>
+                              {s?.enabled ? "On" : "Off"}
+                            </Badge>
+                          ) : null}
+                          {change ? (
+                            <Badge variant="outline">
+                              {s?.enabled
+                                ? "Notify by default"
+                                : "Do not notify by default"}
+                            </Badge>
+                          ) : null}
                         </p>
-                      ) : automatic && s?.enabled ? (
                         <p className="text-xs text-muted-foreground">
-                          Sent as {s.updatedByEmail ?? "a removed account"}.
+                          {words(overview, kind).description}
                         </p>
-                      ) : null}
-                      {s?.problem ? (
-                        <p className="text-xs text-destructive">
-                          {s.problem.code === "FIELDS_UNAVAILABLE"
-                            ? "Its template uses fields this email cannot fill; choose another."
-                            : s.problem.field === "subject"
-                              ? "Add a subject for each chosen language."
-                              : "Its template can no longer be used; choose another."}
+                        <p className="text-xs text-muted-foreground">
+                          {s ? templateName(s.templateId) : ""} ·{" "}
+                          {
+                            GROUP_LABELS[
+                              s?.recipients ?? KIND_INFO[kind].recipients
+                            ]
+                          }{" "}
+                          · {LANGUAGE_LABELS[s?.language ?? "both"]}
                         </p>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {abilities.templates ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => s && setEditing(s)}
-                        >
-                          <Settings2
-                            aria-hidden="true"
-                            data-icon="inline-start"
-                          />
-                          Settings
-                        </Button>
-                      ) : null}
-                      {abilities.send && !automatic ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={closed}
-                          onClick={() =>
-                            setCompose({
-                              value: initialValue(s, kind, overview.templates),
-                              draftId: null,
-                            })
-                          }
-                        >
-                          <Send aria-hidden="true" data-icon="inline-start" />
-                          Write email
-                        </Button>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+                        {automatic && s?.enabled && !s.senderAuthorized ? (
+                          <p className="text-xs text-destructive">
+                            Paused:{" "}
+                            {s.updatedByEmail ?? "the person who turned it on"}{" "}
+                            can no longer send event emails, so registrations
+                            are not emailed. Save the settings again to send as
+                            you.
+                          </p>
+                        ) : automatic && s?.enabled ? (
+                          <p className="text-xs text-muted-foreground">
+                            Sent as {s.updatedByEmail ?? "a removed account"}.
+                          </p>
+                        ) : null}
+                        {s?.problem ? (
+                          <p className="text-xs text-destructive">
+                            {s.problem.code === "FIELDS_UNAVAILABLE"
+                              ? "Its template uses fields this email cannot fill; choose another."
+                              : s.problem.field === "subject"
+                                ? "Add a subject for each chosen language."
+                                : "Its template can no longer be used; choose another."}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {abilities.templates ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => s && setEditing(s)}
+                          >
+                            <Settings2
+                              aria-hidden="true"
+                              data-icon="inline-start"
+                            />
+                            Settings
+                          </Button>
+                        ) : null}
+                        {abilities.send && !automatic ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={closed}
+                            onClick={() =>
+                              setCompose({
+                                value: initialValue(
+                                  s,
+                                  kind,
+                                  overview.templates
+                                ),
+                                draftId: null,
+                              })
+                            }
+                          >
+                            <Send aria-hidden="true" data-icon="inline-start" />
+                            Write email
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
       </section>
 
       <RemindersSection
@@ -445,7 +471,7 @@ export function CommunicationsPanel({
       ) : null}
       {deliveries ? (
         <DeliveriesDialog
-          eventId={event.id}
+          scope={scope}
           title={deliveries.title}
           target={deliveries.target}
           onClose={() => setDeliveries(null)}
@@ -478,7 +504,7 @@ function ComposeDialog({
   const submit = (draft: boolean) =>
     start(async () => {
       setError(null);
-      const result = await sendCommAction(overview.event.id, {
+      const result = await sendCommAction(overviewScope(overview.event), {
         ...specOf(value),
         sendAfter: draft
           ? timing === "later"
@@ -518,9 +544,11 @@ function ComposeDialog({
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{KIND_INFO[value.kind].label}</DialogTitle>
+          <DialogTitle>{words(overview, value.kind).label}</DialogTitle>
           <DialogDescription>
-            {overview.event.title} · {when(overview.event.eventDate)}
+            {[overview.event.title, when(overview.event.eventDate)]
+              .filter(Boolean)
+              .join(" · ")}
           </DialogDescription>
         </DialogHeader>
         <ComposerFields
@@ -569,7 +597,7 @@ function ComposeDialog({
           ) : null}
         </fieldset>
         <PreviewPane
-          eventId={overview.event.id}
+          scope={overviewScope(overview.event)}
           value={value}
           onResult={(r) => setPreviewed(r?.code === "SUCCESS" ? key : null)}
         />
@@ -631,7 +659,7 @@ function SettingsDialog({
     start(async () => {
       setError(null);
       const spec = specOf(value);
-      const result = await saveSettingsAction(overview.event.id, {
+      const result = await saveSettingsAction(overviewScope(overview.event), {
         ...spec,
         recipients:
           spec.recipients === "selected"
@@ -650,8 +678,10 @@ function SettingsDialog({
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{KIND_INFO[kind].label}: settings</DialogTitle>
-          <DialogDescription>{KIND_INFO[kind].description}</DialogDescription>
+          <DialogTitle>{words(overview, kind).label}: settings</DialogTitle>
+          <DialogDescription>
+            {words(overview, kind).description}
+          </DialogDescription>
         </DialogHeader>
         {automatic || change ? (
           <div className="flex items-start justify-between gap-4 rounded-md border p-3">
@@ -719,7 +749,10 @@ function RemindersSection({
   const can = overview.abilities.reminders && overview.abilities.send;
   const remove = (id: string) =>
     start(async () => {
-      const result = await deleteReminderAction(overview.event.id, id);
+      const result = await deleteReminderAction(
+        overviewScope(overview.event),
+        id
+      );
       if (result.code === "SUCCESS") toast.success("Reminder rule removed");
       else toast.error(result.message);
     });
@@ -731,10 +764,16 @@ function RemindersSection({
             Reminder rules
           </h2>
           <p className="text-sm text-muted-foreground">
-            Sent once for each date the event has, at the first email dispatch
-            after their time. A reminder not sent before the event starts is
-            recorded as missed.
+            {overview.event.id
+              ? "Sent once for each date the event has, at the first email dispatch after their time. A reminder not sent before the event starts is recorded as missed."
+              : "Sent once for the activity\u2019s start (a follow-up after its end), at the first email dispatch after their time. A reminder not sent before the activity starts is recorded as missed."}
           </p>
+          {!overview.event.id && !overview.event.eventDate ? (
+            <p className="text-sm text-muted-foreground">
+              Set the activity&apos;s start in the form&apos;s settings to add
+              reminder rules.
+            </p>
+          ) : null}
         </div>
         {can ? (
           <Button
@@ -742,7 +781,9 @@ function RemindersSection({
             variant="outline"
             size="sm"
             disabled={
-              overview.event.archived || overview.reminders.length >= 10
+              overview.event.archived ||
+              !overview.event.eventDate ||
+              overview.reminders.length >= 10
             }
             onClick={() => onEdit("new")}
           >
@@ -761,7 +802,8 @@ function RemindersSection({
               <div className="flex min-w-0 flex-col gap-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   <CalendarClock aria-hidden="true" className="size-4" />
-                  {KIND_INFO[r.kind].label}: {offsetLabel(r.offsetMinutes)}
+                  {words(overview, r.kind).label}:{" "}
+                  {offsetLabel(r.offsetMinutes)}
                   {!r.enabled ? <Badge variant="outline">Off</Badge> : null}
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -871,7 +913,7 @@ function ReminderDialog({
       setError(null);
       const spec = specOf(value);
       const result = await saveReminderAction(
-        overview.event.id,
+        overviewScope(overview.event),
         rule?.id ?? null,
         {
           ...spec,
@@ -926,7 +968,7 @@ function ReminderDialog({
             >
               {RULE_KINDS.map((k) => (
                 <option key={k} value={k}>
-                  {KIND_INFO[k].label}
+                  {words(overview, k).label}
                 </option>
               ))}
             </select>
@@ -1031,7 +1073,7 @@ function HistorySection({
   onContinue: (r: CommRecord) => void;
 }) {
   const { abilities } = overview;
-  const eventId = overview.event.id;
+  const scope = overviewScope(overview.event);
   const [pending, start] = useTransition();
   const act = (
     fn: () => Promise<
@@ -1046,13 +1088,13 @@ function HistorySection({
     });
   const retry = (target: { campaignId: string } | { automaticKind: string }) =>
     act(
-      () => retryCommAction(eventId, target),
+      () => retryCommAction(scope, target),
       (r) =>
         `${r.retried} failed email${r.retried === 1 ? "" : "s"} queued again`
     );
   const sendNow = (campaignId: string | null) =>
     act(
-      () => sendWaitingAction(eventId, campaignId),
+      () => sendWaitingAction(scope, campaignId),
       (r) =>
         `Sent a batch: ${r.accepted} accepted, ${r.failed} failed, ${r.retrying} to retry${r.limited ? " (daily limit or provider pause reached)" : ""}`
     );
@@ -1082,7 +1124,7 @@ function HistorySection({
             >
               <div className="flex min-w-0 flex-col gap-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                  {KIND_INFO[a.kind].label}
+                  {words(overview, a.kind).label}
                   <Badge variant="outline">Automatic</Badge>
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -1098,7 +1140,7 @@ function HistorySection({
                     size="sm"
                     onClick={() =>
                       onDeliveries({
-                        title: KIND_INFO[a.kind].label,
+                        title: words(overview, a.kind).label,
                         target: { automaticKind: a.kind },
                       })
                     }
@@ -1139,7 +1181,7 @@ function HistorySection({
               >
                 <div className="flex min-w-0 max-w-2xl flex-col gap-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                    {KIND_INFO[r.kind].label}
+                    {words(overview, r.kind).label}
                     <Badge variant={status.variant}>{status.label}</Badge>
                     {r.origin === "reminder_rule" ? (
                       <Badge variant="outline">
@@ -1221,7 +1263,7 @@ function HistorySection({
                       size="sm"
                       onClick={() =>
                         onDeliveries({
-                          title: KIND_INFO[r.kind].label,
+                          title: words(overview, r.kind).label,
                           target: { campaignId: r.id },
                         })
                       }
@@ -1251,7 +1293,7 @@ function HistorySection({
                       disabled={pending}
                       onClick={() =>
                         act(
-                          () => cancelCommAction(eventId, r.id),
+                          () => cancelCommAction(scope, r.id),
                           (x) =>
                             x.discarded
                               ? "Draft discarded"
@@ -1269,7 +1311,8 @@ function HistorySection({
         </ul>
       ) : overview.automatic.length ? null : (
         <p className="text-sm text-muted-foreground">
-          No emails have been sent for this event yet.
+          No emails have been sent for this{" "}
+          {scope.kind === "form" ? "form" : "event"} yet.
         </p>
       )}
     </section>
@@ -1277,21 +1320,23 @@ function HistorySection({
 }
 
 function DeliveriesDialog({
-  eventId,
+  scope,
   title,
   target,
   onClose,
 }: {
-  eventId: string;
+  scope: CommScope;
   title: string;
   target: { campaignId: string } | { automaticKind: string };
   onClose: () => void;
 }) {
   const [rows, setRows] = useState<DeliveryRow[] | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  // Keyed on the scope's values: the object is rebuilt on every render of the panel.
+  const { kind, id } = scope;
   useEffect(() => {
     let live = true;
-    void deliveriesAction(eventId, target).then((result) => {
+    void deliveriesAction({ kind, id }, target).then((result) => {
       if (!live) return;
       setRows(result.deliveries);
       setCode(result.code);
@@ -1299,7 +1344,7 @@ function DeliveriesDialog({
     return () => {
       live = false;
     };
-  }, [eventId, target]);
+  }, [kind, id, target]);
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">

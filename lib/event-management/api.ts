@@ -62,6 +62,8 @@ export function memberResult(
             ? "invalid-fields"
             : [
                   "NOT_REGISTERED",
+                  // ADR 0047: the registration still awaits the organizers' review.
+                  "PENDING_REVIEW",
                   "WAITLISTED",
                   "CHECKIN_CLOSED",
                   // ADR 0032: a paused or not yet started session.

@@ -5,6 +5,7 @@ import {
   parseDesign,
   renderDesign,
   fillText,
+  withoutEmptyDetails,
   type Design,
   type FieldValues,
   type Section,
@@ -118,12 +119,15 @@ export const formatTime = (
 const REGISTRATION_STATUS = {
   confirmed: { en: "Confirmed", ar: "مؤكد" },
   waitlisted: { en: "On the waitlist", ar: "في قائمة الانتظار" },
+  // ADR 0047: forms that review registrations.
+  pending: { en: "Awaiting review", ar: "قيد المراجعة" },
+  rejected: { en: "Not accepted", ar: "غير مقبول" },
 } as const;
 
 /** A registration's status in words, or null for anything else. */
 export const statusLabel = (status: unknown, lang: "en" | "ar") =>
-  status === "confirmed" || status === "waitlisted"
-    ? REGISTRATION_STATUS[status][lang]
+  typeof status === "string" && Object.hasOwn(REGISTRATION_STATUS, status)
+    ? REGISTRATION_STATUS[status as keyof typeof REGISTRATION_STATUS][lang]
     : null;
 
 export type CampaignDelivery = {
@@ -146,7 +150,8 @@ const str = (value: unknown) =>
 /**
  * The field values of one campaign recipient, per language. An event email's context (ADR 0042)
  * carries the event's current name, date, location and committee, the registration's status and,
- * for a change notice, the previous date or location.
+ * for a change notice, the previous date or location. A registration form without an event
+ * (ADR 0047) fills the same fields from its activity, and its link is the form's page.
  */
 export function campaignValues(d: CampaignDelivery): {
   en: FieldValues;
@@ -154,11 +159,16 @@ export function campaignValues(d: CampaignDelivery): {
 } {
   const c = d.context ?? {};
   const eventId = str(c.eventId);
+  const formId = str(c.formId);
   const base: FieldValues = {
     recipientName: d.name.trim() || "member",
     recipientEmail: d.email,
     eventName: str(c.eventName),
-    eventLink: eventId ? `${publicWebsiteOrigin()}/events/${eventId}` : null,
+    eventLink: eventId
+      ? `${publicWebsiteOrigin()}/events/${eventId}`
+      : formId
+        ? `${publicWebsiteOrigin()}/forms/${formId}`
+        : null,
   };
   return {
     en: {
@@ -224,7 +234,12 @@ export async function renderCampaignEmail(
   const loaded = await loadVersion(d.templateVersionId);
   if (!loaded?.design) return null;
   const values = campaignValues(d);
-  return renderDesign(loaded.design, {
+  // A form without an event may have no date or place: those lines are left out (ADR 0047).
+  const design =
+    str(d.context?.formId) && !str(d.context?.eventId)
+      ? withoutEmptyDetails(loaded.design, values)
+      : loaded.design;
+  return renderDesign(design, {
     language: d.language,
     subject: subjectFor(d.language, d.subjectEn, d.subjectAr, values),
     values: values.en,

@@ -13,7 +13,7 @@ import {
   type ResponseFilter,
 } from "@/lib/forms/server";
 import { STATUS_LABELS } from "@/lib/forms/types";
-import { ResponsesClient } from "./responses-client";
+import { NextWaitlisted, ResponsesClient } from "./responses-client";
 
 export const dynamic = "force-dynamic";
 
@@ -97,14 +97,11 @@ export default async function FormResponsesPage({
     });
     return `/admin/forms/${id}/responses?${p}`;
   };
-  // The first person on the waitlist (the only one who can be promoted), when that list is shown.
-  const firstWaitlisted =
-    (data.responses ?? [])
-      .filter((r) => r.status === "waitlisted")
-      .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt))[0]?.id ??
-    null;
   return (
     <div className="flex flex-col gap-4">
+      {form.abilities.review && data.nextWaitlisted ? (
+        <NextWaitlisted formId={id} next={data.nextWaitlisted} />
+      ) : null}
       <nav aria-label="Response status" className="flex flex-wrap gap-1">
         {STATUSES.map((s) => {
           const n =
@@ -187,11 +184,7 @@ export default async function FormResponsesPage({
           canReview={form.abilities.review}
           canExport={form.abilities.export}
           showTeam={form.participation !== "individual"}
-          firstWaitlisted={
-            status === "waitlisted" || status === "active" || status === "all"
-              ? firstWaitlisted
-              : null
-          }
+          firstWaitlisted={data.nextWaitlisted?.id ?? null}
           filters={{ status, participation }}
         />
       ) : (

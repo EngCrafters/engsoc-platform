@@ -24,6 +24,8 @@ import {
   STATUS_LABELS,
   type FormResponse,
   type RegistrationStatus,
+  type ReviewDecision,
+  type WaitlistHead,
 } from "@/lib/forms/types";
 import { promoteAction, reviewAction } from "../../actions";
 
@@ -45,6 +47,61 @@ const STATUS_VARIANT: Record<
   withdrawn: "outline",
   superseded: "outline",
 };
+
+/** Promotes the head of the waitlist, after the organizer confirms having reached the person. */
+function usePromote(formId: string) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const promote = (registration: string, name: string) => {
+    if (
+      !window.confirm(
+        `Promote ${name} from the waitlist? Confirm you have reached them first.`
+      )
+    )
+      return;
+    start(async () => {
+      const result = await promoteAction(formId, registration);
+      if (!result.ok) return void toast.error(result.message);
+      toast.success(result.message);
+      router.refresh();
+    });
+  };
+  return { busy, promote };
+}
+
+/** The first person on the waitlist, whatever page or filter the list shows (ADR 0047). */
+export function NextWaitlisted({
+  formId,
+  next,
+}: {
+  formId: string;
+  next: WaitlistHead;
+}) {
+  const { busy, promote } = usePromote(formId);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+      <span>
+        Next on the waitlist:{" "}
+        <Link
+          className="font-medium underline"
+          href={`/admin/forms/${formId}/responses/${next.id}`}
+        >
+          {next.name}
+        </Link>
+        , since {when(next.registeredAt)}.
+      </span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={() => promote(next.id, next.name)}
+      >
+        Promote
+      </Button>
+    </div>
+  );
+}
 
 export function ResponsesClient({
   formId,
@@ -69,7 +126,9 @@ export function ResponsesClient({
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [busy, start] = useTransition();
+  const [reviewing, start] = useTransition();
+  const { busy: promoting, promote } = usePromote(formId);
+  const busy = reviewing || promoting;
   const columns = (latest?.items ?? [])
     .filter((i) => isQuestion(i.type) && i.type !== "file")
     .slice(0, 3);
@@ -83,7 +142,7 @@ export function ResponsesClient({
       return n;
     });
 
-  function review(decision: "approve" | "reject") {
+  function review(decision: ReviewDecision) {
     const ids = [...selected];
     if (
       decision === "reject" &&
@@ -131,6 +190,15 @@ export function ResponsesClient({
                 onClick={() => review("reject")}
               >
                 Reject
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy || !selected.size}
+                onClick={() => review("complete")}
+              >
+                Mark completed
               </Button>
             </>
           ) : null}
@@ -240,6 +308,11 @@ export function ResponsesClient({
                         Attended
                       </Badge>
                     ) : null}
+                    {r.completedAt ? (
+                      <Badge variant="secondary" className="ms-1">
+                        Completed
+                      </Badge>
+                    ) : null}
                   </TableCell>
                   {showTeam ? (
                     <TableCell className="text-sm">
@@ -269,21 +342,7 @@ export function ResponsesClient({
                         size="sm"
                         variant="outline"
                         disabled={busy}
-                        onClick={() => {
-                          if (
-                            !window.confirm(
-                              `Promote ${r.name} from the waitlist? Confirm you have reached them first.`
-                            )
-                          )
-                            return;
-                          start(async () => {
-                            const result = await promoteAction(formId, r.id);
-                            if (!result.ok)
-                              return void toast.error(result.message);
-                            toast.success(result.message);
-                            router.refresh();
-                          });
-                        }}
+                        onClick={() => promote(r.id, r.name)}
                       >
                         Promote
                       </Button>

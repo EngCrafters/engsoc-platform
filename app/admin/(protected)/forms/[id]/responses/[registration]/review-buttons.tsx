@@ -7,15 +7,17 @@ import { Button } from "@/components/ui/button";
 import type { RegistrationStatus } from "@/lib/forms/types";
 import { promoteAction, reviewAction } from "../../../actions";
 
-/** Accept, reject or promote one response, as its status allows. */
+/** Accept, reject, promote or mark one response completed, as its status allows. */
 export function ReviewButtons({
   formId,
   registration,
   status,
+  completed,
 }: {
   formId: string;
   registration: string;
   status: RegistrationStatus;
+  completed: boolean;
 }) {
   const router = useRouter();
   const [busy, start] = useTransition();
@@ -70,6 +72,25 @@ export function ReviewButtons({
           }}
         >
           Promote from the waitlist
+        </Button>
+      ) : null}
+      {completed || status === "confirmed" ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            run(() =>
+              reviewAction(
+                formId,
+                [registration],
+                completed ? "uncomplete" : "complete"
+              )
+            )
+          }
+        >
+          {completed ? "Clear completed" : "Mark completed"}
         </Button>
       ) : null}
     </div>

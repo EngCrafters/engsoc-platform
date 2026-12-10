@@ -61,6 +61,12 @@ const MANAGER: PermissionKey[] = [
   "forms.export",
   "forms.review",
   "forms.templates",
+  // 0058 (ADR 0047): attendance, backfilled from registrations.view and registrations.manage.
+  "attendance.view",
+  "attendance.configure",
+  "attendance.scan",
+  "attendance.record",
+  "attendance.export",
 ];
 const SOCIETY_AFFAIRS: PermissionKey[] = [
   "membership.view",

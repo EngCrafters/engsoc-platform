@@ -248,7 +248,7 @@ export function adminBreadcrumbs(pathname: string): AdminBreadcrumb[] {
     ];
   const formPath = pathname.match(
     new RegExp(
-      `^/admin/forms/(${EVENT_ID})(?:/(build|responses|settings))?(/${EVENT_ID})?$`,
+      `^/admin/forms/(${EVENT_ID})(?:/(build|responses|attendance|communications|certificates|settings))?(/${EVENT_ID})?$`,
       "i"
     )
   );
@@ -259,6 +259,9 @@ export function adminBreadcrumbs(pathname: string): AdminBreadcrumb[] {
     const section = {
       build: "Build form",
       responses: "Responses",
+      attendance: "Attendance",
+      communications: "Communications",
+      certificates: "Certificates",
       settings: "Settings",
     }[formPath[2] ?? ""];
     trail.push(

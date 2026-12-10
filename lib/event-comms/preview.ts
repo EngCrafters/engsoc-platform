@@ -54,11 +54,14 @@ export async function renderCommPreview(
     customTextAr: spec.customTextAr?.trim() || null,
     context: {
       eventId: event.id,
+      formId: event.formId,
       eventName: event.title,
       eventDate: event.eventDate,
       eventLocation: event.location,
-      committeeName: event.committee,
-      committeeNameAr: event.committeeAr,
+      // A Society form has no committee: the dispatcher signs it as the Society too (0058).
+      committeeName: event.committee ?? "Engineering Society",
+      committeeNameAr:
+        event.committeeAr ?? (event.committee ? null : "الجماعة الهندسية"),
       registrationStatus: first?.status ?? "confirmed",
       ...(spec.kind === "date_changed" && previous?.previousEventDate
         ? { previousEventDate: previous.previousEventDate }

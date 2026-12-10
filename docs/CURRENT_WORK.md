@@ -1,6 +1,25 @@
 # Current work - handoff state
 
-**CURRENT — Universal registration forms, phase 1 (December 10, 2026, Muscat):** ADR 0046,
+**CURRENT — Registration forms, phase 2: attendance, communications and certificates (December 10,
+2026, Muscat):** ADR 0047, migration `0058_registration_form_engines` (after 0057). The three
+engines that act on registrations are keyed on the registration form; the event routines stay as
+wrappers over the event's form, so events keep their pages, data, API answers, emails and
+certificates. A form without an event has its own activity (start, end, location) and attendance
+switch, the same check-in (live QR, member passes, walk-ins, manual records, export, history), the
+same emails plus three review emails (off until turned on), and a certificate rule (disabled, manual,
+on acceptance, on attendance, on completion). Organizers mark responses completed; the waitlist's
+head can be promoted from any page; members see form registrations on their profile and check in at
+the website's `/forms/{id}/attendance`. Five `attendance.*` permissions, backfilled with the same
+scope from `registrations.view` and `.manage`. Tested locally: the full suite, the new database and
+unit tests, the browser journeys, type-check, lint, format, both builds, and a rollout rehearsal on
+an event that was live at schema 57. **0058 applied to staging on
+2026-12-10** with the owner's authorization (backup `staging-pre-0058-20261210-232410`; pre-flight,
+post-flight and a read-only smoke test passed; 13 events, 20 registrations, 6 sessions and 8
+certificates unchanged). Committed and pushed to `salim`; Core and the website are not deployed;
+production untouched. Rollout: `scripts/rollout/README.md` (0058). Handoff:
+`docs/development/cycle-registration-forms-phase2-handoff.md`.
+
+**Universal registration forms, phase 1 (December 10, 2026, Muscat):** ADR 0046,
 migrations `0056_registration_review_statuses` and `0057_registration_forms` (two transactions,
 after 0055). Registration forms own registrations: every existing event gets its form (published,
 version 1) and every registration is linked to it; new events get theirs from a trigger. Forms
@@ -20,7 +39,6 @@ staging on 2026-12-10** with the owner's authorization (backup `staging-pre-0056
 all pre-flight, post-flight and smoke checks passed; 13 events and 20 registrations unchanged).
 Committed and pushed to `salim`; Core and the website are not deployed; production untouched. Rollout: `scripts/rollout/README.md` (backup, pre-flight, 0056,
 post-flight, 0057, post-flight), then Core, then the website; each needs the owner's approval.
-Next: phase 2 (attendance, communications and certificates on forms) after the owner's review.
 Handoff: `docs/development/cycle-registration-form-builder-handoff.md`.
 
 **Media library on a private Vercel Blob store (December 9, 2026, Muscat):** ADR 0045,

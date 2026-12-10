@@ -87,7 +87,7 @@ describe("private attendance CSV", () => {
     expect(text).not.toContain("private-must-not-export");
     expect(state.list).toHaveBeenCalledWith(
       expect.any(String),
-      EVENT,
+      { kind: "event", id: EVENT },
       "all",
       "",
       0,
@@ -113,7 +113,7 @@ describe("private attendance CSV", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(state.list).toHaveBeenCalledWith(
       expect.any(String),
-      EVENT,
+      { kind: "event", id: EVENT },
       "walk_in",
       "",
       0,

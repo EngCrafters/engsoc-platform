@@ -6,19 +6,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 /**
  * Details, Communications (when the viewer may see them, ADR 0042) and Lifecycle for one event.
  * The panels stay mounted (the inactive ones are only hidden) so unsaved form edits survive a tab
- * switch.
+ * switch. `initial` opens Communications from a link (the event's registration form, ADR 0047).
  */
 export function EventDetailTabs({
   details,
   lifecycle,
   communications,
+  initial,
 }: {
   details: ReactNode;
   lifecycle: ReactNode;
   communications?: ReactNode;
+  initial?: "communications";
 }) {
   return (
-    <Tabs defaultValue="details" className="gap-6">
+    <Tabs
+      defaultValue={initial && communications ? initial : "details"}
+      className="gap-6"
+    >
       <TabsList variant="line">
         <TabsTrigger value="details">Details</TabsTrigger>
         {communications ? (

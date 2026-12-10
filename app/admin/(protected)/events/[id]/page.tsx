@@ -9,7 +9,11 @@ import { logServerError } from "@/lib/api/log";
 import { formForEvent } from "@/lib/forms/server";
 import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 import { emailConfiguration } from "@/lib/email/transport";
-import { commOverview, type CommOverview } from "@/lib/event-comms/server";
+import {
+  commOverview,
+  hasDueEmail,
+  type CommOverview,
+} from "@/lib/event-comms/server";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { EventDetailTabs } from "@/components/admin/event-detail-tabs";
 import { EventStatusBadge } from "@/components/admin/event-status-badge";
@@ -22,26 +26,7 @@ import { PermanentDeletionDialog } from "@/components/admin/permanent-deletion-d
 import {
   CommunicationsPanel,
   type SendingStatus,
-} from "./communications/panel";
-
-/** Something the email worker should act on now: waiting, or scheduled or due by now. */
-function hasDueEmail(overview: CommOverview) {
-  const now = Date.now();
-  return (
-    overview.history.some(
-      (r) =>
-        r.status === "queued" ||
-        r.status === "sending" ||
-        (r.status === "scheduled" &&
-          r.sendAfter !== null &&
-          Date.parse(r.sendAfter) <= now)
-    ) ||
-    overview.automatic.some((a) => a.counts.pending > 0) ||
-    overview.reminders.some(
-      (r) => r.enabled && !r.handled && Date.parse(r.dueAt) <= now
-    )
-  );
-}
+} from "@/components/admin/event-comms/panel";
 
 export default async function EventPage({
   params,
@@ -70,7 +55,10 @@ export default async function EventPage({
   let comms: CommOverview | null = null;
   if (can(manager, "events.comms_view", event.committeeId)) {
     try {
-      const result = await commOverview(manager.userId, event.id);
+      const result = await commOverview(manager.userId, {
+        kind: "event",
+        id: event.id,
+      });
       if (result.code === "SUCCESS") comms = result as unknown as CommOverview;
     } catch (error) {
       // The rest of the page works without it; the tab says it could not load.
@@ -129,6 +117,7 @@ export default async function EventPage({
         }
       />
       <EventDetailTabs
+        initial={search.tab === "communications" ? "communications" : undefined}
         details={
           <EventForm
             event={event}

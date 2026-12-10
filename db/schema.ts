@@ -84,6 +84,8 @@ export const privateSchema = pgSchema("private");
 // A missing row means closed. The secret never leaves the database: routines
 // derive each minute's check-in code from it, so every organizer screen shows
 // the same code; replacing the secret revokes all outstanding codes.
+// ADR 0047 (0058): the session belongs to a registration form; an event's to
+// its form. event_id is derived from the form by a trigger (null without one).
 // ADR 0032: the row also holds the event's attendance settings. mode is
 // registration_required (default) or open; opens_at schedules a session (at
 // most 30 days ahead, 12 hours long); paused_at pauses it. A closed session
@@ -91,8 +93,9 @@ export const privateSchema = pgSchema("private");
 export const eventCheckinSessions = privateSchema.table(
   "event_checkin_sessions",
   {
+    formId: uuid("form_id").primaryKey(), // private.registration_forms, cascade
     eventId: uuid("event_id")
-      .primaryKey()
+      .unique("event_checkin_sessions_event_key")
       .references(() => events.id),
     isOpen: boolean("is_open").notNull().default(false),
     closesAt: timestamp("closes_at", { withTimezone: true }),
@@ -396,6 +399,10 @@ export const registrations = pgTable(
     formVersion: integer("form_version").notNull(),
     reviewedBy: uuid("reviewed_by"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    // ADR 0047 (0058): the organizers' completion mark, set on a confirmed
+    // response (forms.review). It never changes or blocks a status.
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    completedBy: uuid("completed_by"),
     attendeeName: text("attendee_name").notNull(),
     attendeeEmail: text("attendee_email").notNull(),
     attendeePhone: text("attendee_phone"), // private guest phone; no public projection
@@ -421,6 +428,10 @@ export const registrations = pgTable(
     check(
       "registrations_checkin_method_check",
       sql`${table.checkinMethod} IS NULL OR ${table.checkinMethod} IN ('qr', 'manual', 'pass')`
+    ),
+    check(
+      "registrations_completed_by_check",
+      sql`${table.completedBy} IS NULL OR ${table.completedAt} IS NOT NULL`
     ),
     check(
       "registrations_walk_in_check",
