@@ -147,8 +147,8 @@ describe("image keys for the shared pipeline (0055, real restricted roles)", () 
         anon: false,
         authenticated: false,
       });
-    expect((await admin`SELECT private.core_schema_version() AS v`)[0].v).toBe(
-      55
-    );
+    expect(
+      (await admin`SELECT private.core_schema_version() AS v`)[0].v
+    ).toBeGreaterThanOrEqual(55);
   });
 });

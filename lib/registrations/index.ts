@@ -80,6 +80,8 @@ export async function registerForEvent(
         return { ok: false, error: "invalid_input" };
       case "PHONE_REQUIRED":
         return { ok: false, error: "phone_required" };
+      case "FORM_REQUIRED":
+        return { ok: false, error: "form_required" };
       default:
         return { ok: false, error: "server_error" };
     }

@@ -3,6 +3,8 @@ import { authenticate } from "@/lib/api/auth";
 import { corsHeaders, isAllowedOrigin } from "@/lib/api/cors";
 import { toEventDto } from "@/lib/api/dto";
 import { json, problem, requestIdFrom } from "@/lib/api/http";
+import { logServerError } from "@/lib/api/log";
+import { eventFormSummary } from "@/lib/forms/server";
 
 export const dynamic = "force-dynamic";
 
@@ -38,8 +40,24 @@ export async function GET(
     // Draft, archived and nonexistent are deliberately indistinguishable. A
     // 403 or a different message would confirm that a private event exists.
     if (!event) return problem("not-found", requestId, { headers: cors });
+    // ADR 0046: the event's registration form, and whether it needs more than name and
+    // email. Optional: without it the website keeps the plain registration, which the
+    // database refuses with form-required when the form asks for more.
+    let registrationForm: { id: string; custom: boolean } | undefined;
+    try {
+      const form = await eventFormSummary(eventId.toLowerCase());
+      if (form.code === "SUCCESS" && typeof form.formId === "string")
+        registrationForm = { id: form.formId, custom: form.custom === true };
+    } catch (error) {
+      logServerError("event_form_summary_failed", error, requestId);
+    }
     return json(
-      { data: toEventDto(event) },
+      {
+        data: {
+          ...toEventDto(event),
+          ...(registrationForm ? { registrationForm } : {}),
+        },
+      },
       {
         requestId,
         cacheControl: CACHE,

@@ -6,6 +6,7 @@ import { can } from "@/lib/auth/permissions";
 import { getAdminEvent } from "@/lib/admin-events/server";
 import { getEventLifecycleStatus } from "@/lib/admin-events/status";
 import { logServerError } from "@/lib/api/log";
+import { formForEvent } from "@/lib/forms/server";
 import { scheduleEmailDispatch } from "@/lib/email/dispatch";
 import { emailConfiguration } from "@/lib/email/transport";
 import { commOverview, type CommOverview } from "@/lib/event-comms/server";
@@ -76,6 +77,16 @@ export default async function EventPage({
       logServerError("event_comm_overview_failed", error);
     }
   }
+  // The event's registration form (ADR 0046), for whoever may see forms in this committee.
+  let formId: string | null = null;
+  if (can(manager, "forms.view", event.committeeId)) {
+    try {
+      const found = await formForEvent(manager.userId, event.id);
+      if (found.code === "SUCCESS" && found.id) formId = found.id;
+    } catch (error) {
+      logServerError("event_form_lookup_failed", error);
+    }
+  }
   // Waiting and due event emails are sent after this page renders, as well as by the email worker.
   if (comms && sending.on && hasDueEmail(comms)) scheduleEmailDispatch();
   return (
@@ -95,6 +106,11 @@ export default async function EventPage({
         }
         actions={
           <div className="flex flex-wrap gap-2">
+            {formId ? (
+              <Button asChild variant="outline">
+                <Link href={`/admin/forms/${formId}`}>Registration form</Link>
+              </Button>
+            ) : null}
             <Button asChild variant="outline">
               <Link href={`/admin/events/${event.id}/attendance`}>
                 Attendance &amp; QR

@@ -23,6 +23,7 @@ the web copies publicly because mail clients load them
 | Event covers                       | `SUPABASE_S3_EVENT_BUCKET`        | `event-covers/<uuid>.webp`, with `<uuid>.card.webp` and `<uuid>.thumb.webp` (ADR 0044); `<uuid>.(jpg\|png)` before 0055   | Dashboard `saveEventAction`                                                                                       | `GET /v1/events/{id}/image` (public events); `GET /admin/events/{id}/image`; both take `?size=card` or `?size=thumb`         |
 | Certificate backgrounds (ADR 0033) | `SUPABASE_S3_EVENT_BUCKET`        | `certificate-backgrounds/<uuid>.(png\|jpg)`                                                                               | Nothing since 0053 (previously the studio's background upload); new backgrounds come from the media library       | `GET /admin/certificates/backgrounds?key=` (studio); read server-side when a PDF or preview is rendered                      |
 | Email template images (ADR 0041)   | `SUPABASE_S3_EVENT_BUCKET`        | `email-images/<uuid>.(png\|jpg)`                                                                                          | Nothing since 0053 (previously the Template Studio's upload); listed in the media library with storage `supabase` | `GET /v1/email/images/{id}` (**public**: recipients' mail clients load it; only images registered in `private.email_images`) |
+| Registration form files (ADR 0046) | `SUPABASE_S3_EVENT_BUCKET`        | `form-uploads/<uuid>.(pdf\|jpg\|png)`, PDF, JPEG or PNG up to 4 MB, checked by content                                    | `POST /v1/forms/{id}/uploads` (`form_upload_begin`, stored, then `form_upload_ready`)                             | `/admin/forms/files/[upload]` for holders of `forms.responses` (`form_upload_file`); never public                            |
 | Project images                     | `SUPABASE_S3_PROJECT_BUCKET`      | `project-images/<uuid>.webp`, with `<uuid>.card.webp` and `<uuid>.thumb.webp` (ADR 0044); `<uuid>.(jpg\|png)` before 0055 | `POST /v1/me/projects/{id}/media`                                                                                 | `GET /v1/projects/{id}/media/{media}`; `GET /admin/projects/{id}/media/{media}`; both take `?size=card` or `?size=thumb`     |
 | Member photos                      | `SUPABASE_S3_MEMBER_PHOTO_BUCKET` | `member-photos/<uuid>.webp` (ADR 0044); `<uuid>.jpg` before 0055                                                          | `PUT /v1/me/profile/photo`                                                                                        | `GET /v1/me/profile/photo` (owner only); `GET /v1/leadership/{memberId}/photo` (current leaders)                             |
 
@@ -162,7 +163,11 @@ Files are never deleted in a way that could leave the database pointing at a mis
     only once Technical sets a period; until then, evidence is kept after the decision;
   - a member's evidence removed with their record or account (ADR 0024);
   - a permanent deletion of an event, project or member (0032; `reason = 'record_deleted'`, with
-    the bucket passed in by the server).
+    the bucket passed in by the server);
+  - a registration form file whose row is deleted (trigger `registration_uploads_removed`, 0057):
+    an upload never attached to a registration is removed by the next `form_upload_begin` after an
+    hour (still uploading) or a day (ready) (`upload_abandoned`), and an attached one goes with
+    its registration, for example when an account is erased (`record_deleted`).
 - **Draining the queue.** `processMembershipStorageDeletions()` claims items
   (`claim_membership_storage_deletions`), deletes each object with the S3 credentials and the
   queued bucket name, and marks it done (`complete_membership_storage_deletion`). A failure leaves

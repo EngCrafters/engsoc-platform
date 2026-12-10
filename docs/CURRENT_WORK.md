@@ -1,6 +1,29 @@
 # Current work - handoff state
 
-**CURRENT — Media library on a private Vercel Blob store (December 9, 2026, Muscat):** ADR 0045,
+**CURRENT — Universal registration forms, phase 1 (December 10, 2026, Muscat):** ADR 0046,
+migrations `0056_registration_review_statuses` and `0057_registration_forms` (two transactions,
+after 0055). Registration forms own registrations: every existing event gets its form (published,
+version 1) and every registration is linked to it; new events get theirs from a trigger. Forms
+may also belong to a project or stand alone. The dashboard (`/admin/forms`) has the builder
+(twelve question types, sections, descriptions, page breaks, conditions, bilingual labels,
+desktop and mobile preview), versions, settings (dates, capacity, acceptance, audience, teams,
+editing and withdrawing, confirmation), responses with review, waitlist promotion and CSV/Excel
+export, and a template library with eight starters; eight `forms.*` permissions backfilled from
+the events and registrations ones. One engine (`form_register_core`); `register_event_guest` and
+`register_event_member` are its wrappers and answer `FORM_REQUIRED` when the form asks more. The
+website renders forms (`/forms/{id}`, embedded on event pages, listed on project pages) in
+English and Arabic, with conditions, pages, files, teams, waitlists, member sign-in, editing and
+withdrawing. Tested locally: unit, database (`tests/db/registration-forms.test.ts`), the full
+suite, both browser journeys (`tests/profile-flow/registration-forms.spec.ts`), the existing event
+flow, type-check, lint, format and both production builds. **0056 and 0057 applied to
+staging on 2026-12-10** with the owner's authorization (backup `staging-pre-0056-20261210-201908`;
+all pre-flight, post-flight and smoke checks passed; 13 events and 20 registrations unchanged).
+Committed and pushed to `salim`; Core and the website are not deployed; production untouched. Rollout: `scripts/rollout/README.md` (backup, pre-flight, 0056,
+post-flight, 0057, post-flight), then Core, then the website; each needs the owner's approval.
+Next: phase 2 (attendance, communications and certificates on forms) after the owner's review.
+Handoff: `docs/development/cycle-registration-form-builder-handoff.md`.
+
+**Media library on a private Vercel Blob store (December 9, 2026, Muscat):** ADR 0045,
 migration `0054_media_private_storage` (requires 0053; independent of the image pipeline). In
 production every Storage & media upload failed with `media_upload_failed { MediaStorageError,
 bad_request }`: the connected Blob store is private and Core uploaded with `access: public`; the

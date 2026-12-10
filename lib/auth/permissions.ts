@@ -79,6 +79,15 @@ export const PERMISSION_KEYS = [
   "media.edit",
   "media.delete",
   "media.settings",
+  // ADR 0046: registration forms.
+  "forms.view",
+  "forms.create",
+  "forms.edit",
+  "forms.publish",
+  "forms.responses",
+  "forms.export",
+  "forms.review",
+  "forms.templates",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -248,6 +257,7 @@ export const PERMISSION_AREAS = [
   ["statistics", "Public statistics"],
   ["event_communications", "Event communications"],
   ["media", "Storage and media"],
+  ["forms", "Registration forms"],
 ] as const;
 
 /** The catalog's labels (migration 0035); a database test keeps them identical. */
@@ -389,6 +399,14 @@ export const PERMISSION_INFO: Record<
   "media.edit": { area: "media", label: "Edit media details" },
   "media.delete": { area: "media", label: "Delete media" },
   "media.settings": { area: "media", label: "Storage settings" },
+  "forms.view": { area: "forms", label: "View registration forms" },
+  "forms.create": { area: "forms", label: "Create registration forms" },
+  "forms.edit": { area: "forms", label: "Edit registration forms" },
+  "forms.publish": { area: "forms", label: "Publish registration forms" },
+  "forms.responses": { area: "forms", label: "View responses" },
+  "forms.export": { area: "forms", label: "Export responses" },
+  "forms.review": { area: "forms", label: "Review responses" },
+  "forms.templates": { area: "forms", label: "Manage registration templates" },
 };
 
 /** What the account page shows: plain data, safe to pass to client components. */

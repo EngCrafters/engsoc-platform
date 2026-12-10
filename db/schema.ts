@@ -51,6 +51,10 @@ export const registrationStatus = pgEnum("registration_status", [
   "confirmed",
   "waitlisted",
   "superseded",
+  // ADR 0046 (0056): awaiting review (no seat), declined, and withdrawn by the member.
+  "pending",
+  "rejected",
+  "withdrawn",
 ]);
 export const administrativeAccessLevel = pgEnum("administrative_access_level", [
   "COMMITTEE_MANAGER",
@@ -382,9 +386,16 @@ export const registrations = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     memberId: uuid("member_id").references(() => members.id),
-    eventId: uuid("event_id")
-      .notNull()
-      .references(() => events.id),
+    // ADR 0046 (0057): set exactly for a registration of an event's form; a
+    // standalone or project form's registrations have none.
+    eventId: uuid("event_id").references(() => events.id),
+    // ADR 0046: the registration form (private.registration_forms) and the
+    // published version whose questions this registration answered. Answers,
+    // teams and files live in private tables, read through routines.
+    formId: uuid("form_id").notNull(),
+    formVersion: integer("form_version").notNull(),
+    reviewedBy: uuid("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     attendeeName: text("attendee_name").notNull(),
     attendeeEmail: text("attendee_email").notNull(),
     attendeePhone: text("attendee_phone"), // private guest phone; no public projection
@@ -427,6 +438,20 @@ export const registrations = pgTable(
       .where(
         sql`${table.memberId} IS NOT NULL AND ${table.status} IN ('confirmed','waitlisted')`
       ),
+    uniqueIndex("registrations_active_form_email_idx")
+      .on(table.formId, table.attendeeEmail)
+      .where(sql`${table.status} IN ('pending','confirmed','waitlisted')`),
+    uniqueIndex("registrations_active_form_member_idx")
+      .on(table.formId, table.memberId)
+      .where(
+        sql`${table.memberId} IS NOT NULL AND ${table.status} IN ('pending','confirmed','waitlisted')`
+      ),
+    index("registrations_form_order_idx").on(
+      table.formId,
+      table.status,
+      table.registeredAt,
+      table.id
+    ),
     index("registrations_event_status_fifo_idx").on(
       table.eventId,
       table.status,

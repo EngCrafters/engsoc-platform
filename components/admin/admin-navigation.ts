@@ -3,6 +3,7 @@ import {
   Building2,
   CalendarDays,
   CalendarPlus,
+  ClipboardList,
   ChartColumn,
   CircleUserRound,
   Crown,
@@ -27,6 +28,8 @@ export const adminNavigation = {
   workspace: [
     { href: "/admin/events", label: "Events", icon: CalendarDays },
     { href: "/admin/events/new", label: "Create event", icon: CalendarPlus },
+    // ADR 0046: registration forms and their template library.
+    { href: "/admin/forms", label: "Registration forms", icon: ClipboardList },
   ],
   projects: [
     {
@@ -94,7 +97,8 @@ export function isAdminNavActive(pathname: string, href: string) {
     href === "/admin/administration/members" ||
     href === "/admin/administration/permissions" ||
     href === "/admin/communications/email" ||
-    href === "/admin/certificates"
+    href === "/admin/certificates" ||
+    href === "/admin/forms"
   )
     return pathname === href || pathname.startsWith(`${href}/`);
   if (href === "/admin/projects")
@@ -230,6 +234,50 @@ export function adminBreadcrumbs(pathname: string): AdminBreadcrumb[] {
       });
     return trail;
   }
+  if (pathname === "/admin/forms") return [{ label: "Registration forms" }];
+  if (pathname === "/admin/forms/templates")
+    return [
+      { label: "Registration forms", href: "/admin/forms" },
+      { label: "Templates" },
+    ];
+  if (pathname.startsWith("/admin/forms/templates/"))
+    return [
+      { label: "Registration forms", href: "/admin/forms" },
+      { label: "Templates", href: "/admin/forms/templates" },
+      { label: "Template" },
+    ];
+  const formPath = pathname.match(
+    new RegExp(
+      `^/admin/forms/(${EVENT_ID})(?:/(build|responses|settings))?(/${EVENT_ID})?$`,
+      "i"
+    )
+  );
+  if (formPath) {
+    const trail: AdminBreadcrumb[] = [
+      { label: "Registration forms", href: "/admin/forms" },
+    ];
+    const section = {
+      build: "Build form",
+      responses: "Responses",
+      settings: "Settings",
+    }[formPath[2] ?? ""];
+    trail.push(
+      section
+        ? { label: "Form", href: `/admin/forms/${formPath[1]}` }
+        : { label: "Form" }
+    );
+    if (section)
+      trail.push(
+        formPath[3]
+          ? {
+              label: section,
+              href: `/admin/forms/${formPath[1]}/${formPath[2]}`,
+            }
+          : { label: section }
+      );
+    if (formPath[3]) trail.push({ label: "Response" });
+    return trail;
+  }
   if (pathname === "/admin/account") return [{ label: "Account" }];
   if (pathname === "/admin/statistics")
     return [{ label: "Statistics Management" }];
@@ -267,6 +315,7 @@ export type DashboardNav = {
 const NAV_PERMISSION: Record<string, PermissionKey[]> = {
   "/admin/events": ["events.view"],
   "/admin/events/new": ["events.create"],
+  "/admin/forms": ["forms.view", "forms.create", "forms.templates"],
   "/admin/projects": ["projects.view"],
   "/admin/membership": ["membership.view"],
   "/admin/membership/verifications": ["squ.view", "settings.verification"],

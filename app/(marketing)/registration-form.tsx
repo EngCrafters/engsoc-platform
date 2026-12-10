@@ -31,6 +31,8 @@ const ERROR_MESSAGES: Record<RegisterForEventError, string> = {
   invalid_ip: "We couldn't verify this request. Try again.",
   invalid_input: "Check the form and try again.",
   phone_required: "This event requires an international phone number.",
+  form_required:
+    "This event has its own registration form. Register on the Engineering Society website.",
   server_error:
     "We couldn't confirm the result. Try again; retrying won't create another entry.",
   registration_available:

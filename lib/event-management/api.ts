@@ -75,6 +75,8 @@ export function memberResult(
                   "REGISTRATION_CLOSED",
                   "REGISTRATION_AVAILABLE",
                   "ALREADY_PENDING",
+                  // ADR 0046: the event's form needs more than a member's profile.
+                  "FORM_REQUIRED",
                   "UNCHANGED",
                   "CONFLICT",
                   // ADR 0025: verification and leadership requests.
@@ -97,6 +99,7 @@ export function memberResult(
     EVENT_FULL: "event-full",
     REGISTRATION_CLOSED: "registration-closed",
     REGISTRATION_AVAILABLE: "registration-available",
+    FORM_REQUIRED: "form-required",
   };
   return problem(code, requestId, {
     headers:

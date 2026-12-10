@@ -38,6 +38,15 @@ export const REGISTRATION_CONFLICT_REASONS = [
   "event-full",
   "registration-closed",
   "registration-available",
+  // ADR 0046: registration forms.
+  "form-required",
+  "already-pending",
+  "already-in-team",
+  "waitlist-unavailable",
+  "not-open",
+  "members-only",
+  "edit-not-allowed",
+  "withdraw-not-allowed",
 ] as const;
 export type RegistrationConflictReason =
   (typeof REGISTRATION_CONFLICT_REASONS)[number];

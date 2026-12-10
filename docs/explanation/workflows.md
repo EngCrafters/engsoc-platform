@@ -393,6 +393,48 @@ returns `APPROVAL_REQUIRED`.
   bounded (10,000 rows or 10 MiB) and refused if counts change mid-export. It is audited as
   `registrations.exported` with a bounded snapshot.
 
+### Registration forms (0056, 0057, ADR 0046)
+
+Every registration belongs to a registration form. Each event has exactly one, created and
+published with the event; a form may instead belong to a project or stand alone. The event rules
+above still apply to an event's form (its capacity, phone and closing time come from the event).
+
+```mermaid
+flowchart LR
+  A[Organizer: new form, blank or from a template] --> B[Builder: questions, conditions, pages]
+  B --> C[Settings: dates, capacity, acceptance, audience, teams]
+  C --> D[Publish: version n]
+  D --> E[Website /forms/id: guest or member registers]
+  E -->|automatic, seats left| F[confirmed]
+  E -->|automatic, full, waitlist on| G[waitlisted]
+  E -->|manual| H[pending]
+  H -->|accept| F
+  H -->|accept, full| G
+  H -->|reject| I[rejected]
+  G -->|promote| F
+  F -->|member withdraws| J[withdrawn]
+```
+
+- **Versions.** Publishing freezes the structure as a new version; registrations answer the
+  version they were made with, and their answers stay readable after later changes. The export
+  has one column per question across versions, under its latest label.
+- **Answers.** Only visible questions are kept (a condition on an earlier choice, yes/no or
+  `$participation`; a section's condition hides everything up to the next section); empty
+  answers count as unanswered; every visible required question needs one.
+- **Teams.** The registrant leads; teammates are named with their email, linked to members by
+  email, and must be members when the form says so. Nobody is in two active registrations of one
+  form, as registrant or teammate.
+- **Review.** `manual` forms hold registrations as `pending`, which takes no seat. Accepting
+  seats them, or waitlists them when the form is full; rejecting records the reviewer. Promotion
+  from the waitlist is first in, first out (or a chosen response).
+- **Members** register from their profile, see their registration on the form's page, edit their
+  answers while the form allows it and is open, and withdraw while it allows it and the event
+  hasn't started.
+- **Files** are uploaded before sending (PDF, JPEG, PNG, at most 4 MB), attached by the
+  registration, and removed with it ([Storage](../reference/storage.md)).
+- **Not yet (ADR 0046, phase 2):** attendance, event communications and certificates still work
+  on event registrations; standalone and project forms have no check-in, emails or certificates.
+
 ### Attendance
 
 ADRs 0020, 0022 and [0032](../adr/0032-smart-qr-attendance.md); routines in migration 0041.

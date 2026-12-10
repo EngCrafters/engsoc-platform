@@ -57,6 +57,8 @@ against production** without explicit owner approval.
 | 0053      | The shared media library (assets, settings, deletion queue; email images moved in), recipient selection, certificate email delivery state and `certificates.email_send`, five `media.*` permissions (ADR 0043); applied to staging on 2026-12-05                                                                                                             |
 | 0054      | The media library on a private Vercel Blob store: private Blob URLs accepted, delivery paths handed out instead of storage URLs, `media_file` for Core's media routes (ADR 0045); applied to staging on 2026-12-09                                                                                                                                           |
 | 0055      | The image pipeline: event cover, project image, member photo and deletion-queue keys may end in `.webp`; the four routines that check them redefined with only the pattern widened (ADR 0044); applied to staging on 2026-12-09 after 0054                                                                                                                   |
+| 0056      | Registration statuses `pending`, `rejected` and `withdrawn` (ADR 0046); a separate transaction before 0057; applied to staging on 2026-12-10                                                                                                                                                                                                                 |
+| 0057      | Registration forms: forms owning registrations (every event's form backfilled), versions, answers, teams, file answers, templates (eight starters), eight `forms.*` permissions, one registration engine behind the event routines (ADR 0046); applied to staging on 2026-12-10 after 0056                                                                   |
 
 ## Commands in the repository
 
@@ -93,11 +95,11 @@ Hosted databases therefore track applied migrations in `supabase_migrations.sche
 
 ## What is applied where
 
-| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local tests | Every run replays 0000–0055                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
-| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, **0045 on 2026-11-29**, **0046, 0047 and 0048 on 2026-11-30**, **0049 on 2026-12-01**, **0050 on 2026-12-03**, **0051 on 2026-12-04**, **0052 and 0053 on 2026-12-05**, **0054 and 0055 on 2026-12-09**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
-| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                                                                                                                                                                                                                           | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
+| Environment | Recorded in the repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Read-only observation (2026-10-24)                                                                                                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local tests | Every run replays 0000–0057                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | The disposable replay database used for these docs reports version 32                                                                                                                                                                        |
+| Staging     | 0032 applied on 2026-10-22; **0033 and 0034 on 2026-11-20**, **0035 and 0036 on 2026-11-22**, **0037 on 2026-11-22**, **0038 and 0039 on 2026-11-23**, **0040 on 2026-11-24**, **0041 and 0042 on 2026-11-28**, **0043 and 0044 on 2026-11-29**, **0045 on 2026-11-29**, **0046, 0047 and 0048 on 2026-11-30**, **0049 on 2026-12-01**, **0050 on 2026-12-03**, **0051 on 2026-12-04**, **0052 and 0053 on 2026-12-05**, **0054 and 0055 on 2026-12-09**, **0056 and 0057 on 2026-12-10**, each with owner authorization (`CURRENT_WORK.md`, `development-cycle-2.md`, `permissions-and-email-centre.md`) | 2026-11-24: schema 40, history ends with `20261124140616 0040_permission_management_own_groups` after `20261123162325 0039_board_membership_settings`                                                                                        |
+| Production  | `CURRENT_WORK.md` records production at **0024** (2026-10-19) and says it "must reach schema 32 before the release gate lets this code deploy"                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `GET https://api.essqu.com/v1/health` → `ok`, meaning the database behind the production deployment is at schema **≥ 32**. Its client bundle references the project recorded as staging. **Unresolved**; see [Known gaps](../known-gaps.md). |
 
 Never assume production matches `main`. Check `GET /v1/health` on the deployment. With database
 access, `SELECT private.core_schema_version();` and the latest rows of
@@ -653,6 +655,71 @@ Restoring from a logical dump is the only rollback path for most migrations. Thi
   row, 4.4 s; post-flight 12 of 12; the 9 event covers, 5 project images and 3 member photos
   stored before it stay valid). The website and Core with the pipeline are not deployed;
   production is untouched.
+
+### Migration 0056 (registration review statuses)
+
+[ADR 0046](../adr/0046-registration-forms.md). Requires 0055.
+
+- **Changes:** `registration_status` gains `pending` (awaiting review, holds no seat),
+  `rejected` and `withdrawn`. `core_schema_version` becomes 56. Nothing else.
+- **Compatibility:** every existing reader filters `confirmed` or `waitlisted`, so the new values
+  are never counted as seats, attendees or recipients. The previous Core release keeps working.
+  PostgreSQL can't use a new enum value in the transaction that adds it, so 0056 is applied in its
+  own transaction before 0057.
+- **Rollout:** [`scripts/rollout/`](../../scripts/rollout/README.md): `backup.mjs` (schema 55),
+  `flight-0056-0057.mjs --stage pre-0056`, `apply-migration.mjs --migration
+0056_registration_review_statuses --from 55 --to 56`, `flight-0056-0057.mjs --stage post-0056`.
+- **Status:** replayed and tested locally (`tests/db/registration-forms.test.ts`, the database
+  suite), rehearsed with `scripts/rollout/` on a schema-55 replay, then **applied to staging on
+  2026-12-10** with the owner's authorization (backup `staging-pre-0056-20261210-201908`, 69
+  tables, 1,120 rows; pre-flight all checks passed; one transaction with its history row
+  `20261210162233`, 25.5 s; post-flight all checks passed, 13 events and 20 registrations
+  unchanged). Production is untouched.
+
+### Migration 0057 (registration forms)
+
+[ADR 0046](../adr/0046-registration-forms.md). Requires 0056.
+
+- **Changes:** eight `forms.*` permissions (area `forms`), backfilled from the events and
+  registrations permissions; new audit actions; tables `private.registration_forms`,
+  `registration_form_versions`, `registration_templates`, `registration_answers`,
+  `registration_teams`, `registration_team_members`, `registration_uploads` and
+  `form_upload_attempts` (RLS forced, no table grants); `public.registrations` gains `form_id`,
+  `form_version`, `reviewed_by` and `reviewed_at`, and `event_id` becomes nullable (still set
+  for every event registration). A form is created and published for every existing event, and
+  every existing registration is linked to it (version 1). Triggers create a new event's form,
+  keep its committee, default a registration's form and queue removed files for deletion. Eight
+  built-in templates. The engine `form_register_core` with `register_event_guest` and
+  `register_event_member` rewritten as its wrappers (same arguments and answers, plus
+  `FORM_REQUIRED`); the form, template, response, review, export, upload and member routines;
+  `project_public_forms`; `purge_member_data` also removes answers, teams and files. The storage
+  key check accepts `form-uploads/<uuid>.(pdf|jpg|png)`. A built-in self-check fails the
+  migration unless every event has one form, every registration a form version, the templates,
+  RLS, owners, `SECURITY DEFINER`, `search_path` and grants are as expected and the answer rules
+  hold on a known case. `core_schema_version` becomes 57.
+- **Compatibility:** existing registrations, attendance, certificates and emails keep their rows
+  and their event. The previous Core release keeps working with it (its event registration calls
+  keep their contract). This Core release needs it (schema 57). The website release with the
+  form pages may deploy before or after Core: without `registrationForm` in the event the event
+  pages keep the plain registration.
+- **Rollout:** after 0056, in a second transaction: `apply-migration.mjs --migration
+0057_registration_forms --from 56 --to 57`, then `flight-0056-0057.mjs --stage post-0057` (every
+  event with one form, every registration linked, eight templates and permissions, forced RLS, the
+  entry points' owners and grants, a public form read) and compare its event and registration
+  counts with the pre-flight's. No down migration: the way back is the backup.
+- **Status:** replayed and tested locally (`tests/db/registration-forms.test.ts`, 17 tests; the
+  database suite; the browser journeys in `tests/profile-flow/registration-forms.spec.ts`) and
+  rehearsed after 0056, then **applied to staging on 2026-12-10** with the owner's authorization.
+  The first attempt rolled back on the 15-second lock timeout (nothing applied): a failed first
+  backup attempt's read-only transaction, kept open by the session pooler (staging sets no
+  `idle_in_transaction_session_timeout`), held read locks on the tables. With the owner's approval
+  that session was confirmed stale (idle, no writes, read locks only) and ended; the rollout
+  scripts now set that timeout on their own transactions. Then: pre-flight at schema 56 all checks
+  passed; one transaction with its history row `20261210162936`, 9.8 s; post-flight all checks
+  passed (13 events, each with one form at version 1; the 20 registrations unchanged, 19
+  confirmed and 1 waitlisted, all linked); a read-only smoke test passed (public form reads, the
+  `forms.*` access equal to the event access it mirrors for every administrator and committee, an
+  event form and its registrations in the dashboard routines). Production is untouched.
 
 ## Adding a migration
 

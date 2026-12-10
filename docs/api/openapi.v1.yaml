@@ -1808,6 +1808,346 @@ paths:
             image/png: { schema: { type: string, format: binary } }
         "404": { description: No public event or cover. }
         "503": { description: Storage or database unavailable. }
+  /forms/{formId}:
+    parameters:
+      - {
+          name: formId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: getForm
+      tags: [Registration forms]
+      summary: A published registration form (ADR 0046)
+      description: Drafts, archived forms and forms of events that aren't public all return the same 404.
+      security: [{ clientKey: [] }]
+      responses:
+        "200":
+          description: The form
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PublicForm" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /forms/{formId}/registrations:
+    parameters:
+      - {
+          name: formId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: registerWithForm
+      tags: [Registration forms]
+      summary: Register as a guest through a form
+      description: |
+        Public endpoint, rate-limited per client address like event registration. Core checks
+        every answer against the published version; answers to hidden questions are dropped.
+        Do not retry automatically.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/FormSubmission"
+                - type: object
+                  required: [name, email]
+      responses:
+        "201": { $ref: "#/components/responses/FormRegistered" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          {
+            description: "A registration conflict; reason says which.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "413":
+          {
+            description: "Body exceeded 64 KiB.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "422":
+          {
+            description: "errors name the questions, team fields or identity fields and why.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    options:
+      operationId: formRegistrationPreflight
+      tags: [Registration forms]
+      security: []
+      summary: CORS preflight
+      responses: { "204": { description: Preflight response } }
+  /forms/{formId}/uploads:
+    parameters:
+      - {
+          name: formId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: uploadFormFile
+      tags: [Registration forms]
+      summary: Upload a file answer before registering
+      description: |
+        PDF, JPEG or PNG, checked by content, at most 4 MB, of a type the question accepts; 20
+        uploads per address or member per 10 minutes. A member's token is optional. The returned
+        uploadId is the question's answer.
+      security: [{}, { memberSession: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [questionId, file]
+              properties:
+                questionId: { type: string, pattern: "^q_[a-z0-9]{8,24}$" }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [uploadId, fileName, mediaType, byteSize]
+                    properties:
+                      uploadId: { type: string, format: uuid }
+                      fileName: { type: string }
+                      mediaType:
+                        {
+                          type: string,
+                          enum: [application/pdf, image/jpeg, image/png],
+                        }
+                      byteSize: { type: integer }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          {
+            description: "The form isn't taking registrations.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "413":
+          {
+            description: "The file is larger than 4 MB.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "422":
+          {
+            description: "errors[0] is {field: file, code: too_large|unsupported_type|required}.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /me/forms/{formId}/registrations:
+    parameters:
+      - {
+          name: formId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: registerOwnProfileWithForm
+      tags: [Registration forms]
+      summary: Register through a form with the member's profile
+      description: As the guest route without name, email or phone; members-only forms accept only this route.
+      security: [{ memberSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FormSubmission" }
+      responses:
+        "201": { $ref: "#/components/responses/FormRegistered" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          {
+            description: "A registration conflict; reason says which.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "422":
+          {
+            description: "Invalid answers, team or a required profile phone.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /me/forms/{formId}/registration:
+    parameters:
+      - {
+          name: formId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: getOwnFormRegistration
+      tags: [Registration forms]
+      summary: The member's own registration for a form
+      security: [{ memberSession: [] }]
+      responses:
+        "200":
+          description: The newest registration (an active one first), its answers, team and files, the version it answered, and what the member may do.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [registration, structure, canEdit, canWithdraw]
+                    properties:
+                      registration: { type: object }
+                      structure: { type: object }
+                      canEdit: { type: boolean }
+                      canWithdraw: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      operationId: editOwnFormRegistration
+      tags: [Registration forms]
+      summary: Edit the answers, while the form allows it and is open
+      security: [{ memberSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                participation: { type: string, enum: [individual, team] }
+                answers: { type: object }
+                team: { $ref: "#/components/schemas/FormTeam" }
+      responses:
+        "200": { description: "{ data: { status: updated } }" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          {
+            description: "edit-not-allowed or registration-closed.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "422":
+          {
+            description: "Invalid answers or team.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: withdrawOwnFormRegistration
+      tags: [Registration forms]
+      summary: Withdraw, while the form allows it and the event hasn't started
+      security: [{ memberSession: [] }]
+      responses:
+        "200": { description: "{ data: { status: withdrawn } }" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          {
+            description: "withdraw-not-allowed.",
+            content:
+              {
+                application/problem+json:
+                  { schema: { $ref: "#/components/schemas/Problem" } },
+              },
+          }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /projects/{projectId}/forms:
+    parameters:
+      - {
+          name: projectId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: getProjectForms
+      tags: [Registration forms]
+      summary: A published project's public forms, newest first
+      security: [{ clientKey: [] }]
+      responses:
+        "200":
+          description: The forms (possibly none)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, status, open, closesAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { $ref: "#/components/schemas/LocalizedText" }
+                        status: { type: string, enum: [published, closed] }
+                        open: { type: boolean }
+                        closesAt: { type: [string, "null"], format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
   securitySchemes:
     memberSession:
@@ -1829,6 +2169,122 @@ components:
       description: Correlation id, echoed from a valid caller value or generated.
       schema: { type: string }
   schemas:
+    LocalizedText:
+      type: object
+      properties:
+        en: { type: string }
+        ar: { type: string }
+    FormTeam:
+      type: object
+      additionalProperties: false
+      required: [name, members]
+      description: The registrant is the first member; members are the others.
+      properties:
+        name: { type: string, maxLength: 120 }
+        members:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, email]
+            properties:
+              name: { type: string, maxLength: 200 }
+              email: { type: string, format: email, maxLength: 254 }
+    FormSubmission:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 200, description: Guests only. }
+        email:
+          {
+            type: string,
+            format: email,
+            maxLength: 254,
+            description: Guests only.,
+          }
+        phone: { type: string, maxLength: 32, description: Guests only. }
+        intent:
+          { type: string, enum: [register, join_waitlist], default: register }
+        participation:
+          {
+            type: string,
+            enum: [individual, team],
+            description: Required when the form takes either.,
+          }
+        answers:
+          type: object
+          description: Question id → text, number, YYYY-MM-DD, option id, option ids, boolean, or an upload id.
+        team: { $ref: "#/components/schemas/FormTeam" }
+    PublicForm:
+      type: object
+      required:
+        [
+          id,
+          title,
+          description,
+          context,
+          status,
+          acceptance,
+          participation,
+          teamMin,
+          teamMax,
+          teamMembers,
+          audience,
+          allowEdit,
+          allowWithdraw,
+          confirmation,
+          state,
+          version,
+          structure,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        title: { $ref: "#/components/schemas/LocalizedText" }
+        description: { $ref: "#/components/schemas/LocalizedText" }
+        context:
+          type: object
+          description: "{kind: event, eventId, title, date, location}, {kind: project, projectId (null while unpublished), title}, or {kind: standalone}."
+          required: [kind]
+          properties:
+            kind: { type: string, enum: [event, project, standalone] }
+        status: { type: string, enum: [published, closed] }
+        acceptance: { type: string, enum: [automatic, manual] }
+        participation: { type: string, enum: [individual, team, either] }
+        teamMin: { type: [integer, "null"] }
+        teamMax: { type: [integer, "null"] }
+        teamMembers: { type: string, enum: [anyone, members] }
+        audience: { type: string, enum: [anyone, members] }
+        allowEdit: { type: boolean }
+        allowWithdraw: { type: boolean }
+        confirmation: { $ref: "#/components/schemas/LocalizedText" }
+        state:
+          type: object
+          required:
+            [
+              open,
+              reason,
+              full,
+              waitlistAvailable,
+              opensAt,
+              closesAt,
+              phoneMode,
+            ]
+          properties:
+            open: { type: boolean }
+            reason:
+              {
+                type: [string, "null"],
+                description: "closed, archived, event_unavailable, not_open or ended",
+              }
+            full: { type: boolean }
+            waitlistAvailable: { type: boolean }
+            opensAt: { type: [string, "null"], format: date-time }
+            closesAt: { type: [string, "null"], format: date-time }
+            phoneMode: { type: string, enum: [hidden, optional, required] }
+        version: { type: integer }
+        structure:
+          type: object
+          description: "{ items: [...] } with questions (short_text, long_text, email, phone, number, date, dropdown, single_choice, multiple_choice, yes_no, consent, file) and layout items (section, description, page_break); see lib/forms/structure.ts."
     ImageReport:
       type: object
       description: What an upload became (ADR 0044), in pixels and bytes.
@@ -2078,12 +2534,22 @@ components:
           type: string
           enum: [open, waitlist, closed]
           description: Derived by Core. Do not infer from anything else.
-          coverImageUrl:
-            type: [string, "null"]
-            description: Public image route relative to the Core origin, including its version query. Null without a cover.
-          phoneRequired:
-            type: boolean
-            default: false
+        coverImageUrl:
+          type: [string, "null"]
+          description: Public image route relative to the Core origin, including its version query. Null without a cover.
+        phoneRequired:
+          type: boolean
+          default: false
+        registrationForm:
+          type: object
+          description: |
+            Detail only (ADR 0046). The event's registration form; custom is true when it asks
+            more than name, email and phone, and then the website registers on the form's page.
+            Absent when the form can't be read.
+          required: [id, custom]
+          properties:
+            id: { type: string, format: uuid }
+            custom: { type: boolean }
     EventList:
       type: object
       additionalProperties: false
@@ -2123,13 +2589,21 @@ components:
         requestId: { type: string }
         reason:
           type: string
-          description: Optional conflict detail, present only with code conflict (409). Registration uses the first five; membership applications the last two. Unknown or absent reasons must use generic conflict handling.
+          description: Optional conflict detail, present only with code conflict (409). Event registration uses the first five and form-required; registration forms (ADR 0046) also the next eight; membership applications the last two. Unknown or absent reasons must use generic conflict handling.
           enum:
             - already-registered
             - already-waitlisted
             - event-full
             - registration-closed
             - registration-available
+            - form-required
+            - already-pending
+            - already-in-team
+            - waitlist-unavailable
+            - not-open
+            - members-only
+            - edit-not-allowed
+            - withdraw-not-allowed
             - already-applied
             - already-member
         errors:
@@ -2141,6 +2615,21 @@ components:
               field: { type: string }
               code: { type: string }
   responses:
+    FormRegistered:
+      description: Registration accepted (ADR 0046); pending when the form is reviewed by its organizers.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [status, registrationId]
+                properties:
+                  status:
+                    { type: string, enum: [confirmed, waitlisted, pending] }
+                  registrationId: { type: string, format: uuid }
     BadRequest:
       description: The request was malformed.
       content:
