@@ -43,7 +43,9 @@ export type RegisterForEventError =
   | "invalid_input"
   | "phone_required"
   | "server_error"
-  | "registration_available";
+  | "registration_available"
+  // ADR 0046: the event's form needs answers, a team, review or sign-in; send the form instead.
+  | "form_required";
 
 export type RegisterForEventSuccess =
   { ok: true; waitlisted?: false } | { ok: true; waitlisted: true };

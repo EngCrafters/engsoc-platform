@@ -393,6 +393,27 @@
       "when": 1796778000000,
       "tag": "0055_image_pipeline",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796781600000,
+      "tag": "0056_registration_review_statuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796785200000,
+      "tag": "0057_registration_forms",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796788800000,
+      "tag": "0058_registration_form_engines",
+      "breakpoints": true
     }
   ]
 }

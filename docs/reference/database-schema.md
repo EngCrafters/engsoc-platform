@@ -27,16 +27,16 @@ are in [Storage](storage.md).
 
 ## Enumerated types
 
-| Type                                    | Values                                               |
-| --------------------------------------- | ---------------------------------------------------- |
-| `public.administrative_access_level`    | `COMMITTEE_MANAGER`, `BOARD_ADMIN`, `TECHNICAL`      |
-| `public.event_status`                   | `draft`, `published`, `full`                         |
-| `public.registration_status`            | `confirmed`, `waitlisted`, `superseded`              |
-| `public.member_status`                  | `member`, `graduate`                                 |
-| `private.membership_application_status` | `pending_review`, `verified`, `approved`, `rejected` |
-| `public.archive_type`                   | `project`, `magazine`                                |
-| `public.archive_source`                 | `native`, `migrated`                                 |
-| `public.mentorship_status`              | `requested`, `confirmed`                             |
+| Type                                    | Values                                                                                       |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `public.administrative_access_level`    | `COMMITTEE_MANAGER`, `BOARD_ADMIN`, `TECHNICAL`                                              |
+| `public.event_status`                   | `draft`, `published`, `full`                                                                 |
+| `public.registration_status`            | `confirmed`, `waitlisted`, `superseded`; `pending`, `rejected`, `withdrawn` (0056, ADR 0046) |
+| `public.member_status`                  | `member`, `graduate`                                                                         |
+| `private.membership_application_status` | `pending_review`, `verified`, `approved`, `rejected`                                         |
+| `public.archive_type`                   | `project`, `magazine`                                                                        |
+| `public.archive_source`                 | `native`, `migrated`                                                                         |
+| `public.mentorship_status`              | `requested`, `confirmed`                                                                     |
 
 Other closed vocabularies are CHECK constraints on `text` columns: project status, change-request
 fields and status, approval policy, storage deletion reason, check-in method, revocation kind,
@@ -366,21 +366,27 @@ nothing.
 
 #### `public.registrations` (0000, with nullable `member_id` per ADR 0004; status and supersession 0003; phone 0028; check-in method 0030; walk-ins 0041)
 
-| Column           | Type                | Null | Default             |
-| ---------------- | ------------------- | ---- | ------------------- |
-| `id`             | uuid                | no   | `gen_random_uuid()` |
-| `member_id`      | uuid                | yes  |                     |
-| `event_id`       | uuid                | no   |                     |
-| `attendee_name`  | text                | no   |                     |
-| `attendee_email` | text                | no   |                     |
-| `attended`       | boolean             | no   | `false`             |
-| `checked_in_at`  | timestamptz         | yes  |                     |
-| `registered_at`  | timestamptz         | no   | `now()`             |
-| `status`         | registration_status | no   | `confirmed`         |
-| `superseded_by`  | uuid                | yes  |                     |
-| `attendee_phone` | text                | yes  |                     |
-| `checkin_method` | text                | yes  |                     |
-| `walk_in`        | boolean             | no   | `false`             |
+| Column           | Type                | Null           | Default             |
+| ---------------- | ------------------- | -------------- | ------------------- |
+| `id`             | uuid                | no             | `gen_random_uuid()` |
+| `member_id`      | uuid                | yes            |                     |
+| `event_id`       | uuid                | yes since 0057 |                     |
+| `attendee_name`  | text                | no             |                     |
+| `attendee_email` | text                | no             |                     |
+| `attended`       | boolean             | no             | `false`             |
+| `checked_in_at`  | timestamptz         | yes            |                     |
+| `registered_at`  | timestamptz         | no             | `now()`             |
+| `status`         | registration_status | no             | `confirmed`         |
+| `superseded_by`  | uuid                | yes            |                     |
+| `attendee_phone` | text                | yes            |                     |
+| `checkin_method` | text                | yes            |                     |
+| `walk_in`        | boolean             | no             | `false`             |
+| `form_id`        | uuid                | no (0057)      |                     |
+| `form_version`   | integer             | no (0057)      |                     |
+| `reviewed_by`    | uuid                | yes            |                     |
+| `reviewed_at`    | timestamptz         | yes            |                     |
+| `completed_at`   | timestamptz         | yes            |                     |
+| `completed_by`   | uuid                | yes            |                     |
 
 - **Attendee fields:** the email is stored lower-cased and trimmed, at most 254 characters; the
   name is 1–200 characters after trimming; the phone is in international format.
@@ -393,12 +399,22 @@ nothing.
   registration per `(event_id, attendee_email)`, and one per `(event_id, member_id)` when linked.
 - **Ordering:** the index `(event_id, status, registered_at, id)` serves FIFO waitlist order and
   paging.
+- **Forms** (0057, ADR 0046): every registration belongs to a registration form and names the
+  published version it answered (`(form_id, form_version)` references
+  `private.registration_form_versions`). `event_id` is set exactly when the form is an event's
+  (trigger `registrations_form_default` fills and checks it). One active registration per
+  `(form_id, attendee_email)` and per `(form_id, member_id)`, where active includes `pending`;
+  the index `(form_id, status, registered_at, id)` serves a form's order. `reviewed_by` and
+  `reviewed_at` record an organizer's accept or reject.
+- **Completion** (0058, ADR 0047): `completed_at` and `completed_by` are an organizer's mark on a
+  confirmed response. It neither changes the status nor blocks a later change of it.
 
-#### `private.event_checkin_sessions` (0028; per-minute codes 0030; settings 0041)
+#### `private.event_checkin_sessions` (0028; per-minute codes 0030; settings 0041; per form 0058)
 
 | Column        | Type        | Null | Default                 |
 | ------------- | ----------- | ---- | ----------------------- |
-| `event_id`    | uuid        | no   |                         |
+| `form_id`     | uuid        | no   |                         |
+| `event_id`    | uuid        | yes  |                         |
 | `is_open`     | boolean     | no   | `false`                 |
 | `closes_at`   | timestamptz | yes  |                         |
 | `code_secret` | text        | yes  |                         |
@@ -406,7 +422,8 @@ nothing.
 | `opens_at`    | timestamptz | yes  |                         |
 | `paused_at`   | timestamptz | yes  |                         |
 
-Primary key and foreign key `event_id`. An open session requires `closes_at` and a 64-hex
+Primary key and foreign key `form_id` (cascade); `event_id` is unique and derived from the form (NULL
+without an event, 0058). An open session requires `closes_at` and a 64-hex
 `code_secret`; `opens_at` is before `closes_at`; a closed session has no `opens_at` or
 `paused_at` and keeps its `mode` (`open` or `registration_required`). Codes are
 `sha256(secret || ':' || minute)` (`private.checkin_code`), so they are never stored.
@@ -644,6 +661,50 @@ Indexes for the audience filters: `members (category, institution_id)`, `members
 
 Both are owned by `uc02_routine_owner` with forced row-level security and no grants; only the
 routines below read or write them.
+
+### Registration forms (0056, 0057, ADR 0046)
+
+Applied to staging on 2026-12-10; not applied to production. Every table below is owned by `uc02_routine_owner` with
+forced row-level security, a `routine_owner` policy only and no grants: the runtime reaches them
+through routines ([Database security](database-security.md)).
+
+| Object                                                    | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `private.registration_forms`                              | One form: `committee_id` (the owner; NULL is the Society), `event_id` (unique: every event has exactly one form, created by the trigger `events_registration_form` and kept on the event's committee by `events_registration_form_committee`), `project_id` (not with an event), `status` (`draft`, `published`, `closed`, `archived`; an event's form is `published` or `closed`), `title_en`/`title_ar` (≤ 200; an event's form may leave them empty and use the event's title), `description_*` (≤ 5000), `opens_at` before `closes_at`, `capacity` (1–100,000; NULL for an event's form, which uses the event's), `waitlist`, `acceptance` (`automatic`, `manual`), `participation` (`individual`, `team`, `either`) with `team_min`/`team_max` (2–50, counting the registrant), `team_members` (`anyone`, `members`), `audience` (`anyone`, `members`), `phone_mode` (`hidden`, `optional`, `required`; NULL exactly for an event's form, which uses the event's `phone_required`), `allow_edit`, `allow_withdraw`, `confirmation_*` (≤ 2000), `draft` (the working structure, valid by `form_structure_valid`), `revision` (optimistic saves), `published_version` (set once published, kept when archived) |
+| `private.registration_form_versions`                      | The published versions `(form_id, version)` with their `structure`, `published_by`, `published_at`. Never updated; registrations keep answering the version they were made with                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `private.registration_templates`                          | The library: `committee_id` (NULL: the Society), `name` (1–120), `description` (≤ 500), `category` (`general`, `workshop`, `competition`, `conference`, `training`, `volunteering`, `recruitment`, `project`, `other`), `status` (`draft`, `published`, `archived`), `structure`, `settings` (the behaviour settings, `form_template_settings_valid`), `built_in` (the eight Society starters), `revision`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `private.registration_answers`                            | One row per answered question: `(registration_id, question_id)`, `value` as JSON (`string`, `number`, `boolean` or `array`, ≤ 12,000 bytes). Answers to hidden questions are never stored                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `private.registration_teams`, `registration_team_members` | A team entry's `name` (1–120) and its other members by `position` (1–49): `name`, lower-cased `email` (unique per team), `member_id` when the email is a Society member's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `private.registration_uploads`                            | File answers: `form_id`, `question_id`, `registration_id` once attached, `status` (`uploading`, `ready`), `storage_bucket`, `storage_key` (`form-uploads/<uuid>.(pdf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | jpg | png)`), `media_type`, `byte_size`(≤ 4 MB),`sha256`, `file_name`. Deleting a row queues its object (trigger `registration_uploads_removed`) |
+| `private.form_upload_attempts`                            | The upload rate limit: 20 per address or member per 10 minutes; rows kept an hour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Permissions                                               | Area `forms`: `forms.view`, `.create`, `.edit`, `.publish`, `.responses`, `.export`, `.review`, `.templates` (sort 150–157, scopable), backfilled from the events and registrations permissions ([Roles and permissions](roles-and-permissions.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Audit                                                     | `form.created`, `form.saved`, `form.published`, `form.status_changed`, `form.duplicated`, `form.deleted`, `form.template_saved`, `form.template_status_changed`, `form.responses_exported`, `registration.submitted`, `registration.approved`, `registration.rejected`, `registration.withdrawn`, `registration.answers_edited`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+The structure JSON is `{ "items": [...] }`: questions (`short_text`, `long_text`, `email`,
+`phone`, `number`, `date`, `dropdown`, `single_choice`, `multiple_choice`, `yes_no`, `consent`,
+`file`) and layout items (`section`, `description`, `page_break`), at most 150 items and 100
+questions, ids `q_…` and option ids `o_…`, at most one condition per item on an earlier choice or
+yes/no question or on `$participation`; a section's condition hides everything up to the next
+section ([`lib/forms/structure.ts`](../../lib/forms/structure.ts) is the TypeScript copy).
+
+### Registration form engines (0058, ADR 0047)
+
+Applied to staging on 2026-12-10; not applied to production. Attendance, communications and certificates are keyed on the
+registration form. Table names are historical. `event_id` stays where it was, derived: the trigger
+`form_context_event` fills it from the form (and the form from the event for a caller that gives only
+the event) and refuses any other value (`23514`).
+
+| Object                                                         | Change                                                                                                                                                                                                                                                        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `private.registration_forms`                                   | `activity_starts_at`, `activity_ends_at` (not before the start), `activity_location` (≤ 200), `attendance_enabled`. An event's form leaves the first three NULL and always takes attendance. `form_activity(form)` answers when, where and the title for both |
+| `private.event_checkin_sessions`, `certificate_event_settings` | Primary key `form_id` (one row per form); `event_id` nullable and unique                                                                                                                                                                                      |
+| `private.event_comm_settings`                                  | Primary key `(form_id, kind)`; kinds also `submission_received`, `accepted`, `rejected`; recipients also `all`, `pending`, `rejected`                                                                                                                         |
+| `private.event_reminder_rules`, `email_campaigns`              | `form_id` (cascade); a campaign has a form exactly when it has an `event_kind` and an `origin`                                                                                                                                                                |
+| `private.certificate_event_settings`                           | `rule` (`disabled`, `manual`, `on_acceptance`, `on_attendance`, `on_completion`); `enabled` only with an automatic rule; a template unless disabled                                                                                                           |
+| `private.certificate_batches`, `issued_certificates`           | `form_id`; batch kind `form`. Certificates of a form without an event use the key `form:<form>:<role>:<person>`; an event's keep `event:…`                                                                                                                    |
+| Email templates                                                | Three published Society templates, `0e000000-0000-4000-8000-000000000113` to `…115`                                                                                                                                                                           |
+| Permissions                                                    | Area `attendance`: `attendance.view`, `.configure`, `.scan`, `.record`, `.export` (sort 160–164, scopable)                                                                                                                                                    |
+| Audit                                                          | `registration.completed`, `registration.uncompleted`; rows about a form carry `changes.formId` (index for attendance history)                                                                                                                                 |
 
 ### Media library, recipient selection, certificate email delivery (0053, ADR 0043)
 

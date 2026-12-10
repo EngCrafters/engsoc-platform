@@ -8,14 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  previewCommAction,
-  type PreviewState,
-} from "@/app/admin/(protected)/events/[id]/communications/actions";
+import { previewCommAction, type PreviewState } from "./actions";
 import { FIELDS } from "@/lib/email/design";
 import {
   GROUP_LABELS,
   RECIPIENT_GROUPS,
+  type CommScope,
   type DefaultGroup,
   type EventCommKind,
   type RecipientGroup,
@@ -147,7 +145,13 @@ export function ComposerFields({
           }
         >
           {RECIPIENT_GROUPS.filter(
-            (g) => allowSelected || g !== "selected"
+            (g) =>
+              (allowSelected || g !== "selected") &&
+              // The review groups (ADR 0047) only where someone awaits or failed review.
+              (g === value.recipients ||
+                !["all", "pending", "rejected"].includes(g) ||
+                ((groups.pending ?? 0) + (groups.rejected ?? 0) > 0 &&
+                  (g === "all" || (groups[g as DefaultGroup] ?? 0) > 0)))
           ).map((g) => (
             <option key={g} value={g}>
               {GROUP_LABELS[g]}
@@ -368,12 +372,13 @@ function PeoplePicker({
  * date and location about to be saved (the date-change dialog).
  */
 export function PreviewPane({
-  eventId,
+  scope,
   value,
   pending = null,
   onResult,
 }: {
-  eventId: string;
+  /** An event id, or a scope (a registration form without an event, ADR 0047). */
+  scope: CommScope | string;
   value: ComposerValue;
   pending?: { eventDate: string; location: string | null } | null;
   onResult?: (result: PreviewState) => void;
@@ -382,7 +387,7 @@ export function PreviewPane({
   const [loading, start] = useTransition();
   const run = () =>
     start(async () => {
-      const next = await previewCommAction(eventId, specOf(value), pending);
+      const next = await previewCommAction(scope, specOf(value), pending);
       setResult(next);
       onResult?.(next);
     });

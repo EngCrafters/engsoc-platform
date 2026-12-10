@@ -2,10 +2,16 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import type { DefaultGroup, EventCommKind, RecipientGroup } from "./kinds";
+import type {
+  CommScope,
+  DefaultGroup,
+  EventCommKind,
+  RecipientGroup,
+} from "./kinds";
 
-// Typed wrappers for the event communication routines (migration 0052, ADR 0042). Every routine
-// checks the actor's permission in the event's committee; nothing here decides who may send.
+// Typed wrappers for the communication routines of events (migration 0052, ADR 0042) and of
+// registration forms (migration 0058, ADR 0047; an event's routines are wrappers over its form's).
+// Every routine checks the actor's permission in the committee; nothing here decides who may send.
 
 type Result = { code: string } & Record<string, unknown>;
 
@@ -129,20 +135,25 @@ export type Person = {
   id: string;
   name: string;
   email: string;
-  status: "confirmed" | "waitlisted";
+  status: "confirmed" | "waitlisted" | "pending" | "rejected";
   attended: boolean;
   walkIn: boolean;
 };
 
 export type CommOverview = {
   code: "SUCCESS";
+  /** The event, or for a form without one its activity (ADR 0047: id null, formId set). */
   event: {
-    id: string;
+    id: string | null;
+    formId?: string;
     title: string;
-    eventDate: string;
+    eventDate: string | null;
+    endsAt?: string | null;
     location: string | null;
     status: string;
     archived: boolean;
+    /** Whether it can send now (ADR 0047). */
+    available?: boolean;
     committeeId: string;
     committee: string | null;
     committeeAr: string | null;
@@ -212,9 +223,10 @@ export type CommPreview = {
   };
   previous?: CommOverview["previous"];
   event?: {
-    id: string;
+    id: string | null;
+    formId?: string;
     title: string;
-    eventDate: string;
+    eventDate: string | null;
     location: string | null;
     committee: string | null;
     committeeAr: string | null;
@@ -241,19 +253,32 @@ export type DeliveryRow = {
 
 export type CommTarget = { campaignId: string } | { automaticKind: string };
 
-export const commOverview = (actor: string, event: string) =>
+/** The routine for a scope: an event's (the 0052 contract) or a form's (0058). */
+const ROUTINES = {
+  overview: ["event_comm_overview", "form_comm_overview"],
+  preview: ["event_comm_preview", "form_comm_preview"],
+  send: ["event_comm_send", "form_comm_send"],
+  deliveries: ["event_comm_deliveries", "form_comm_deliveries"],
+  retry: ["event_comm_retry", "form_comm_retry"],
+  settings: ["event_comm_settings_save", "form_comm_settings_save"],
+  reminder: ["event_reminder_save", "form_reminder_save"],
+} as const;
+const routine = (name: keyof typeof ROUTINES, scope: CommScope) =>
+  sql.raw(`private.${ROUTINES[name][scope.kind === "form" ? 1 : 0]}`);
+
+export const commOverview = (actor: string, scope: CommScope) =>
   call(
-    sql`SELECT private.event_comm_overview(${actor}::uuid, ${event}::uuid) AS result`
+    sql`SELECT ${routine("overview", scope)}(${actor}::uuid, ${scope.id}::uuid) AS result`
   );
 
-export const commPreview = (actor: string, event: string, spec: CommSpec) =>
+export const commPreview = (actor: string, scope: CommScope, spec: CommSpec) =>
   call<CommPreview & Result>(
-    sql`SELECT private.event_comm_preview(${actor}::uuid, ${event}::uuid, ${json(spec)}) AS result`
+    sql`SELECT ${routine("preview", scope)}(${actor}::uuid, ${scope.id}::uuid, ${json(spec)}) AS result`
   );
 
-export const commSend = (actor: string, event: string, spec: CommSpec) =>
+export const commSend = (actor: string, scope: CommScope, spec: CommSpec) =>
   call(
-    sql`SELECT private.event_comm_send(${actor}::uuid, ${event}::uuid, ${json(spec)}) AS result`
+    sql`SELECT ${routine("send", scope)}(${actor}::uuid, ${scope.id}::uuid, ${json(spec)}) AS result`
   );
 
 export const commCancel = (actor: string, campaign: string) =>
@@ -263,35 +288,39 @@ export const commCancel = (actor: string, campaign: string) =>
 
 export const commDeliveries = (
   actor: string,
-  event: string,
+  scope: CommScope,
   target: CommTarget
 ) =>
   call(
-    sql`SELECT private.event_comm_deliveries(${actor}::uuid, ${event}::uuid, ${json(target)}) AS result`
+    sql`SELECT ${routine("deliveries", scope)}(${actor}::uuid, ${scope.id}::uuid, ${json(target)}) AS result`
   );
 
-export const commRetry = (actor: string, event: string, target: CommTarget) =>
+export const commRetry = (
+  actor: string,
+  scope: CommScope,
+  target: CommTarget
+) =>
   call(
-    sql`SELECT private.event_comm_retry(${actor}::uuid, ${event}::uuid, ${json(target)}) AS result`
+    sql`SELECT ${routine("retry", scope)}(${actor}::uuid, ${scope.id}::uuid, ${json(target)}) AS result`
   );
 
 export const saveCommSettings = (
   actor: string,
-  event: string,
+  scope: CommScope,
   settings: Record<string, unknown>
 ) =>
   call(
-    sql`SELECT private.event_comm_settings_save(${actor}::uuid, ${event}::uuid, ${json(settings)}) AS result`
+    sql`SELECT ${routine("settings", scope)}(${actor}::uuid, ${scope.id}::uuid, ${json(settings)}) AS result`
   );
 
 export const saveReminder = (
   actor: string,
-  event: string,
+  scope: CommScope,
   rule: string | null,
   spec: Record<string, unknown>
 ) =>
   call(
-    sql`SELECT private.event_reminder_save(${actor}::uuid, ${event}::uuid, ${rule}::uuid, ${json(spec)}) AS result`
+    sql`SELECT ${routine("reminder", scope)}(${actor}::uuid, ${scope.id}::uuid, ${rule}::uuid, ${json(spec)}) AS result`
   );
 
 export const deleteReminder = (actor: string, rule: string) =>
@@ -299,19 +328,38 @@ export const deleteReminder = (actor: string, rule: string) =>
     sql`SELECT private.event_reminder_delete(${actor}::uuid, ${rule}::uuid) AS result`
   );
 
+/** Something the email worker should act on now: waiting, or scheduled or due by now. */
+export function hasDueEmail(overview: CommOverview) {
+  const now = Date.now();
+  return (
+    overview.history.some(
+      (r) =>
+        r.status === "queued" ||
+        r.status === "sending" ||
+        (r.status === "scheduled" &&
+          r.sendAfter !== null &&
+          Date.parse(r.sendAfter) <= now)
+    ) ||
+    overview.automatic.some((a) => a.counts.pending > 0) ||
+    overview.reminders.some(
+      (r) => r.enabled && !r.handled && Date.parse(r.dueAt) <= now
+    )
+  );
+}
+
 /** Plain words for the routines' codes, shown in the dashboard. */
 export const COMM_MESSAGES: Record<string, string> = {
   VALIDATION_ERROR: "Check the highlighted details and try again.",
-  NOT_FOUND: "This event or email was not found, or you cannot see it.",
-  FORBIDDEN: "You do not have permission to do this for this event.",
+  NOT_FOUND: "This event, form or email was not found, or you cannot see it.",
+  FORBIDDEN: "You do not have permission to do this here.",
   EVENT_UNAVAILABLE:
-    "This event is archived or not published, so it cannot send emails.",
+    "This event or form is archived or not published, so it cannot send emails.",
   NO_RECIPIENTS:
     "Nobody to send to: the group is empty, or everyone in it already received this email.",
   FIELDS_UNAVAILABLE:
     "The template uses fields this email cannot fill. Choose another template.",
   INVALID_TRANSITION: "This email can no longer be changed.",
   NOTHING_TO_RETRY: "There are no failed emails to send again.",
-  LIMIT_REACHED: "An event can have at most ten reminder rules.",
+  LIMIT_REACHED: "An event or form can have at most ten reminder rules.",
   SERVER_ERROR: "Something went wrong. Nothing was sent; try again.",
 };

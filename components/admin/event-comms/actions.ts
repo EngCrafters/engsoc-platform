@@ -11,9 +11,13 @@ import {
 } from "@/lib/email/dispatch";
 import { emailConfiguration } from "@/lib/email/transport";
 import {
+  AUTOMATIC_KINDS,
+  commPath,
+  commScope,
   isGroup,
   isKind,
   RULE_KINDS,
+  type CommScope,
   type EventCommKind,
 } from "@/lib/event-comms/kinds";
 import {
@@ -37,8 +41,9 @@ import {
   type PreviewRecipient,
 } from "@/lib/event-comms/server";
 
-// Event communications (ADR 0042). Each action checks the signed-in manager; the database checks
-// the permission in the event's committee for every read and write.
+// Communications of an event (ADR 0042) or of a registration form without one (ADR 0047). Each
+// action takes the event id (the 0052 contract) or a scope, checks the signed-in manager, and the
+// database checks the permission in the committee for every read and write.
 
 export type CommActionState = {
   code: string;
@@ -122,15 +127,15 @@ const cleanTarget = (value: unknown): CommTarget | null => {
     return { campaignId: v.campaignId.toLowerCase() };
   if (
     typeof v.automaticKind === "string" &&
-    ["registration_confirmation", "waitlist", "promoted"].includes(
-      v.automaticKind
-    )
+    (AUTOMATIC_KINDS as readonly string[]).includes(v.automaticKind)
   )
     return { automaticKind: v.automaticKind };
   return null;
 };
 
-const refresh = (eventId: string) => revalidatePath(`/admin/events/${eventId}`);
+const refresh = (scope: CommScope | null) => {
+  if (scope) revalidatePath(commPath(scope));
+};
 
 export type PreviewState =
   | (CommActionState & {
@@ -150,10 +155,11 @@ export type PreviewState =
  * change dialog), the new date and location the organizer is about to save.
  */
 export async function previewCommAction(
-  eventId: string,
+  where: unknown,
   value: unknown,
   pending: PendingChange | null = null
 ): Promise<PreviewState> {
+  const scope = commScope(where);
   const actor = await managerId();
   if (!actor) return failure("FORBIDDEN");
   const spec = cleanSpec(value);
@@ -165,10 +171,9 @@ export async function previewCommAction(
       (pending.location === null ||
         (typeof pending.location === "string" &&
           pending.location.length <= 500)));
-  if (!isUuid(eventId) || !spec || !pendingOk)
-    return failure("VALIDATION_ERROR");
+  if (!scope || !spec || !pendingOk) return failure("VALIDATION_ERROR");
   try {
-    const result = await commPreview(actor, eventId, {
+    const result = await commPreview(actor, scope, {
       ...spec,
       pendingChange: pending !== null,
     });
@@ -208,15 +213,16 @@ export async function previewCommAction(
 
 /** Sends now (dispatched right after this response), schedules, or saves a draft. */
 export async function sendCommAction(
-  eventId: string,
+  where: unknown,
   value: unknown
 ): Promise<CommActionState> {
+  const scope = commScope(where);
   const actor = await managerId();
   if (!actor) return failure("FORBIDDEN");
   const spec = cleanSpec(value);
-  if (!isUuid(eventId) || !spec) return failure("VALIDATION_ERROR");
+  if (!scope || !spec) return failure("VALIDATION_ERROR");
   try {
-    const result = await commSend(actor, eventId, spec);
+    const result = await commSend(actor, scope, spec);
     if (result.code !== "SUCCESS")
       return failure(result.code, {
         field: result.field as string | undefined,
@@ -225,7 +231,7 @@ export async function sendCommAction(
       });
     if (result.status === "queued")
       scheduleEmailDispatch(result.campaignId as string);
-    refresh(eventId);
+    refresh(scope);
     return { ...result, code: "SUCCESS", message: "" };
   } catch (error) {
     logServerError("event_comm_send_failed", error);
@@ -234,17 +240,17 @@ export async function sendCommAction(
 }
 
 export async function cancelCommAction(
-  eventId: string,
+  where: unknown,
   campaignId: string
 ): Promise<CommActionState> {
+  const scope = commScope(where);
   const actor = await managerId();
   if (!actor) return failure("FORBIDDEN");
-  if (!isUuid(eventId) || !isUuid(campaignId))
-    return failure("VALIDATION_ERROR");
+  if (!scope || !isUuid(campaignId)) return failure("VALIDATION_ERROR");
   try {
     const result = await commCancel(actor, campaignId);
     if (result.code !== "SUCCESS") return failure(result.code);
-    refresh(eventId);
+    refresh(scope);
     return { ...result, code: "SUCCESS", message: "" };
   } catch (error) {
     logServerError("event_comm_cancel_failed", error);
@@ -253,18 +259,19 @@ export async function cancelCommAction(
 }
 
 export async function retryCommAction(
-  eventId: string,
+  where: unknown,
   value: unknown
 ): Promise<CommActionState> {
+  const scope = commScope(where);
   const actor = await managerId();
   if (!actor) return failure("FORBIDDEN");
   const target = cleanTarget(value);
-  if (!isUuid(eventId) || !target) return failure("VALIDATION_ERROR");
+  if (!scope || !target) return failure("VALIDATION_ERROR");
   try {
-    const result = await commRetry(actor, eventId, target);
+    const result = await commRetry(actor, scope, target);
     if (result.code !== "SUCCESS") return failure(result.code);
     scheduleEmailDispatch("campaignId" in target ? target.campaignId : null);
-    refresh(eventId);
+    refresh(scope);
     return { ...result, code: "SUCCESS", message: "" };
   } catch (error) {
     logServerError("event_comm_retry_failed", error);
@@ -273,15 +280,15 @@ export async function retryCommAction(
 }
 
 export async function deliveriesAction(
-  eventId: string,
+  where: unknown,
   value: unknown
 ): Promise<{ code: string; deliveries: DeliveryRow[] }> {
+  const scope = commScope(where);
   const actor = await managerId();
   const target = cleanTarget(value);
-  if (!actor || !isUuid(eventId) || !target)
-    return { code: "FORBIDDEN", deliveries: [] };
+  if (!actor || !scope || !target) return { code: "FORBIDDEN", deliveries: [] };
   try {
-    const result = await commDeliveries(actor, eventId, target);
+    const result = await commDeliveries(actor, scope, target);
     return {
       code: result.code,
       deliveries:
@@ -298,12 +305,13 @@ export async function deliveriesAction(
  * page shows real delivery states (the worker sends the rest later).
  */
 export async function sendWaitingAction(
-  eventId: string,
+  where: unknown,
   campaignId: string | null
 ): Promise<CommActionState> {
+  const scope = commScope(where);
   const actor = await managerId();
   if (!actor) return failure("FORBIDDEN");
-  if (!isUuid(eventId) || (campaignId !== null && !isUuid(campaignId)))
+  if (!scope || (campaignId !== null && !isUuid(campaignId)))
     return failure("VALIDATION_ERROR");
   const config = emailConfiguration();
   if (!config.sending)
@@ -314,10 +322,10 @@ export async function sendWaitingAction(
   try {
     // Only someone who can see this event's communications moves them on; the worker rechecks
     // each sender's permission.
-    const overview = await commOverview(actor, eventId);
+    const overview = await commOverview(actor, scope);
     if (overview.code !== "SUCCESS") return failure(overview.code);
     const batch = await dispatchEmailBatch({ campaignId, config });
-    refresh(eventId);
+    refresh(scope);
     return {
       code: "SUCCESS",
       message: "",
@@ -364,21 +372,22 @@ function cleanDefaults(value: unknown, kinds: readonly EventCommKind[] | null) {
 }
 
 export async function saveSettingsAction(
-  eventId: string,
+  where: unknown,
   value: unknown
 ): Promise<CommActionState> {
+  const scope = commScope(where);
   const actor = await managerId();
   if (!actor) return failure("FORBIDDEN");
   const settings = cleanDefaults(value, null);
-  if (!isUuid(eventId) || !settings) return failure("VALIDATION_ERROR");
+  if (!scope || !settings) return failure("VALIDATION_ERROR");
   try {
-    const result = await saveCommSettings(actor, eventId, settings);
+    const result = await saveCommSettings(actor, scope, settings);
     if (result.code !== "SUCCESS")
       return failure(result.code, {
         field: result.field as string | undefined,
         fields: result.fields as string[] | undefined,
       });
-    refresh(eventId);
+    refresh(scope);
     return { code: "SUCCESS", message: "" };
   } catch (error) {
     logServerError("event_comm_settings_failed", error);
@@ -387,16 +396,17 @@ export async function saveSettingsAction(
 }
 
 export async function saveReminderAction(
-  eventId: string,
+  where: unknown,
   ruleId: string | null,
   value: unknown
 ): Promise<CommActionState> {
+  const scope = commScope(where);
   const actor = await managerId();
   if (!actor) return failure("FORBIDDEN");
   const rule = cleanDefaults(value, RULE_KINDS);
   const offset = (value as Record<string, unknown> | null)?.offsetMinutes;
   if (
-    !isUuid(eventId) ||
+    !scope ||
     (ruleId !== null && !isUuid(ruleId)) ||
     !rule ||
     typeof offset !== "number" ||
@@ -404,7 +414,7 @@ export async function saveReminderAction(
   )
     return failure("VALIDATION_ERROR");
   try {
-    const result = await saveReminder(actor, eventId, ruleId, {
+    const result = await saveReminder(actor, scope, ruleId, {
       ...rule,
       enabled: (value as Record<string, unknown>).enabled !== false,
       offsetMinutes: offset,
@@ -414,7 +424,7 @@ export async function saveReminderAction(
         field: result.field as string | undefined,
         fields: result.fields as string[] | undefined,
       });
-    refresh(eventId);
+    refresh(scope);
     return { ...result, code: "SUCCESS", message: "" };
   } catch (error) {
     logServerError("event_reminder_save_failed", error);
@@ -423,16 +433,17 @@ export async function saveReminderAction(
 }
 
 export async function deleteReminderAction(
-  eventId: string,
+  where: unknown,
   ruleId: string
 ): Promise<CommActionState> {
+  const scope = commScope(where);
   const actor = await managerId();
   if (!actor) return failure("FORBIDDEN");
-  if (!isUuid(eventId) || !isUuid(ruleId)) return failure("VALIDATION_ERROR");
+  if (!scope || !isUuid(ruleId)) return failure("VALIDATION_ERROR");
   try {
     const result = await deleteReminder(actor, ruleId);
     if (result.code !== "SUCCESS") return failure(result.code);
-    refresh(eventId);
+    refresh(scope);
     return { code: "SUCCESS", message: "" };
   } catch (error) {
     logServerError("event_reminder_delete_failed", error);

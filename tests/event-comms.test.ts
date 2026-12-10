@@ -29,27 +29,33 @@ import {
   offsetLabel,
 } from "../lib/event-comms/kinds";
 
-// Event communications (ADR 0042): the kinds and default templates agree with migration 0052, the
-// event fields are filled from real values, and the dispatcher sends event emails as service
-// messages with a new idempotency key per retry round.
+// Event communications (ADR 0042): the kinds and default templates agree with migrations 0052 and
+// 0058 (the review kinds, ADR 0047), the event fields are filled from real values, and the
+// dispatcher sends event emails as service messages with a new idempotency key per retry round.
 
-const migration = readFileSync(
-  path.resolve(__dirname, "../db/migrations/0052_event_communications.sql"),
-  "utf8"
-);
+const migration = [
+  "0052_event_communications.sql",
+  "0058_registration_form_engines.sql",
+]
+  .map((file) =>
+    readFileSync(path.resolve(__dirname, "../db/migrations", file), "utf8")
+  )
+  .join("\n");
+/** The latest definition of a routine, as the later migration redefines it. */
+const latest = (pattern: RegExp) =>
+  [...migration.matchAll(new RegExp(pattern, "g"))].at(-1)!;
 
 describe("event communication kinds and defaults", () => {
   it("lists the same kinds, default recipients and template ids as the migration", () => {
-    const kinds =
-      /private\.event_comm_kinds\(\) RETURNS text\[\][\s\S]*?ARRAY\[([^\]]+)\]/.exec(
-        migration
-      )![1];
+    const kinds = latest(
+      /private\.event_comm_kinds\(\) RETURNS text\[\][\s\S]*?ARRAY\[([^\]]+)\]/
+    )[1];
     expect(kinds.match(/'([a-z_]+)'/g)!.map((k) => k.slice(1, -1))).toEqual([
       ...EVENT_COMM_KINDS,
     ]);
-    const recipients = /event_comm_default_recipients[\s\S]*?\$\$;/.exec(
-      migration
-    )![0];
+    const recipients = latest(
+      /FUNCTION private\.event_comm_default_recipients[\s\S]*?\$\$;/
+    )[0];
     const sqlDefault = (kind: string) => {
       for (const m of recipients.matchAll(
         /WHEN p_kind (?:IN \(([^)]+)\)|= '([a-z_]+)') THEN '([a-z]+)'/g
@@ -67,6 +73,9 @@ describe("event communication kinds and defaults", () => {
     });
     expect(defaultTemplateIds("post_event").templateId).toBe(
       "0e000000-0000-4000-8000-000000000112"
+    );
+    expect(defaultTemplateIds("rejected").versionId).toBe(
+      "0e000000-0000-4000-8000-000000000215"
     );
   });
 

@@ -14,14 +14,16 @@ import {
   checkinDisplay,
 } from "@/lib/event-management/qr";
 import { AdminPageHeader } from "@/components/admin/page-header";
-import { AttendanceManager } from "./view";
+import { AttendanceManager } from "@/components/admin/attendance/attendance-manager";
+import type { AttendanceScope } from "@/lib/event-management/attendance";
 export const metadata = { referrer: "same-origin" as const };
 
 /**
  * An event's attendance (ADRs 0020, 0022, 0032): settings and the session, the live QR, member
- * pass scanning, statistics, the participant list and the history. registrations.view reads it;
- * registrations.manage runs it, over the event's committee or society-wide. The database checks
- * both again on every call.
+ * pass scanning, statistics, the participant list and the history. Since 0058 (ADR 0047) the
+ * attendance keys decide: attendance.view reads it, .configure runs the session, .scan, .record
+ * and .export do the rest, over the event's committee or society-wide. The database checks them
+ * again on every call.
  */
 export default async function AttendancePage({
   params,
@@ -32,18 +34,19 @@ export default async function AttendancePage({
   if (manager.kind !== "manager") return null;
   const event = await getAdminEvent(manager.userId, id);
   if (!event) notFound();
-  const canView = can(manager, "registrations.view", event.committeeId);
-  const canManage = can(manager, "registrations.manage", event.committeeId);
+  const canView = can(manager, "attendance.view", event.committeeId);
+  const canManage = can(manager, "attendance.configure", event.committeeId);
   if (!canView && !canManage) notFound();
+  const scope: AttendanceScope = { kind: "event", id };
   const [session, list, history] = await Promise.all([
-    manageAttendance(manager.userId, id, "read"),
-    listAttendance(manager.userId, id),
-    attendanceHistory(manager.userId, id),
+    manageAttendance(manager.userId, scope, "read"),
+    listAttendance(manager.userId, scope),
+    attendanceHistory(manager.userId, scope),
   ]);
   if (session.code !== "SUCCESS") notFound();
   const [display, printQr] = await Promise.all([
-    checkinDisplay(id, session),
-    attendanceQr(attendanceUrl(id)),
+    checkinDisplay(scope, session),
+    attendanceQr(attendanceUrl(scope)),
   ]);
   return (
     <section className="flex flex-col gap-6">
@@ -57,7 +60,7 @@ export default async function AttendancePage({
         }
       />
       <AttendanceManager
-        eventId={id}
+        scope={scope}
         title={event.title}
         canManage={session.canManage}
         initialSession={display}

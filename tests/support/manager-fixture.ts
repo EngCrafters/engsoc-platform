@@ -52,6 +52,21 @@ const MANAGER: PermissionKey[] = [
   "events.comms_templates",
   "events.comms_history",
   "events.comms_retry",
+  // 0057 (ADR 0046): registration forms, backfilled from the event and registration keys.
+  "forms.view",
+  "forms.create",
+  "forms.edit",
+  "forms.publish",
+  "forms.responses",
+  "forms.export",
+  "forms.review",
+  "forms.templates",
+  // 0058 (ADR 0047): attendance, backfilled from registrations.view and registrations.manage.
+  "attendance.view",
+  "attendance.configure",
+  "attendance.scan",
+  "attendance.record",
+  "attendance.export",
 ];
 const SOCIETY_AFFAIRS: PermissionKey[] = [
   "membership.view",

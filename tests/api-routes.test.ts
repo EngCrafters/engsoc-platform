@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   registerForEvent: vi.fn(),
   getPublicEventPage: vi.fn(),
   getPublicEvent: vi.fn(),
+  eventFormSummary: vi.fn(),
 }));
 
 vi.mock("@/lib/api/auth", () => ({ authenticate: state.authenticate }));
@@ -25,6 +26,9 @@ vi.mock("@/lib/registrations", () => ({
 vi.mock("@/lib/events", () => ({
   getPublicEventPage: state.getPublicEventPage,
   getPublicEvent: state.getPublicEvent,
+}));
+vi.mock("@/lib/forms/server", () => ({
+  eventFormSummary: state.eventFormSummary,
 }));
 
 const { POST, OPTIONS } =
@@ -63,6 +67,9 @@ beforeEach(() => {
   state.registerForEvent.mockReset();
   state.getPublicEventPage.mockReset();
   state.getPublicEvent.mockReset();
+  state.eventFormSummary.mockReset();
+  state.eventFormSummary.mockResolvedValue({ code: "NOT_FOUND" });
+  vi.restoreAllMocks();
   state.authenticate.mockResolvedValue({
     ok: true,
     client: { id: "c1", name: "Landing" },
@@ -382,6 +389,12 @@ describe("GET /v1/events/{id}", () => {
       committeeName: "C",
       availability: "open",
     });
+    const FORM_ID = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff";
+    state.eventFormSummary.mockResolvedValue({
+      code: "SUCCESS",
+      formId: FORM_ID,
+      custom: true,
+    });
     const res = await GET_DETAIL(
       new Request("https://api.essqu.com/v1/events/x"),
       ctx
@@ -390,6 +403,19 @@ describe("GET /v1/events/{id}", () => {
     const body = await res.json();
     expect(body.data.id).toBe(EVENT_ID);
     expect(body.data.availability).toBe("open");
+    // ADR 0046: the event's form, so the website knows to show its questions.
+    expect(body.data.registrationForm).toEqual({ id: FORM_ID, custom: true });
+    expect(state.eventFormSummary).toHaveBeenCalledWith(EVENT_ID);
+
+    // Without the form summary (e.g. before migration 0057) the event still loads.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.eventFormSummary.mockRejectedValueOnce(new Error("no routine"));
+    const plain = await GET_DETAIL(
+      new Request("https://api.essqu.com/v1/events/x"),
+      ctx
+    );
+    expect(plain.status).toBe(200);
+    expect((await plain.json()).data.registrationForm).toBeUndefined();
   });
 
   it("gives the same 404 for draft, archived and unknown", async () => {

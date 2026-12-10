@@ -3,6 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import type { AttendanceScope } from "./attendance";
 
 export type EventOptions = {
   coverImageKey: string | null;
@@ -105,11 +106,26 @@ export type CheckinSession = {
   opensAt: string | null;
   closesAt: string | null;
   pausedAt: string | null;
-  /** Only for registrations.manage while live. */
+  /** Only for attendance.configure while live. */
   checkinCode: string | null;
   refreshAt: string | null;
   codeMinutes: number;
+  /** attendance.configure: the mode and the session. */
   canManage: boolean;
+  /** attendance.scan, .record and .export (ADR 0047). */
+  canScan: boolean;
+  canRecord: boolean;
+  canExport: boolean;
+  /** Whether check-in can run now (the event is public, or the form takes attendance). */
+  available: boolean;
+  activity: {
+    startsAt: string | null;
+    endsAt: string | null;
+    location: string | null;
+    title: string | null;
+  } | null;
+  formId: string;
+  eventId: string | null;
 };
 export const SESSION_OPERATIONS = [
   "read",
@@ -217,13 +233,70 @@ export function confirmAttendance(
     sql`SELECT private.confirm_member_attendance(${actor}::uuid,${event}::uuid,${checkinCode}) AS result`
   );
 }
+/** A member's attendance in a registration form without an event (ADR 0047). */
+export type MemberFormAttendance = {
+  code: string;
+  profile?: MemberProfile;
+  registration: {
+    status: string;
+    attended: boolean;
+    checkedInAt: string | null;
+    walkIn: boolean;
+  } | null;
+  checkinOpen: boolean;
+  checkinState: SessionState;
+  mode: AttendanceMode;
+  opensAt: string | null;
+  closesAt: string | null;
+  formId: string;
+  eventId: string | null;
+  title: { en: string; ar: string };
+  activity: {
+    startsAt: string | null;
+    endsAt: string | null;
+    location: string | null;
+  };
+};
+export function memberFormAttendance(actor: string, form: string) {
+  return result<MemberFormAttendance>(
+    sql`SELECT private.form_member_attendance(${actor}::uuid,${form}::uuid) AS result`
+  );
+}
+export function confirmFormAttendance(
+  actor: string,
+  form: string,
+  checkinCode: string
+) {
+  return result<{
+    code: string;
+    checkedInAt?: string;
+    alreadyAttended?: boolean;
+    walkIn?: boolean;
+    opensAt?: string;
+  }>(
+    sql`SELECT private.form_confirm_attendance(${actor}::uuid,${form}::uuid,${checkinCode}) AS result`
+  );
+}
+
+/** The routine for a scope: an event's (its 0041 contract, a wrapper since 0058) or a form's. */
+const ROUTINES = {
+  session: ["manage_attendance_session", "form_attendance_session"],
+  list: ["list_event_attendance", "form_attendance_list"],
+  history: ["list_attendance_history", "form_attendance_history"],
+  scan: ["scan_member_pass", "form_scan_pass"],
+  manual: ["record_manual_attendance", "form_manual_attendance"],
+} as const;
+const routine = (name: keyof typeof ROUTINES, scope: AttendanceScope) =>
+  sql.raw(`private.${ROUTINES[name][scope.kind === "form" ? 1 : 0]}`);
+
 /**
- * Reads or changes an event's attendance session and settings (ADR 0032). The database checks the
- * permission (registrations.view to read, .manage to act), the event state and the window.
+ * Reads or changes an event's or a form's attendance session and settings (ADRs 0032, 0047). The
+ * database checks the permission (attendance.view to read, .configure to act), the state and the
+ * window.
  */
 export function manageAttendance(
   actor: string,
-  event: string,
+  scope: AttendanceScope,
   operation: SessionOperation,
   options: {
     opensAt?: string | null;
@@ -236,12 +309,12 @@ export function manageAttendance(
     ? randomBytes(32).toString("hex")
     : null;
   return result<CheckinSession>(
-    sql`SELECT private.manage_attendance_session(${actor}::uuid,${event}::uuid,${operation},${secret},${options.opensAt ?? null}::timestamptz,${options.closesAt ?? null}::timestamptz,${options.mode ?? null}) AS result`
+    sql`SELECT ${routine("session", scope)}(${actor}::uuid,${scope.id}::uuid,${operation},${secret},${options.opensAt ?? null}::timestamptz,${options.closesAt ?? null}::timestamptz,${options.mode ?? null}) AS result`
   );
 }
 export function listAttendance(
   actor: string,
-  event: string,
+  scope: AttendanceScope,
   filter = "all",
   search = "",
   offset = 0,
@@ -250,17 +323,17 @@ export function listAttendance(
   format: "csv" | "xlsx" = "csv"
 ) {
   return result<AttendanceList>(
-    sql`SELECT private.list_event_attendance(${actor}::uuid,${event}::uuid,${filter},${search},${offset}::integer,${limit}::integer,${exporting},${format}) AS result`
+    sql`SELECT ${routine("list", scope)}(${actor}::uuid,${scope.id}::uuid,${filter},${search},${offset}::integer,${limit}::integer,${exporting},${format}) AS result`
   );
 }
 export function attendanceHistory(
   actor: string,
-  event: string,
+  scope: AttendanceScope,
   offset = 0,
   limit = 26
 ) {
   return result<AttendanceHistory>(
-    sql`SELECT private.list_attendance_history(${actor}::uuid,${event}::uuid,${offset}::integer,${limit}::integer) AS result`
+    sql`SELECT ${routine("history", scope)}(${actor}::uuid,${scope.id}::uuid,${offset}::integer,${limit}::integer) AS result`
   );
 }
 /** The signed-in member's pass for this minute; derived in the database, never stored. */
@@ -269,15 +342,19 @@ export function issueMemberPass(actor: string) {
     sql`SELECT private.issue_member_pass(${actor}::uuid) AS result`
   );
 }
-/** An organizer scans a member's pass at the door (registrations.manage over the event). */
-export function scanMemberPass(actor: string, event: string, token: string) {
+/** An organizer scans a member's pass at the door (attendance.scan over the event or form). */
+export function scanMemberPass(
+  actor: string,
+  scope: AttendanceScope,
+  token: string
+) {
   return result<PassScan>(
-    sql`SELECT private.scan_member_pass(${actor}::uuid,${event}::uuid,${token}) AS result`
+    sql`SELECT ${routine("scan", scope)}(${actor}::uuid,${scope.id}::uuid,${token}) AS result`
   );
 }
 export function recordManualAttendance(
   actor: string,
-  event: string,
+  scope: AttendanceScope,
   registration: string,
   attended: boolean,
   reason: string
@@ -288,6 +365,6 @@ export function recordManualAttendance(
     checkedInAt?: string | null;
     unchanged?: boolean;
   }>(
-    sql`SELECT private.record_manual_attendance(${actor}::uuid,${event}::uuid,${registration}::uuid,${attended},${reason}) AS result`
+    sql`SELECT ${routine("manual", scope)}(${actor}::uuid,${scope.id}::uuid,${registration}::uuid,${attended},${reason}) AS result`
   );
 }

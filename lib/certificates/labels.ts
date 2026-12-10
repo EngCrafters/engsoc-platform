@@ -16,6 +16,13 @@ const CERTIFICATE_MESSAGES: Record<string, string> = {
   MEDIA_MISSING:
     "An image in this design is no longer in the media library (or cannot be printed). Replace it and save again.",
   MEDIA_UNAVAILABLE: "The media library could not be read. Try again.",
+  // ADR 0047: registration forms.
+  CERTIFICATES_DISABLED:
+    "Certificates are turned off for this form. Choose a rule other than Disabled first.",
+  NOTHING_TO_ISSUE:
+    "Nobody was issued a certificate: everyone selected already has one, or is not confirmed.",
+  TEMPLATE_UNAVAILABLE:
+    "This template can no longer be used. Choose a published template.",
 };
 
 export function certificateErrorMessage(code: string | undefined): string {
@@ -51,7 +58,8 @@ export const KIND_LABELS: Record<string, string> = {
   project: "Project",
   individual: "Members",
   bulk: "Bulk list",
-  automatic: "Automatic (attendance)",
+  automatic: "Automatic",
+  form: "Registration form",
 };
 export const DELIVERY_LABELS: Record<string, string> = {
   profile: "Profile only",

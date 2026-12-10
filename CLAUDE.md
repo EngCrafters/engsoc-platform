@@ -174,6 +174,30 @@ Every member, event, and project is a permanent record. Full explanation:
   their own rules. Implemented and tested locally; 0055 applied to staging
   on 2026-12-09 (after 0054) with the owner's authorization; the website
   must deploy before Core; production needs the owner's approval.
+- **Universal registration forms, phase 1** (owner request, 2026-12-09): ADR
+  0046, migrations 0056 and 0057 (two transactions). Registration forms own
+  registrations: every event has exactly one (backfilled), and a form may
+  belong to a project or stand alone. Builder with conditions, pages, files
+  and teams, versions, templates, review, waitlists, exports, eight
+  `forms.*` permissions; the website renders forms on event pages and at
+  `/forms/{id}`. One registration engine; the event routines are its
+  wrappers. Phase 2 generalizes attendance, communications and certificates
+  to forms. Implemented and tested locally; 0056 and 0057 applied to staging
+  on 2026-12-10 with the owner's authorization; Core and the website are not
+  deployed; production needs the owner's approval
+  (`scripts/rollout/README.md`).
+- **Registration forms, phase 2** (owner request, 2026-12-10): ADR 0047,
+  migration 0058 (after 0057). Attendance, communications and certificates
+  work on registration forms: the form is the context and the event optional,
+  with the event routines as wrappers over its form. Forms without an event
+  have an activity (dates, place) and an attendance switch; review emails
+  (received, accepted, not accepted; off until turned on); certificate rules
+  (disabled, manual, on acceptance, attendance or completion) and an
+  organizer-set completion mark; five `attendance.*` permissions backfilled
+  from the registrations ones, `events.comms_*` and `certificates.*` cover
+  forms. Implemented and tested locally; 0058 applied to staging on 2026-12-10
+  with the owner's authorization; Core and the website are not deployed;
+  production needs the owner's approval.
 
 ## Current build decision: event registration without member accounts
 

@@ -508,7 +508,9 @@ export default async function setup() {
         // ADR 0033: certificate template backgrounds, in the event bucket.
         url.pathname.startsWith(
           "/storage/v1/s3/events-test/certificate-backgrounds/"
-        )
+        ) ||
+        // ADR 0046: registration form file answers, in the event bucket.
+        url.pathname.startsWith("/storage/v1/s3/events-test/form-uploads/")
       ) {
         if (
           !req.headers.authorization?.startsWith(

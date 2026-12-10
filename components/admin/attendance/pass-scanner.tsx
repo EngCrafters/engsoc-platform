@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { scanMessage } from "@/lib/event-management/attendance";
+import {
+  scanMessage,
+  type AttendanceScope,
+} from "@/lib/event-management/attendance";
 import { scanPassAction } from "./actions";
 
 type Outcome = ReturnType<typeof scanMessage> & { at: number };
@@ -26,14 +29,14 @@ const TONES: Record<Outcome["tone"], string> = {
 /**
  * Organizer check-in by member pass (ADR 0032). The device camera reads the pass QR (the browser's
  * BarcodeDetector where it has one, jsQR otherwise); a handheld scanner types it into the field
- * and presses Enter. The database verifies the pass, the session and the event's rules.
+ * and presses Enter. The database verifies the pass, the session and the event's or form's rules.
  */
 export function PassScanner({
-  eventId,
+  scope,
   live,
   onScanned,
 }: {
-  eventId: string;
+  scope: AttendanceScope;
   live: boolean;
   onScanned: () => void;
 }) {
@@ -64,7 +67,7 @@ export function PassScanner({
       busy.current = true;
       setPending(true);
       try {
-        const result = await scanPassAction(eventId, token);
+        const result = await scanPassAction(scope, token);
         setOutcome({
           ...scanMessage(
             result.code,
@@ -80,7 +83,7 @@ export function PassScanner({
         setValue("");
       }
     },
-    [eventId, onScanned]
+    [scope, onScanned]
   );
 
   const stop = useCallback(() => {
@@ -185,10 +188,10 @@ export function PassScanner({
     <div className="grid content-start gap-4 rounded-lg border p-5">
       <h2 className="font-semibold">Scan member pass</h2>
       <p className="text-xs text-muted-foreground">
-        Members show the pass from their profile or the event&apos;s attendance
-        page. Scan it with this device&apos;s camera, or with a handheld scanner
-        into the field below. A pass changes every minute and works for three,
-        so screenshots soon stop working.
+        Members show the pass from their profile or the attendance page. Scan it
+        with this device&apos;s camera, or with a handheld scanner into the
+        field below. A pass changes every minute and works for three, so
+        screenshots soon stop working.
       </p>
       <form
         className="grid gap-2"

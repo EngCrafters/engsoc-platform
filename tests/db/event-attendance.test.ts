@@ -267,7 +267,10 @@ describe("event media, member registration and attendance (real restricted roles
     const links =
       await admin`SELECT actor_user_id,changes FROM private.uc02_audit WHERE registration_id=${before.id} AND action='registration.member_linked'`;
     expect(links).toEqual([
-      { actor_user_id: m.id, changes: { via: "confirmed_email" } },
+      {
+        actor_user_id: m.id,
+        changes: { via: "confirmed_email", formId: expect.any(String) },
+      },
     ]);
     // An unconfirmed address proves nothing: no profile, no link.
     const unconfirmed = await member(false);
@@ -578,12 +581,20 @@ describe("event media, member registration and attendance (real restricted roles
       {
         action: "attendance.manual_confirmed",
         actor_user_id: f.managerId,
-        changes: { reason: "no_account", previousMethod: null },
+        changes: {
+          reason: "no_account",
+          previousMethod: null,
+          formId: expect.any(String),
+        },
       },
       {
         action: "attendance.manual_reverted",
         actor_user_id: f.managerId,
-        changes: { reason: "recorded_in_error", previousMethod: "manual" },
+        changes: {
+          reason: "recorded_in_error",
+          previousMethod: "manual",
+          formId: expect.any(String),
+        },
       },
     ]);
     // The runtime role can call it only through the routine; browser roles cannot.

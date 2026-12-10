@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,9 +15,11 @@ import {
   METHOD_LABELS,
   MODE_LABELS,
   STATE_LABELS,
+  attendancePath,
   describeHistory,
   fromMuscatInput,
   toMuscatInput,
+  type AttendanceScope,
 } from "@/lib/event-management/attendance";
 import {
   attendanceListAction,
@@ -51,16 +53,21 @@ const STATE_TONE: Record<string, string> = {
 };
 const WINDOW_ERROR =
   "Check the times: the session must close after it opens and within 12 hours of opening, and can be scheduled up to 30 days ahead (Oman time).";
-const sessionError = (result: { code: string; field?: string }) =>
+const sessionError = (
+  result: { code: string; field?: string },
+  kind: AttendanceScope["kind"]
+) =>
   result.code === "VALIDATION_ERROR" &&
   ["window", "opens", "closes"].includes(result.field ?? "")
     ? WINDOW_ERROR
     : result.code === "INVALID_TRANSITION"
-      ? "Check-in needs a published event that is not archived."
+      ? kind === "form"
+        ? "Check-in needs a published or closed form with attendance turned on in its settings."
+        : "Check-in needs a published event that is not archived."
       : adminErrorMessage(result.code);
 
 export function AttendanceManager({
-  eventId,
+  scope: given,
   title,
   canManage,
   initialSession,
@@ -68,12 +75,13 @@ export function AttendanceManager({
   initialList,
   initialHistory,
 }: {
-  eventId: string;
+  /** The event or the registration form whose attendance this is (ADR 0047). */
+  scope: AttendanceScope;
   title: string;
   canManage: boolean;
   initialSession: Session;
   printQr: string;
-  /** Null when the account may run check-in but not see the list (no registrations.view). */
+  /** Null when the account may run check-in but not see the list (no attendance.view). */
   initialList: AttendanceList | null;
   initialHistory: AttendanceHistory | null;
 }) {
@@ -108,23 +116,31 @@ export function AttendanceManager({
   const busy = useRef(false);
   const refreshVersion = useRef(0);
   const canView = initialList !== null;
+  // Stable across renders, so the loaders below keep their identity.
+  const { kind, id } = given;
+  const scope = useMemo<AttendanceScope>(() => ({ kind, id }), [kind, id]);
+  const noun = kind === "form" ? "form" : "event";
+  // ADR 0047: scanning, manual records and export are permissions of their own.
+  const canScan = session.canScan ?? canManage;
+  const canRecord = session.canRecord ?? canManage;
+  const canExport = session.canExport ?? canView;
 
   const loadHistory = useCallback(async () => {
     if (!canView) return;
-    const data = await historyAction(eventId, historyOffset);
+    const data = await historyAction(scope, historyOffset);
     if ("rows" in data && data.code === "SUCCESS") setHistory(data);
-  }, [canView, eventId, historyOffset]);
+  }, [canView, scope, historyOffset]);
   const refresh = useCallback(async () => {
     if (busy.current) return;
     const version = ++refreshVersion.current;
     if (!canView) {
-      const data = await sessionAction(eventId, "read");
+      const data = await sessionAction(scope, "read");
       if (version === refreshVersion.current && "qr" in data)
         setSession(data as Session);
       return;
     }
     const [data] = await Promise.all([
-      attendanceListAction(eventId, filter, search, offset),
+      attendanceListAction(scope, filter, search, offset),
       historyOffset === 0 ? loadHistory() : Promise.resolve(),
     ]);
     if (version !== refreshVersion.current) return;
@@ -132,7 +148,7 @@ export function AttendanceManager({
       setList(data);
       if (data.session) setSession(data.session);
     } else setError(adminErrorMessage(data.code));
-  }, [canView, eventId, filter, search, offset, historyOffset, loadHistory]);
+  }, [canView, scope, filter, search, offset, historyOffset, loadHistory]);
   const operate = useCallback(
     async (
       operation: string,
@@ -144,7 +160,7 @@ export function AttendanceManager({
       setPending(true);
       setError("");
       try {
-        const data = await sessionAction(eventId, operation, input);
+        const data = await sessionAction(scope, operation, input);
         if ("qr" in data && data.qr) {
           const next = data as Session;
           setSession(next);
@@ -160,14 +176,14 @@ export function AttendanceManager({
                 : ""
             );
           }
-        } else setError(sessionError(data));
+        } else setError(sessionError(data, scope.kind));
       } finally {
         busy.current = false;
         setPending(false);
       }
       if (operation !== "read") void loadHistory();
     },
-    [eventId, loadHistory]
+    [scope, loadHistory]
   );
   const recordManual = async () => {
     if (!manual || busy.current) return;
@@ -176,7 +192,7 @@ export function AttendanceManager({
     setError("");
     try {
       const result = await manualAttendanceAction(
-        eventId,
+        scope,
         manual.row.id,
         manual.attended,
         manual.reason
@@ -404,7 +420,7 @@ export function AttendanceManager({
               {fullscreen && (
                 <h2 className="text-center text-2xl font-semibold">{title}</h2>
               )}
-              {/* QR is generated server-side from this event's public attendance URL. */}
+              {/* QR is generated server-side from this event's or form's public attendance URL. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={session.qr}
@@ -429,7 +445,7 @@ export function AttendanceManager({
                 Display
               </Button>
               <Button variant="outline" asChild>
-                <a href={printQr} download={`attendance-page-${eventId}.png`}>
+                <a href={printQr} download={`attendance-page-${scope.id}.png`}>
                   Download
                 </a>
               </Button>
@@ -449,8 +465,7 @@ export function AttendanceManager({
                   img.src = printQr;
                   img.style.width = "min(90vw,600px)";
                   const note = print.document.createElement("p");
-                  note.textContent =
-                    "Scan to open the attendance page and sign in. Attendance is confirmed by scanning the live code shown at the event.";
+                  note.textContent = `Scan to open the attendance page and sign in. Attendance is confirmed by scanning the live code shown at the ${noun === "form" ? "activity" : "event"}.`;
                   print.document.body.append(heading, img, note);
                   img.onload = () => {
                     print.focus();
@@ -466,9 +481,9 @@ export function AttendanceManager({
               can sign in early; they cannot record attendance on their own.
             </p>
           </div>
-          {canManage && (
+          {canScan && (
             <PassScanner
-              eventId={eventId}
+              scope={scope}
               live={live}
               onScanned={() => void refresh()}
             />
@@ -477,7 +492,7 @@ export function AttendanceManager({
         <div className="flex min-w-0 flex-col gap-4">
           {!list && (
             <p className="rounded-lg border p-4 text-sm text-muted-foreground">
-              Your access runs check-in for this event but does not include
+              Your access runs check-in for this {noun} but does not include
               seeing registrations and attendance.
             </p>
           )}
@@ -500,9 +515,9 @@ export function AttendanceManager({
                 ))}
               </div>
               <p className="text-sm text-muted-foreground">
-                {rate}% of registered members attended · Event QR{" "}
-                {list.methods.qr} · Member pass {list.methods.pass} · Manual{" "}
-                {list.methods.manual}
+                {rate}% of registered members attended ·{" "}
+                {noun === "form" ? "Live QR" : "Event QR"} {list.methods.qr} ·
+                Member pass {list.methods.pass} · Manual {list.methods.manual}
                 {list.lastCheckInAt
                   ? ` · last check-in ${format(list.lastCheckInAt)}`
                   : ""}
@@ -551,30 +566,32 @@ export function AttendanceManager({
                   Refresh
                 </Button>
               </form>
-              <form
-                method="post"
-                action={`/admin/events/${eventId}/attendance/export`}
-                className="flex flex-wrap gap-2"
-              >
-                <input type="hidden" name="filter" value={filter} />
-                <input type="hidden" name="search" value={search} />
-                <Button
-                  type="submit"
-                  variant="outline"
-                  name="format"
-                  value="csv"
+              {canExport && (
+                <form
+                  method="post"
+                  action={`${attendancePath(scope)}/export`}
+                  className="flex flex-wrap gap-2"
                 >
-                  Export attendance CSV
-                </Button>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  name="format"
-                  value="xlsx"
-                >
-                  Export attendance Excel
-                </Button>
-              </form>
+                  <input type="hidden" name="filter" value={filter} />
+                  <input type="hidden" name="search" value={search} />
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    name="format"
+                    value="csv"
+                  >
+                    Export attendance CSV
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    name="format"
+                    value="xlsx"
+                  >
+                    Export attendance Excel
+                  </Button>
+                </form>
+              )}
               <p aria-live="polite" className="text-sm text-muted-foreground">
                 {list.total} matching participants · alphabetical · updates
                 every {live ? "5" : "15"} seconds · timestamps in Oman time
@@ -610,8 +627,8 @@ export function AttendanceManager({
                     </select>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Recorded in the event audit with your account and this
-                    reason.
+                    Recorded in the {noun}&apos;s audit with your account and
+                    this reason.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -641,7 +658,7 @@ export function AttendanceManager({
                         "Registration",
                         "Attendance",
                         "Checked in",
-                        ...(canManage ? ["Action"] : []),
+                        ...(canRecord ? ["Action"] : []),
                       ].map((x) => (
                         <th key={x} className="p-3 font-medium">
                           {x}
@@ -679,7 +696,7 @@ export function AttendanceManager({
                         <td className="whitespace-nowrap p-3">
                           {format(row.checkedInAt)}
                         </td>
-                        {canManage && (
+                        {canRecord && (
                           <td className="p-3">
                             {row.status === "confirmed" && (
                               <Button
@@ -738,7 +755,7 @@ export function AttendanceManager({
                 Attendance history
               </h2>
               <p className="text-xs text-muted-foreground">
-                Every attendance change on this event, newest first, with the
+                Every attendance change on this {noun}, newest first, with the
                 account that made it ({history.total} in all).
               </p>
               {history.rows.length ? (

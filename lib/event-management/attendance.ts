@@ -1,6 +1,29 @@
 // Attendance rules shared by the dashboard's server actions and its client view (ADR 0032). Pure,
 // so it is unit tested; the database remains the authority for every decision.
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Whose attendance: an event's (ADR 0032) or a registration form's without an event (ADR 0047).
+ * The same engine serves both; an event's routines are wrappers over its form's.
+ */
+export type AttendanceScope = { kind: "event" | "form"; id: string };
+
+/** A scope as a client sent it, checked; null when it is not one. */
+export function attendanceScope(value: unknown): AttendanceScope | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  return (v.kind === "event" || v.kind === "form") &&
+    typeof v.id === "string" &&
+    UUID.test(v.id)
+    ? { kind: v.kind, id: v.id.toLowerCase() }
+    : null;
+}
+
+/** The dashboard page of a scope's attendance. */
+export const attendancePath = (scope: AttendanceScope) =>
+  `/admin/${scope.kind === "form" ? "forms" : "events"}/${scope.id}/attendance`;
+
 /** Oman has no daylight saving: dashboard times are entered and shown at UTC+04:00. */
 export const MUSCAT_OFFSET = "+04:00";
 
@@ -112,7 +135,12 @@ export function scanMessage(
     case "NOT_REGISTERED":
       return {
         tone: "error" as const,
-        text: `${who} is not registered, and this event requires registration.`,
+        text: `${who} is not registered, and check-in requires registration.`,
+      };
+    case "PENDING_REVIEW":
+      return {
+        tone: "error" as const,
+        text: `${who} has registered but is not accepted yet. Review the response first.`,
       };
     case "WAITLISTED":
       return {

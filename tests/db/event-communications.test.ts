@@ -171,7 +171,8 @@ describe("event communications (0052, real restricted roles)", () => {
       await admin`SELECT t.id, t.purpose, t.committee_id, v.version, v.fields
       FROM private.email_templates t JOIN private.email_template_versions v ON v.id = t.published_version_id
       WHERE t.id::text LIKE '0e000000-0000-4000-8000-0000000001__' ORDER BY t.id`;
-    expect(templates).toHaveLength(12);
+    // Twelve from 0052, and the three review kinds from 0058 (ADR 0047).
+    expect(templates).toHaveLength(15);
     expect(
       templates.every(
         (t) =>

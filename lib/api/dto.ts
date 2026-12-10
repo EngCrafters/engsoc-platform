@@ -97,6 +97,7 @@ export function publicCodeFor(
     case "event_full":
     case "registration_closed":
     case "registration_available":
+    case "form_required":
       return "conflict";
     case "rate_limited":
       return "rate-limited";
@@ -129,6 +130,8 @@ export function registrationConflictReasonFor(
       return "registration-closed";
     case "registration_available":
       return "registration-available";
+    case "form_required":
+      return "form-required";
     default:
       return undefined;
   }

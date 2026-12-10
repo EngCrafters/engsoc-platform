@@ -24,3 +24,12 @@ as a committee manager, checks in a member with the event QR, and follows the ce
 member's profile, the Certificates Center, an external recipient's link, public verification by
 QR and number, a reissue and a revocation. Run it with `EVENT_FLOW_EMAIL=test` to send its emails
 through the recording test adapter.
+
+`registration-forms.spec.ts` (ADR 0046) starts a team competition from a template, publishes it
+and changes its settings in the dashboard; registers a guest on the website in English (a
+condition, two pages, a PDF) and a team in Arabic (right to left); accepts one, rejects the other
+and exports the active and the full views. It then registers through an event's custom form from
+the event page, registers for a plain event in its panel, follows a project page to its form,
+signs a member in to a members-only form to join its waitlist, edit and withdraw, and checks that
+another committee's manager sees none of these forms. It compiles Core's form routes first, since
+the website waits only 4 s for Core.

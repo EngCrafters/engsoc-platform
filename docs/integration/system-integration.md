@@ -106,6 +106,14 @@ webhooks.
 | `lib/core-api/events.server.ts` `getCoreEvent`                                                               | `GET /v1/events/{id}`                                              | `app/v1/events/[eventId]/route.ts`                    | `get_public_event`, `public_event_options`                                                                                         |
 | `app/media/events/[eventId]/route.ts`                                                                        | `GET /v1/events/{id}/image`                                        | `app/v1/events/[eventId]/image/route.ts`              | `get_public_event`, `public_event_options`; event bucket                                                                           |
 | `lib/core-api/registration.ts` `submitRegistration`                                                          | `POST /v1/events/{id}/registrations`                               | `app/v1/events/[eventId]/registrations/route.ts`      | `lib/registrations` → `register_event_guest`                                                                                       |
+| `lib/core-api/forms.server.ts` `getCoreForm` (`/forms/{id}`)                                                 | `GET /v1/forms/{id}`                                               | `app/v1/forms/[id]/route.ts`                          | `lib/forms/api.ts` → `form_public` (ADR 0046)                                                                                      |
+| `forms.server.ts` `getCoreProjectForms` (project pages)                                                      | `GET /v1/projects/{id}/forms`                                      | `app/v1/projects/[id]/forms/route.ts`                 | `project_public_forms`                                                                                                             |
+| `lib/core-api/forms.ts` `submitForm` (guest)                                                                 | `POST /v1/forms/{id}/registrations`                                | `app/v1/forms/[id]/registrations/route.ts`            | `form_register` → `form_register_core`                                                                                             |
+| `forms.ts` `submitForm` (member)                                                                             | `POST /v1/me/forms/{id}/registrations`                             | `app/v1/me/forms/[id]/registrations/route.ts`         | `form_register` with the member as actor                                                                                           |
+| `forms.ts` `fetchOwnRegistration`, `updateOwnAnswers`, `withdrawOwn`                                         | `GET`, `PATCH`, `DELETE /v1/me/forms/{id}/registration`            | `app/v1/me/forms/[id]/registration/route.ts`          | `form_my_registration`, `form_update_answers`, `form_withdraw`                                                                     |
+| `forms.ts` `uploadFormFile`                                                                                  | `POST /v1/forms/{id}/uploads`                                      | `app/v1/forms/[id]/uploads/route.ts`                  | `form_upload_begin`, `form_upload_ready`; event bucket, `form-uploads/`                                                            |
+| `member-profile.ts` `fetchOwnFormRegistrations` (the profile)                                                | `GET /v1/me/forms`                                                 | `app/v1/me/forms/route.ts`                            | `form_own_registrations` (ADR 0047)                                                                                                |
+| `member-events.ts` `fetchMemberAttendance`; `AttendanceConfirmation.tsx` (`/forms/{id}/attendance`)          | `GET`, `POST /v1/me/forms/{id}/attendance`                         | `app/v1/me/forms/[id]/attendance/route.ts`            | `form_member_attendance`, `form_confirm_attendance`                                                                                |
 | `lib/core-api/membership-options.server.ts` `getMembershipOptions` (register and profile pages, server side) | `GET /v1/membership-options`                                       | `app/v1/membership-options/route.ts`                  | `get_membership_options` (categories, institutions, consent version)                                                               |
 | `lib/core-api/membership.ts` `submitMembershipApplication`                                                   | `POST /v1/membership-applications`                                 | `app/v1/membership-applications/route.ts`             | `lib/membership` → `submit_membership_application_v2` (0033). No file is sent. The previous form is accepted for one release.      |
 | `lib/core-api/membership.ts` `fetchApplicationStatus`                                                        | `POST /v1/membership-applications/status`                          | `app/v1/membership-applications/status/route.ts`      | `get_membership_application_status`                                                                                                |
@@ -240,6 +248,24 @@ website's `/login` page renders: that depends only on the website's own `SUPABAS
    Between the two deployments the website offers 10 MB uploads and WebP files, but the previous
    Core still refuses WebP and anything over 3 MiB with its earlier answers. Keep that window
    short.
+
+8. **Registration forms (ADR 0046, migrations 0056 and 0057)** are additive: the usual order
+   holds, and the website may also go first:
+   - apply 0056, then 0057 (two transactions);
+   - deploy Core (the release gate requires 57). Event details gain `registrationForm`, and the
+     plain event registration answers 409 `form-required` for an event whose form asks more;
+   - deploy the website: `/forms/{id}`, the event panel's link to a custom form, and project
+     pages' forms. A website deployed before Core keeps the plain registration (no
+     `registrationForm` arrives) and answers 404 for form pages.
+
+9. **Attendance, emails and certificates on forms (ADR 0047, migration 0058)** are additive:
+   - apply 0058 (the running Core keeps working on it);
+   - deploy Core (the release gate requires 58). Forms gain `activity` and `attendance`, and Core's
+     QR codes and emails for forms without an event link to `/forms/{id}/attendance` and
+     `/forms/{id}`;
+   - deploy the website: the check-in page, the activity on form pages and form registrations on the
+     profile. Deploy it before organizers open check-in on a form: the previous website has no
+     `/forms/{id}/attendance`. A website deployed before Core shows none of it and fails nothing.
 
 ## Diagnosing integration failures
 

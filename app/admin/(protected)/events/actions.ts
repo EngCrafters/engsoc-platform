@@ -11,7 +11,7 @@ import {
   type LifecycleOperation,
 } from "@/lib/admin-events/server";
 import { isUuid } from "@/lib/admin-events/types";
-import { sendCommAction } from "./[id]/communications/actions";
+import { sendCommAction } from "@/components/admin/event-comms/actions";
 import {
   prepareCover,
   uploadCover,

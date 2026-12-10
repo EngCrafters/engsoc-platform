@@ -1,7 +1,7 @@
-// Event communications (ADR 0042, migration 0052): the kinds of email an event sends, who they go
-// to, and the fields each can fill. Pure and client-safe; the database keeps the same lists
-// (private.event_comm_kinds, event_comm_default_recipients, event_comm_fields) and a test keeps
-// them identical.
+// Event and form communications (ADR 0042, migration 0052; forms: ADR 0047, migration 0058): the
+// kinds of email an event or a registration form sends, who they go to, and the fields each can
+// fill. Pure and client-safe; the database keeps the same lists (private.event_comm_kinds,
+// event_comm_default_recipients, form_comm_event_kinds) and a test keeps them identical.
 
 import type { FieldKey } from "@/lib/email/design";
 
@@ -18,15 +18,32 @@ export const EVENT_COMM_KINDS = [
   "announcement",
   "attendance_reminder",
   "post_event",
+  "submission_received",
+  "accepted",
+  "rejected",
 ] as const;
 export type EventCommKind = (typeof EVENT_COMM_KINDS)[number];
 
-/** Sent by the database when a registration is created or promoted, while turned on. */
+/** Sent by the database when a registration is created, reviewed or promoted, while turned on. */
 export const AUTOMATIC_KINDS: readonly EventCommKind[] = [
   "registration_confirmation",
   "waitlist",
   "promoted",
+  "submission_received",
+  "accepted",
+  "rejected",
 ];
+/** Kinds only an event sends: a form without an event has no date to move or event to cancel. */
+export const EVENT_ONLY_KINDS: readonly EventCommKind[] = [
+  "date_changed",
+  "location_changed",
+  "cancellation",
+  "postponed",
+  "reopened",
+];
+/** The kinds a form offers: an event's form all of them, another form all but the event-only ones. */
+export const formKinds = (eventForm: boolean): EventCommKind[] =>
+  EVENT_COMM_KINDS.filter((k) => eventForm || !EVENT_ONLY_KINDS.includes(k));
 /** Offered when the event's date or location is saved. */
 export const CHANGE_KINDS: readonly EventCommKind[] = [
   "date_changed",
@@ -45,6 +62,9 @@ export const RECIPIENT_GROUPS = [
   "registered",
   "attendees",
   "absentees",
+  "all",
+  "pending",
+  "rejected",
   "selected",
 ] as const;
 export type RecipientGroup = (typeof RECIPIENT_GROUPS)[number];
@@ -57,6 +77,9 @@ export const GROUP_LABELS: Record<RecipientGroup, string> = {
   registered: "Confirmed and waitlisted",
   attendees: "Attendees (checked in)",
   absentees: "Confirmed, not checked in",
+  all: "Everyone who responded",
+  pending: "Awaiting review",
+  rejected: "Not accepted",
   selected: "Selected people",
 };
 
@@ -131,7 +154,45 @@ export const KIND_INFO: Record<
     description: "Thanks attendees after the event, or shares what follows.",
     recipients: "attendees",
   },
+  submission_received: {
+    label: "Registration received",
+    description:
+      "Sent automatically when someone registers for a form that reviews registrations, while turned on.",
+    recipients: "pending",
+  },
+  accepted: {
+    label: "Registration accepted",
+    description:
+      "Sent automatically when an organizer accepts a registration, while turned on.",
+    recipients: "confirmed",
+  },
+  rejected: {
+    label: "Registration not accepted",
+    description:
+      "Sent automatically when an organizer rejects a registration, while turned on.",
+    recipients: "rejected",
+  },
 };
+
+/** The same kinds in a form's words, where an event is named (ADR 0047). */
+const FORM_WORDS: Partial<
+  Record<EventCommKind, { label: string; description: string }>
+> = {
+  reminder: {
+    label: "Reminder",
+    description: "A reminder before the activity, sent now or by a rule.",
+  },
+  announcement: {
+    label: "Custom announcement",
+    description: "Any other message to the people who registered.",
+  },
+  post_event: {
+    label: "Post-activity message",
+    description: "Thanks attendees after the activity, or shares what follows.",
+  },
+};
+export const kindWords = (kind: EventCommKind, scope: CommScope["kind"]) =>
+  (scope === "form" && FORM_WORDS[kind]) || KIND_INFO[kind];
 
 /** The fields every event communication fills from the event and the registration. */
 export const EVENT_FIELDS: FieldKey[] = [
@@ -169,6 +230,42 @@ export function eventFieldsFor(
       : []),
   ];
 }
+
+/**
+ * Whose communications: an event's (ADR 0042) or a registration form's without an event (ADR 0047).
+ * An event's routines are wrappers over its form's, so both reach the same engine.
+ */
+export type CommScope = { kind: "event" | "form"; id: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A scope from a client: an event id (the 0052 contract) or a scope; null when neither. */
+export function commScope(value: unknown): CommScope | null {
+  if (typeof value === "string")
+    return UUID.test(value) ? { kind: "event", id: value.toLowerCase() } : null;
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  return (v.kind === "event" || v.kind === "form") &&
+    typeof v.id === "string" &&
+    UUID.test(v.id)
+    ? { kind: v.kind, id: v.id.toLowerCase() }
+    : null;
+}
+
+/** The scope an overview describes: its event, or its form when it has none. */
+export const overviewScope = (event: {
+  id: string | null;
+  formId?: string;
+}): CommScope =>
+  event.id
+    ? { kind: "event", id: event.id }
+    : { kind: "form", id: event.formId ?? "" };
+
+/** The dashboard page that shows a scope's communications. */
+export const commPath = (scope: CommScope) =>
+  scope.kind === "form"
+    ? `/admin/forms/${scope.id}/communications`
+    : `/admin/events/${scope.id}`;
 
 export const isKind = (value: unknown): value is EventCommKind =>
   typeof value === "string" &&

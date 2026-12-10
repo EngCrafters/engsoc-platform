@@ -26,7 +26,7 @@ vi.mock("../lib/admin-events/server", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: state.redirect }));
 vi.mock("next/cache", () => ({ revalidatePath: state.revalidatePath }));
-vi.mock("../app/admin/(protected)/events/[id]/communications/actions", () => ({
+vi.mock("@/components/admin/event-comms/actions", () => ({
   sendCommAction: state.sendCommAction,
 }));
 

@@ -1,5 +1,6 @@
 import "server-only";
 import QRCode from "qrcode";
+import type { AttendanceScope } from "./attendance";
 import type { CheckinSession } from "./server";
 
 /**
@@ -29,8 +30,12 @@ export function publicWebsiteOrigin() {
   return origin.origin;
 }
 
-export function attendanceUrl(eventId: string, checkinCode?: string) {
-  const url = new URL(`/events/${eventId}/attendance`, publicWebsiteOrigin());
+/** The website page where members check in: an event's, or a form's without an event (ADR 0047). */
+export function attendanceUrl(scope: AttendanceScope, checkinCode?: string) {
+  const url = new URL(
+    `/${scope.kind === "form" ? "forms" : "events"}/${scope.id}/attendance`,
+    publicWebsiteOrigin()
+  );
   if (checkinCode) url.hash = `checkin=${checkinCode}`;
   return url.href;
 }
@@ -56,8 +61,11 @@ export async function memberPassQr(token: string) {
  * the current minute (every screen derives the same one); otherwise the
  * attendance page, where members can sign in ahead of time.
  */
-export async function checkinDisplay(eventId: string, session: CheckinSession) {
+export async function checkinDisplay(
+  scope: AttendanceScope,
+  session: CheckinSession
+) {
   const live = session.isOpen && session.checkinCode;
-  const url = attendanceUrl(eventId, live ? session.checkinCode! : undefined);
+  const url = attendanceUrl(scope, live ? session.checkinCode! : undefined);
   return { ...session, url, qr: await attendanceQr(url) };
 }

@@ -48,8 +48,8 @@ authorized the caller); nothing here decides who may send.
   `scheduleEmailDispatch()` runs one after the current response (never throws).
 
 Callers: `app/admin/(protected)/communications/email/actions.ts` and `templates/actions.ts`,
-`app/admin/(protected)/events/[id]/communications/actions.ts` and the registration routes (event
-emails),
+`components/admin/event-comms/actions.ts`, the form review actions and the registration routes
+(event and form emails),
 `lib/certificates/process.ts`, `app/v1/email/images/[id]/route.ts`,
 `app/v1/internal/email-dispatch/route.ts`, `app/v1/email/unsubscribe/route.ts` and
 `app/v1/me/email-preferences/route.ts`.

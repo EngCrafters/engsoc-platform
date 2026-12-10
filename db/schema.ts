@@ -51,6 +51,10 @@ export const registrationStatus = pgEnum("registration_status", [
   "confirmed",
   "waitlisted",
   "superseded",
+  // ADR 0046 (0056): awaiting review (no seat), declined, and withdrawn by the member.
+  "pending",
+  "rejected",
+  "withdrawn",
 ]);
 export const administrativeAccessLevel = pgEnum("administrative_access_level", [
   "COMMITTEE_MANAGER",
@@ -80,6 +84,8 @@ export const privateSchema = pgSchema("private");
 // A missing row means closed. The secret never leaves the database: routines
 // derive each minute's check-in code from it, so every organizer screen shows
 // the same code; replacing the secret revokes all outstanding codes.
+// ADR 0047 (0058): the session belongs to a registration form; an event's to
+// its form. event_id is derived from the form by a trigger (null without one).
 // ADR 0032: the row also holds the event's attendance settings. mode is
 // registration_required (default) or open; opens_at schedules a session (at
 // most 30 days ahead, 12 hours long); paused_at pauses it. A closed session
@@ -87,8 +93,9 @@ export const privateSchema = pgSchema("private");
 export const eventCheckinSessions = privateSchema.table(
   "event_checkin_sessions",
   {
+    formId: uuid("form_id").primaryKey(), // private.registration_forms, cascade
     eventId: uuid("event_id")
-      .primaryKey()
+      .unique("event_checkin_sessions_event_key")
       .references(() => events.id),
     isOpen: boolean("is_open").notNull().default(false),
     closesAt: timestamp("closes_at", { withTimezone: true }),
@@ -382,9 +389,20 @@ export const registrations = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     memberId: uuid("member_id").references(() => members.id),
-    eventId: uuid("event_id")
-      .notNull()
-      .references(() => events.id),
+    // ADR 0046 (0057): set exactly for a registration of an event's form; a
+    // standalone or project form's registrations have none.
+    eventId: uuid("event_id").references(() => events.id),
+    // ADR 0046: the registration form (private.registration_forms) and the
+    // published version whose questions this registration answered. Answers,
+    // teams and files live in private tables, read through routines.
+    formId: uuid("form_id").notNull(),
+    formVersion: integer("form_version").notNull(),
+    reviewedBy: uuid("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    // ADR 0047 (0058): the organizers' completion mark, set on a confirmed
+    // response (forms.review). It never changes or blocks a status.
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    completedBy: uuid("completed_by"),
     attendeeName: text("attendee_name").notNull(),
     attendeeEmail: text("attendee_email").notNull(),
     attendeePhone: text("attendee_phone"), // private guest phone; no public projection
@@ -412,6 +430,10 @@ export const registrations = pgTable(
       sql`${table.checkinMethod} IS NULL OR ${table.checkinMethod} IN ('qr', 'manual', 'pass')`
     ),
     check(
+      "registrations_completed_by_check",
+      sql`${table.completedBy} IS NULL OR ${table.completedAt} IS NOT NULL`
+    ),
+    check(
       "registrations_walk_in_check",
       sql`NOT ${table.walkIn} OR ${table.status} <> 'waitlisted'`
     ),
@@ -427,6 +449,20 @@ export const registrations = pgTable(
       .where(
         sql`${table.memberId} IS NOT NULL AND ${table.status} IN ('confirmed','waitlisted')`
       ),
+    uniqueIndex("registrations_active_form_email_idx")
+      .on(table.formId, table.attendeeEmail)
+      .where(sql`${table.status} IN ('pending','confirmed','waitlisted')`),
+    uniqueIndex("registrations_active_form_member_idx")
+      .on(table.formId, table.memberId)
+      .where(
+        sql`${table.memberId} IS NOT NULL AND ${table.status} IN ('pending','confirmed','waitlisted')`
+      ),
+    index("registrations_form_order_idx").on(
+      table.formId,
+      table.status,
+      table.registeredAt,
+      table.id
+    ),
     index("registrations_event_status_fifo_idx").on(
       table.eventId,
       table.status,

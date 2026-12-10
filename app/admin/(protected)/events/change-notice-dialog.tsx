@@ -27,7 +27,7 @@ import type {
   CommTemplate,
   Person,
 } from "@/lib/event-comms/server";
-import type { SendingStatus } from "./[id]/communications/panel";
+import type { SendingStatus } from "@/components/admin/event-comms/panel";
 
 /** What the event page passes to the form for the change notice (ADR 0042). */
 export type NotifyContext = {
@@ -247,7 +247,7 @@ export function ChangeNoticeDialog({
                   </Alert>
                 ) : null}
                 <PreviewPane
-                  eventId={eventId}
+                  scope={eventId}
                   value={value}
                   pending={{
                     eventDate: change.newDate,
