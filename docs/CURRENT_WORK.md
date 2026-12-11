@@ -1,6 +1,34 @@
 # Current work - handoff state
 
-**CURRENT — Event end time and schedule changes (December 11, 2026, Muscat):** ADR 0051,
+**CURRENT — Google Forms import (December 11, 2026, Muscat):** ADR 0052, migration
+`0063_form_import` (after 0062). "Import from Google Forms" on the forms list, the new-form card and
+the builder opens `/admin/forms/import`. A form is read from an edit link through a connected Google
+account (OAuth with PKCE, the read-only `forms.body.readonly` scope, online access, the token in an
+encrypted cookie for at most an hour), from a responder or `forms.gle` link (the public page's
+embedded data, best effort), or from a JSON export (the Forms API's Form resource). One shared
+normaliser turns every source into ESSQU questions and a report (supported, partly supported, not
+imported, with the reason for each change): English and Arabic text split into the two fields; the
+name, email and phone every registration asks left out by default; questions already in the form
+recognised; "Other" as an option with a follow-up question; grids as one question per row; Google's
+go-to-section as exact section conditions, flagged where one condition can't express it. The
+administrator leaves items out, edits and reorders them in the builder, previews in English and
+Arabic, and saves a new draft form, or appends to or replaces a form's working copy; answered
+questions stay unless removed explicitly and are never changed or reused (`form_import` enforces
+it); nothing is published; every import is audited (`form.imported`). No new table, column or
+permission (`forms.create`, `forms.edit`). Core contacts only `forms.gle`, `docs.google.com`,
+`oauth2.googleapis.com` and `forms.googleapis.com`, with checked redirects, timeouts and size
+limits. Tested locally: the full Core suite (1,192 passed, 3 skipped), 45 new unit tests, 7 new
+database tests (including guest and member registration, responses and export on an imported form),
+the browser journey `tests/admin-flow/forms-import.spec.ts` and the registration forms journeys,
+type-check, lint, format and the build; a rollout rehearsal at schema 62
+(`scripts/rollout/flight-0063.mjs`: every check passed, unchanged counts equal); the link reader
+against live Google forms (two public forms read, one branching form mapped to 7 conditional
+sections; sign-in-only, closed and missing forms reported). **0063 applied to staging on 2026-12-11** with the owner's authorization (backup `staging-pre-0063-20261211-164420`, 77 tables, 1,350 rows, checksums verified; pre-flight, post-flight and a read-only smoke test passed; 6 forms, 10 versions, 1 registration and every working copy unchanged). Committed and pushed to `salim`; Core is not deployed; production untouched. The Google account route also needs a Google Cloud OAuth client and
+`GOOGLE_FORMS_CLIENT_ID`, `GOOGLE_FORMS_CLIENT_SECRET` and `GOOGLE_FORMS_COOKIE_SECRET`
+([Configuration](reference/configuration.md#google-forms-import-adr-0052)). Deployment order: 0063,
+then Core; the website needs no change.
+
+**Event end time and schedule changes (December 11, 2026, Muscat):** ADR 0051,
 migration `0062_event_end_time` (after 0061). Administrators edit an event's start and, new, its
 optional end time whatever its state — before, during or after the event, past to future and back,
 with registrations, attendance or certificates — and its capacity as long as it covers the confirmed

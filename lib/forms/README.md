@@ -19,11 +19,12 @@ rules and every routine; this folder calls them and checks the transport.
 | `export.ts`    | Responses as CSV (formula-safe, with a BOM for Excel) and XLSX, one column per question across versions                                                                                                                                    |
 | `messages.ts`  | Dashboard messages for routine codes                                                                                                                                                                                                       |
 | `owners.ts`    | The committees (or the Society) a person may own forms for                                                                                                                                                                                 |
+| `import/`      | Importing Google Forms (ADR 0052): readers, the shared normaliser, composition, the guarded network layer and Google OAuth ([README](import/README.md))                                                                                    |
 
 How it connects:
 
 - **Dashboard:** `app/admin/(protected)/forms/` (list, builder, settings, responses, review,
-  export, templates) and `components/forms/` (builder, preview, tabs). Permissions `forms.*`.
+  export, templates, import from Google Forms) and `components/forms/` (builder, preview, tabs). Permissions `forms.*`.
 - **Events:** the event's form is created by a trigger; `register_event_guest` and
   `register_event_member` are wrappers of the same engine (`form_register_core`) and answer
   `FORM_REQUIRED` when the event's form asks more than name, email and phone. `GET /v1/events/{id}`

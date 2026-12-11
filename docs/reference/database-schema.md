@@ -727,6 +727,17 @@ the event) and refuses any other value (`23514`).
 | Permissions                                                    | Area `attendance`: `attendance.view`, `.configure`, `.scan`, `.record`, `.export` (sort 160–164, scopable)                                                                                                                                                    |
 | Audit                                                          | `registration.completed`, `registration.uncompleted`; rows about a form carry `changes.formId` (index for attendance history)                                                                                                                                 |
 
+### Google Forms import (0063, ADR 0052)
+
+Applied to staging on 2026-12-11; not applied to production. No table or column changes. Audit
+action `form.imported`, with `changes`: `formId`, `revision`, `mode` (`new`, `append`, `replace`),
+`created`, `source` (`kind` `google_api`, `google_public` or `json`, the Google form's ID and
+title), `summary` (how many questions were imported, left out, partly supported, not imported and
+already in the form), `questions` (in the working copy afterwards), `removedAnswered` (answered
+questions removed with the explicit choice) and `detailsChanged`. Imported questions have IDs
+`q_g` followed by 15 characters derived from the Google form and item, so importing the same form
+again is recognised without recording imports anywhere else.
+
 ### Permanent certificate deletion (0059, ADR 0048)
 
 Applied to staging on 2026-12-11; not applied to production. No table or column changes. Permission

@@ -84,6 +84,23 @@ export const formDuplicate = (actor: string, id: string) =>
 export const formDelete = (actor: string, id: string) =>
   call(sql`SELECT private.form_delete(${actor}::uuid, ${id}::uuid) AS result`);
 
+/** ADR 0052: a form to import into, and which of its questions have answers (forms.edit). */
+export const formImportContext = (actor: string, id: string) =>
+  call<Result & { form?: AdminForm; answered?: Record<string, number> }>(
+    sql`SELECT private.form_import_context(${actor}::uuid, ${id}::uuid) AS result`
+  );
+
+/** ADR 0052: saves an import into a new form (`form` null) or a form's working copy. */
+export const formImport = (
+  actor: string,
+  form: string | null,
+  revision: number | null,
+  spec: Record<string, unknown>
+) =>
+  call<Result & { id?: string; form?: AdminForm; questions?: string[] }>(
+    sql`SELECT private.form_import(${actor}::uuid, ${form}::uuid, ${revision}::integer, ${json(spec)}) AS result`
+  );
+
 export const templatesList = (
   actor: string,
   filter: { status?: string; category?: string; search?: string }

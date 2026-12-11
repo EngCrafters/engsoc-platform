@@ -224,6 +224,14 @@ Every member, event, and project is a permanent record. Full explanation:
   keeps its registration closed until reopened in the form's settings;
   check-in windows are never revived; the dashboard confirms the change;
   every change audited. Implemented and tested locally; 0062 applied to staging on 2026-12-11 with the owner's authorization; Core and the website are not deployed; production needs the owner's approval.
+- **Google Forms import** (owner request, 2026-12-11): ADR 0052, migration 0063
+  (after 0062). A Google Form's structure — from a link, a connected Google
+  account with read-only Forms access, or a JSON export — reviewed, edited and
+  reordered in the dashboard, then saved as a new draft form or into a form's
+  working copy (appended or replacing; answered questions protected). Never
+  publishes; audited; no new table, column or permission. Implemented and
+  tested locally; 0063 applied to staging on 2026-12-11 with the owner's
+  authorization; Core is not deployed; production needs the owner's approval.
 
 ## Current build decision: event registration without member accounts
 

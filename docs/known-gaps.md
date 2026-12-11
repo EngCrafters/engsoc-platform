@@ -239,6 +239,18 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
 - **Event end time and schedule changes (ADR 0051), migration 0062 on staging only** (2026-12-11, after a local rehearsal; Core and the website are not deployed; production is not). The public
   "past" list still means "has started"; the website moves an event among past events once it ends.
   Certificates and email fields use the start only. Archived events stay read-only until restored.
+- **Google Forms import (ADR 0052), migration 0063 on staging only** (2026-12-11, after a local
+  rehearsal; Core is not deployed; production is not). Reading a public form page relies on data Google embeds but does
+  not document (checked against live forms on 2026-12-11); it may stop working when Google changes
+  the page, while the API and JSON routes would not. The API does not say where a section goes when
+  it ends, so conditions worked out from an API import assume the next section (the dashboard says
+  so). Branching one ESSQU condition can't express (several answers, loops, restarting) is imported
+  without a condition and flagged. Google's free-text "Other", grids, scales, ratings, times,
+  file-upload types and counts, quizzes, regular expressions, minimum lengths, images and videos are
+  approximated or left out as each import's report says. No environment has the Google OAuth client
+  yet; for administrators outside one Google Workspace the OAuth app stays in Testing (listed test
+  users) until Google verifies it. A `forms.gle` link with a real code was not exercised live (an
+  unknown code's 404 was).
 - **The browser harness runs `next dev`.** First visits to a route compile it and can reload the
   page under a test; specs retry such aborted navigations once. Production builds do not do this.
 

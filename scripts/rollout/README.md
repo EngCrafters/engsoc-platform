@@ -156,3 +156,22 @@ node scripts/rollout/flight-0062.mjs --environment staging --stage post | tee <o
 The "unchanged" INFO lines must be equal. The running Core keeps working on 0062 (its saves keep each
 event's duration); deploy this release of Core after it (its schema check requires 62), then the
 website. No down migration: the way back is the backup.
+
+## 0063 (Google Forms import, ADR 0052)
+
+One transaction, after 0062. It adds the routines `form_import_context` and `form_import` and the
+audit action `form.imported`; no table, column or row changes. **Applied to staging on 2026-12-11** with these scripts (staging is
+at schema 63), after a local rehearsal; production is not. With the owner's approval:
+
+```sh
+node scripts/rollout/backup.mjs --environment staging --expect-version 62 --out <a new, empty directory outside the repository>
+node scripts/rollout/flight-0063.mjs --environment staging --stage pre | tee <outside>/pre-0063.txt
+node scripts/rollout/apply-migration.mjs --environment staging --migration 0063_form_import --from 62 --to 63 --i-am-authorized
+node scripts/rollout/flight-0063.mjs --environment staging --stage post | tee <outside>/post-0063.txt
+```
+
+The "unchanged" INFO lines must be equal. The running Core keeps working on 0063 (nothing it calls
+changes); deploy this release of Core after it (its schema check requires 63). The website needs no
+change. Connecting Google accounts also needs the OAuth client and its three variables
+([Configuration](../../docs/reference/configuration.md#google-forms-import-adr-0052)). No down
+migration: the way back is the backup.

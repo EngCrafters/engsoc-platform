@@ -437,6 +437,13 @@ flowchart LR
   hasn't started.
 - **Files** are uploaded before sending (PDF, JPEG, PNG, at most 4 MB), attached by the
   registration, and removed with it ([Storage](../reference/storage.md)).
+- **Importing from Google Forms** ([ADR 0052](../adr/0052-google-forms-import.md)): an organizer
+  points at a Google Form (an edit link with a connected Google account, a responder or `forms.gle`
+  link, or a JSON export), reviews the report of what each Google item becomes, leaves items out,
+  edits and reorders them in the builder, and saves them as a new draft form or into a form's
+  working copy (appended, or replacing its questions; answered questions stay unless removed
+  explicitly). Only the structure is copied. Google's go-to-section becomes section conditions
+  where that is exact. Nothing is published until the organizer publishes.
 - **Attendance, emails and certificates** ([ADR 0047](../adr/0047-registration-form-engines.md),
   migration 0058) work on every form; an event's form uses its event's pages. A form without an
   event sets its **activity** (start, end, location) and whether it takes attendance in Settings.
