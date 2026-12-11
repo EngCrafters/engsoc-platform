@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Eye, PencilRuler, Save, Send } from "lucide-react";
+import Link from "next/link";
+import { Eye, FileInput, PencilRuler, Save, Send } from "lucide-react";
 import { FormBuilder } from "@/components/forms/form-builder";
 import { FormPreview } from "@/components/forms/form-preview";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -142,6 +143,21 @@ export function BuildClient({ form: initial }: { form: AdminForm }) {
             <Badge variant="outline">Unsaved changes</Badge>
           ) : unpublished ? (
             <Badge variant="outline">Not published yet</Badge>
+          ) : null}
+          {canEdit ? (
+            <Button asChild variant="outline">
+              <Link
+                href={`/admin/forms/import?into=${form.id}`}
+                onClick={(e) => {
+                  if (!dirty) return;
+                  e.preventDefault();
+                  toast.warning("Save your changes before importing.");
+                }}
+              >
+                <FileInput aria-hidden="true" data-icon="inline-start" />
+                Import from Google Forms
+              </Link>
+            </Button>
           ) : null}
           {canEdit ? (
             <Button

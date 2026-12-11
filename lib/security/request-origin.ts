@@ -1,7 +1,7 @@
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Fixed deployment configuration is the authority, never Host/proxy headers. */
-function applicationOrigin(request: Request): string | null {
+export function applicationOrigin(request: Request): string | null {
   const configured = process.env.APP_ORIGIN;
   if (configured) {
     try {

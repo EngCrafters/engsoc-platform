@@ -504,6 +504,24 @@ Internal: `form_activity`, `form_attendance_live`, `form_link_member`, `form_rec
 event routines of 0041, 0042 and 0052 keep their names, signatures and grants and call the form
 engines for the event's form; their attendance checks use the `attendance.*` keys.
 
+### Google Forms import (0063, ADR 0052)
+
+Two `SECURITY DEFINER` routines owned by `uc02_routine_owner`, `EXECUTE` for `app_runtime` only:
+
+- `form_import_context(actor, form)`: `forms.view` (otherwise `NOT_FOUND`) and `forms.edit`
+  (otherwise `FORBIDDEN`) for the form's committee; returns the form (`form_json`) and its answered
+  questions with how many answers each has.
+- `form_import(actor, form, revision, spec)`: with no form, creates one through `form_create`
+  (`forms.create` for the owner, its checks and its `form.created` audit) and saves the imported
+  working copy; otherwise `forms.edit` locked (`form_lock`), the event row locked for an event's
+  form, the revision the page read (`STALE_REVISION`), and refused for an archived form. The
+  structure must pass `form_structure_valid`. A question that has answers leaves the working copy
+  only with `removeAnswered` (`ANSWERED_QUESTIONS` lists them otherwise) and is never changed or
+  given back under its ID (`VALIDATION_ERROR`, reason `answered_question_changed`). It never
+  publishes. One transaction: a refused step leaves nothing behind. Audited `form.imported`.
+
+Internal (no grants): `form_answered_questions(form)`.
+
 ### Event end time and schedule changes (0062, ADR 0051)
 
 New `SECURITY DEFINER` signatures for `app_runtime`: `event_create` (7 arguments), `event_edit` (8)

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, FileInput } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { EmptyState } from "@/components/admin/empty-state";
 import { ErrorState } from "@/components/admin/error-state";
@@ -131,9 +131,19 @@ export default async function FormsPage({
         title="Registration forms"
         description="Build a form once, link it to an event or a project or let it stand alone, and work with its responses here. Every event has its own form."
         actions={
-          <Button asChild variant="outline">
-            <Link href="/admin/forms/templates">Template library</Link>
-          </Button>
+          <>
+            {owners.length ? (
+              <Button asChild variant="outline">
+                <Link href="/admin/forms/import">
+                  <FileInput aria-hidden="true" data-icon="inline-start" />
+                  Import from Google Forms
+                </Link>
+              </Button>
+            ) : null}
+            <Button asChild variant="outline">
+              <Link href="/admin/forms/templates">Template library</Link>
+            </Button>
+          </>
         }
       />
       {error ? (
@@ -148,7 +158,14 @@ export default async function FormsPage({
             <CardDescription>
               For an event, open its form from the event (or the list below).
               Start blank or from a template; you can change everything
-              afterwards.
+              afterwards. Already have it in Google Forms?{" "}
+              <Link
+                href="/admin/forms/import"
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                Import from Google Forms
+              </Link>
+              .
             </CardDescription>
           </CardHeader>
           <CardContent>
