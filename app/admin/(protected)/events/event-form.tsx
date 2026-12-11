@@ -65,6 +65,15 @@ type EventValues = {
   titleAr?: string | null;
   descriptionEn?: string | null;
   descriptionAr?: string | null;
+  endsAt?: string | null;
+  attendedCount?: number;
+  certificateCount?: number;
+  formId?: string | null;
+  registration?: {
+    open: boolean;
+    reason: string | null;
+    closesAt: string | null;
+  } | null;
 };
 
 /** The control each field's message belongs to, for focus and the error summary's links. */
@@ -78,6 +87,7 @@ const FIELD_CONTROL: Record<EventField, string> = {
   descriptionAr: "event-description-ar",
   cover: "event-cover",
   eventDate: "event-date",
+  endsAt: "event-ends",
   location: "event-location",
   phoneRequired: "event-phone-required",
   capacity: "event-capacity",
@@ -96,6 +106,21 @@ function muscatDateTimeValue(value: string) {
   const get = (type: string) =>
     parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/** The end moved with the start, keeping the duration (ADR 0051); unchanged while either is incomplete. */
+function shiftedEnd(previousStart: string, nextStart: string, end: string) {
+  if (
+    !end ||
+    !isEventDateValue(previousStart) ||
+    !isEventDateValue(nextStart) ||
+    !isEventDateValue(end)
+  )
+    return end;
+  const at = (value: string) => Date.parse(`${value}:00+04:00`);
+  return muscatDateTimeValue(
+    new Date(at(end) + at(nextStart) - at(previousStart)).toISOString()
+  );
 }
 
 /** A complete date input value that is at or before now (Asia/Muscat wall-clock time). */
@@ -398,6 +423,9 @@ export function EventForm({
   const [dateValue, setDateValue] = useState(
     event ? muscatDateTimeValue(event.eventDate) : ""
   );
+  const [endValue, setEndValue] = useState(
+    event?.endsAt ? muscatDateTimeValue(event.endsAt) : ""
+  );
   // Problems found in the browser before sending; the server's own come with its result.
   const [clientErrors, setClientErrors] = useState<EventFieldErrors>({});
   const [cleared, setCleared] = useState<ReadonlySet<EventField>>(new Set());
@@ -478,6 +506,7 @@ export function EventForm({
           descriptionEn: String(data.get("descriptionEn") ?? ""),
           descriptionAr: String(data.get("descriptionAr") ?? ""),
           eventDate: String(data.get("eventDate") ?? ""),
+          endsAt: String(data.get("endsAt") ?? ""),
           location: String(data.get("location") ?? ""),
           capacity: data.has("capacity")
             ? String(data.get("capacity") ?? "")
@@ -494,25 +523,42 @@ export function EventForm({
           focusFirst(found);
           return;
         }
-        if (!event || participants === 0 || event.status === "draft") return;
+        // ADR 0051: a changed schedule or location of an event with registrations or attendance
+        // asks for confirmation first (and, when allowed, whether to email participants).
+        const attended = event?.attendedCount ?? 0;
+        if (!event || (participants === 0 && attended === 0)) return;
         const local = String(data.get("eventDate") ?? "");
         const newDate = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)
           ? `${local}:00+04:00`
           : null;
+        const localEnd = String(data.get("endsAt") ?? "").trim();
+        const newEnd = localEnd ? `${localEnd}:00+04:00` : null;
         const newLocation = String(data.get("location") ?? "").trim() || null;
         const dateChanged =
           newDate !== null &&
           Date.parse(newDate) !== Date.parse(event.eventDate);
+        const endChanged =
+          (newEnd ? Date.parse(newEnd) : null) !==
+          (event.endsAt ? Date.parse(event.endsAt) : null);
         const locationChanged = newLocation !== (event.location ?? null);
-        if (!dateChanged && !locationChanged) return;
+        if (!dateChanged && !endChanged && !locationChanged) return;
         submit.preventDefault();
         setChange({
           dateChanged,
+          endChanged,
           locationChanged,
           oldDate: event.eventDate,
           newDate: newDate ?? event.eventDate,
+          oldEnd: event.endsAt ?? null,
+          newEnd,
           oldLocation: event.location,
           newLocation,
+          // A started, published event moved to a future start keeps registration closed.
+          keepsRegistrationClosed:
+            event.status !== "draft" &&
+            Date.parse(event.eventDate) <= Date.now() &&
+            newDate !== null &&
+            Date.parse(newDate) > Date.now(),
         });
       }}
       onResetCapture={(event) => {
@@ -584,6 +630,11 @@ export function EventForm({
             eventId={event.id}
             change={change}
             participants={participants}
+            records={{
+              attended: event.attendedCount ?? 0,
+              certificates: event.certificateCount ?? 0,
+              keepsRegistrationClosed: change.keepsRegistrationClosed ?? false,
+            }}
             notify={notify}
             onCancel={() => setChange(null)}
             onConfirm={(notice) => {
@@ -656,11 +707,11 @@ export function EventForm({
 
           <EventFormSection
             title="Schedule"
-            description="When the event starts. Past, present and future dates are all accepted."
+            description="When the event starts and, optionally, ends. Past, present and future dates are all accepted, before or after the event."
           >
             <div className="grid gap-1.5">
               <Label htmlFor="event-date">
-                Date and time
+                Start date and time
                 <span className="font-normal text-muted-foreground">
                   Asia/Muscat (UTC+04:00)
                 </span>
@@ -674,7 +725,12 @@ export function EventForm({
                 min={EVENT_DATE_RANGE.min}
                 max={EVENT_DATE_RANGE.max}
                 defaultValue={dateValue}
-                onChange={(input) => setDateValue(input.target.value)}
+                onChange={(input) => {
+                  // Moving the start moves the end with it (the duration is kept).
+                  const next = input.target.value;
+                  setEndValue((end) => shiftedEnd(dateValue, next, end));
+                  setDateValue(next);
+                }}
                 className="h-10 w-full sm:w-72"
                 {...describedBy(errors, "eventDate", "event-date-hint")}
               />
@@ -683,6 +739,54 @@ export function EventForm({
                   {errors.eventDate}
                 </FormMessage>
               ) : null}
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="event-ends">
+                End date and time
+                <span className="font-normal text-muted-foreground">
+                  Optional
+                </span>
+              </Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id="event-ends"
+                  name="endsAt"
+                  type="datetime-local"
+                  disabled={archived}
+                  min={dateValue || EVENT_DATE_RANGE.min}
+                  max={EVENT_DATE_RANGE.max}
+                  value={endValue}
+                  onChange={(input) => setEndValue(input.target.value)}
+                  className="h-10 w-full sm:w-72"
+                  {...describedBy(errors, "endsAt", "event-ends-hint")}
+                />
+                {endValue && !archived ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setEndValue("");
+                      clearField("endsAt");
+                    }}
+                  >
+                    No end time
+                  </Button>
+                ) : null}
+              </div>
+              {errors.endsAt ? (
+                <FormMessage id="event-ends-error">{errors.endsAt}</FormMessage>
+              ) : (
+                <p
+                  id="event-ends-hint"
+                  className="text-xs text-muted-foreground"
+                >
+                  After the start. Moving the start moves the end with it; the
+                  website shows the time range.
+                </p>
+              )}
+            </div>
+            <div className="grid gap-1.5">
               <div id="event-date-hint" className="flex flex-col gap-2">
                 {archived ? (
                   <p className="text-xs text-muted-foreground">
@@ -709,10 +813,44 @@ export function EventForm({
                 ) : event && event.status !== "draft" ? (
                   <p className="text-xs text-muted-foreground">
                     {participants > 0
-                      ? `Moving the date or the location keeps every registration and attendance record. When you save, you choose whether to email the ${participants} confirmed and waitlisted participant${participants === 1 ? "" : "s"}, and see who would receive it first. `
+                      ? `Changing the schedule or the location keeps every registration, attendance record and certificate. Before saving you confirm the change and choose whether to email the ${participants} confirmed and waitlisted participant${participants === 1 ? "" : "s"}. `
                       : ""}
                     Capacity cannot be reduced below confirmed registrations.
                   </p>
+                ) : null}
+                {event &&
+                !archived &&
+                !datePassed &&
+                event.status !== "draft" &&
+                event.registration &&
+                !event.registration.open &&
+                (event.registration.reason === "ended" ||
+                  event.registration.reason === "closed") ? (
+                  <Alert>
+                    <AlertTitle>Registration is closed</AlertTitle>
+                    <AlertDescription>
+                      {event.registration.closesAt
+                        ? `It closed on ${new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Muscat" }).format(new Date(event.registration.closesAt))}. `
+                        : ""}
+                      Registration does not reopen by itself when the date
+                      moves. To reopen it, change or clear the closing date in
+                      the registration form&apos;s settings
+                      {event.formId ? (
+                        <>
+                          {" "}
+                          (
+                          <a
+                            href={`/admin/forms/${event.formId}/settings`}
+                            className="font-medium underline underline-offset-2"
+                          >
+                            open the settings
+                          </a>
+                          )
+                        </>
+                      ) : null}
+                      .
+                    </AlertDescription>
+                  </Alert>
                 ) : null}
               </div>
             </div>

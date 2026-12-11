@@ -104,6 +104,7 @@ erDiagram
     text title_ar
     text description_en
     text description_ar
+    timestamptz ends_at
   }
   registrations {
     uuid id PK
@@ -355,6 +356,7 @@ nothing.
 | `title_ar`          | text         | yes  |                     |
 | `description_en`    | text         | yes  |                     |
 | `description_ar`    | text         | yes  |                     |
+| `ends_at`           | timestamptz  | yes  |                     |
 
 - **Languages (0061, ADR 0050):** `title_en`, `title_ar` are trimmed and 1–200 characters;
   `description_en`, `description_ar` have text and at most 10,000 characters. `title` and
@@ -363,6 +365,8 @@ nothing.
 description_ar)` once a language column is set (a row without any, such as a test fixture,
   reads as English). 0061 moved each existing text to the language it is written in. `anon` has
   column `SELECT` on the four columns, like `title` and `description`, through the same row policy.
+- **End (0062, ADR 0051):** `ends_at` is optional and after the start (`events_end_after_start`);
+  `anon` has column `SELECT` on it like the start. The routines keep it within the same window.
 - **Dates:** no constraint. The routines accept 1980-01-01 to 2100-12-31 (Asia/Muscat), past dates
   included (0060, ADR 0049).
 - **Text bounds:** `title` is trimmed and 1–200 characters; `description` at most 10,000;

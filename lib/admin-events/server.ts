@@ -40,6 +40,15 @@ type AdminEventRow = Omit<
     titleAr?: string | null;
     descriptionEn?: string | null;
     descriptionAr?: string | null;
+    endsAt?: string | null;
+    attendedCount?: number;
+    certificateCount?: number;
+    formId?: string | null;
+    registration?: {
+      open: boolean;
+      reason: string | null;
+      closesAt: string | null;
+    } | null;
   };
 };
 
@@ -69,6 +78,11 @@ function map(row: AdminEventRow): AdminEvent {
           titleAr: row.options.titleAr ?? null,
           descriptionEn: row.options.descriptionEn ?? null,
           descriptionAr: row.options.descriptionAr ?? null,
+          endsAt: row.options.endsAt ?? null,
+          attendedCount: row.options.attendedCount ?? 0,
+          certificateCount: row.options.certificateCount ?? 0,
+          formId: row.options.formId ?? null,
+          registration: row.options.registration ?? null,
         }
       : {}),
   };
@@ -174,9 +188,9 @@ export async function getAdminEvent(
 }
 
 /**
- * Creates or edits an event through the dashboard's routine (`save_event`, ADR 0050). Create values
- * are [actor, committee, content, date, location, capacity, cover, phone]; edit values are [actor,
- * event, revision, content, date, location, capacity, cover, phone].
+ * Creates or edits an event through the dashboard's routine (`save_event`, ADR 0050, 0051). Create
+ * values are [actor, committee, content, start, location, capacity, cover, phone, end]; edit values
+ * are [actor, event, revision, content, start, location, capacity, cover, phone, end].
  */
 export async function writeAdminEvent(
   routine: "create_event" | "edit_event",
@@ -186,8 +200,32 @@ export async function writeAdminEvent(
   const v = values as Values[number][];
   return saveEvent(
     (routine === "edit_event"
-      ? [v[0], v[1], null, v[2], v[3], v[4], v[5], v[6], v[7], v[8]]
-      : [v[0], null, v[1], null, v[2], v[3], v[4], v[5], v[6], v[7]]) as Values
+      ? [
+          v[0],
+          v[1],
+          null,
+          v[2],
+          v[3],
+          v[4],
+          v[5],
+          v[6],
+          v[7],
+          v[8],
+          v[9] ?? null,
+        ]
+      : [
+          v[0],
+          null,
+          v[1],
+          null,
+          v[2],
+          v[3],
+          v[4],
+          v[5],
+          v[6],
+          v[7],
+          v[8] ?? null,
+        ]) as Values
   );
 }
 

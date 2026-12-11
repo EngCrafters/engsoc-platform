@@ -79,6 +79,29 @@ describe("event form validation", () => {
     ).toEqual({});
   });
 
+  it("accepts an optional end after the start, and names the problem otherwise (ADR 0051)", () => {
+    expect(validateEventDetails({ ...valid, endsAt: "" })).toEqual({});
+    expect(
+      validateEventDetails({ ...valid, endsAt: "2026-09-28T20:00" })
+    ).toEqual({});
+    expect(
+      validateEventDetails({ ...valid, endsAt: "2026-09-28T18:00" }).endsAt
+    ).toMatch(/end must be after the start/);
+    expect(
+      validateEventDetails({ ...valid, endsAt: "2026-02-30T10:00" }).endsAt
+    ).toMatch(/real end date and time/);
+    expect(
+      validateEventDetails({ ...valid, endsAt: "2101-01-01T10:00" }).endsAt
+    ).toMatch(/31 December 2100/);
+    expect(
+      eventProblemMessage({
+        code: "VALIDATION_ERROR",
+        field: "endsAt",
+        reason: "before_start",
+      })
+    ).toMatchObject({ field: "endsAt" });
+  });
+
   it("explains capacity problems, including confirmed registrations", () => {
     expect(validateEventDetails({ ...valid, capacity: "" }).capacity).toMatch(
       /turn off Limit capacity/

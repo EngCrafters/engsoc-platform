@@ -217,6 +217,13 @@ Every member, event, and project is a permanent record. Full explanation:
   one title, each language falling back to the other; `title` and
   `description` stay the display text. Field-by-field validation messages.
   Implemented and tested locally; 0060 and 0061 applied to staging on 2026-12-11 with the owner's authorization; Core and the website are not deployed; production needs the owner's approval.
+- **Event end time and schedule changes** (owner request, 2026-12-11): ADR
+  0051, migration 0062 (after 0061). An optional end time; an event's schedule
+  and capacity can change before, during or after it, with registrations,
+  attendance and certificates kept; a started event moved to a future date
+  keeps its registration closed until reopened in the form's settings;
+  check-in windows are never revived; the dashboard confirms the change;
+  every change audited. Implemented and tested locally; 0062 applied to staging on 2026-12-11 with the owner's authorization; Core and the website are not deployed; production needs the owner's approval.
 
 ## Current build decision: event registration without member accounts
 

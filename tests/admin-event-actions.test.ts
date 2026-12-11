@@ -192,6 +192,7 @@ describe("admin event actions", () => {
       24,
       null,
       false,
+      null, // no end time (ADR 0051)
     ]);
   });
 
@@ -402,6 +403,26 @@ describe("admin event actions: past dates, languages and field messages", () => 
       code: "VALIDATION_ERROR",
       fields: { eventDate: expect.stringMatching(/1 January 1980/) },
     });
+  });
+
+  it("saves an end time, and treats a new end as a new date (ADR 0051)", async () => {
+    const form = createForm();
+    form.delete("committeeId");
+    form.set("eventId", EVENT);
+    form.set("revision", "3");
+    form.set("eventDate", "2026-09-28T18:00");
+    form.set("endsAt", "2026-09-28T20:30");
+    form.set("capacity", "40");
+    expect((await saveEventAction(form)).code).toBe("SUCCESS");
+    const values = state.writeAdminEvent.mock.calls[0][1];
+    expect(values[4]).toBe("2026-09-28T18:00:00+04:00");
+    expect(values[9]).toBe("2026-09-28T20:30:00+04:00");
+    const early = createForm();
+    early.set("eventDate", "2026-09-28T18:00");
+    early.set("endsAt", "2026-09-28T17:00");
+    expect((await saveEventAction(early)).fields?.endsAt).toMatch(
+      /after the start/
+    );
   });
 
   it("refuses a form without the language fields as a whole", async () => {

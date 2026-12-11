@@ -31,6 +31,8 @@ export type EventDto = {
   titleAr: string | null;
   descriptionEn: string | null;
   descriptionAr: string | null;
+  /** ADR 0051: the optional end time (ISO 8601), null without one. */
+  endsAt: string | null;
 };
 
 export type EventListDto = {
@@ -61,6 +63,7 @@ export function toEventDto(event: PublicEvent): EventDto {
     titleAr: event.titleAr ?? null,
     descriptionEn: event.descriptionEn ?? null,
     descriptionAr: event.descriptionAr ?? null,
+    endsAt: event.endsAt ? event.endsAt.toISOString() : null,
   };
 }
 

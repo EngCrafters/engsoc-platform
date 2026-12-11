@@ -27,6 +27,7 @@ export type EventField =
   | "descriptionAr"
   | "cover"
   | "eventDate"
+  | "endsAt"
   | "location"
   | "phoneRequired"
   | "capacity";
@@ -44,6 +45,7 @@ export const EVENT_FIELD_ORDER: readonly EventField[] = [
   "descriptionAr",
   "cover",
   "eventDate",
+  "endsAt",
   "location",
   "phoneRequired",
   "capacity",
@@ -58,7 +60,8 @@ export const EVENT_FIELD_LABELS: Record<EventField, string> = {
   descriptionEn: "English Description",
   descriptionAr: "Arabic Description",
   cover: "Cover image",
-  eventDate: "Date and time",
+  eventDate: "Start date and time",
+  endsAt: "End date and time",
   location: "Location",
   phoneRequired: "Phone Number for Registration",
   capacity: "Capacity",
@@ -80,6 +83,11 @@ const MESSAGES = {
     "Enter a complete, real date and time (day, month, year, hour and minute).",
   dateOutOfRange:
     "Choose a date between 1 January 1980 and 31 December 2100. Past dates are allowed; check the year for a typing mistake.",
+  endInvalid:
+    "Enter a complete, real end date and time, or leave the end empty.",
+  endBeforeStart:
+    "The end must be after the start. Choose a later end, or leave it empty.",
+  endOutOfRange: "Choose an end on or before 31 December 2100.",
   locationTooLong: (length?: number) =>
     `Shorten the location to ${EVENT_LIMITS.location} characters or fewer${length ? ` (it has ${count(length)})` : ""}.`,
   capacityRequired:
@@ -119,6 +127,8 @@ export type EventDetailsInput = {
   descriptionAr: string;
   /** The date input's value, `YYYY-MM-DDTHH:mm` in Asia/Muscat. */
   eventDate: string;
+  /** The optional end, written the same way; empty for none (ADR 0051). */
+  endsAt?: string;
   location: string;
   /** The capacity text, or null when the event has no capacity limit. */
   capacity: string | null;
@@ -162,6 +172,13 @@ export function validateEventDetails(input: EventDetailsInput) {
     input.eventDate > EVENT_DATE_RANGE.max
   )
     errors.eventDate = MESSAGES.dateOutOfRange;
+  const end = input.endsAt?.trim() ?? "";
+  if (end) {
+    if (!isEventDateValue(end)) errors.endsAt = MESSAGES.endInvalid;
+    else if (end > EVENT_DATE_RANGE.max) errors.endsAt = MESSAGES.endOutOfRange;
+    else if (!errors.eventDate && input.eventDate && end <= input.eventDate)
+      errors.endsAt = MESSAGES.endBeforeStart;
+  }
   if (input.location.length > EVENT_LIMITS.location)
     errors.location = MESSAGES.locationTooLong(input.location.length);
   if (input.capacity !== null) {
@@ -225,6 +242,16 @@ export function eventProblemMessage(problem: {
             : problem.reason === "required"
               ? MESSAGES.dateRequired
               : MESSAGES.dateInvalid,
+      };
+    case "endsAt":
+      return {
+        field: "endsAt",
+        message:
+          problem.reason === "before_start"
+            ? MESSAGES.endBeforeStart
+            : problem.reason === "out_of_range"
+              ? MESSAGES.endOutOfRange
+              : MESSAGES.endInvalid,
       };
     case "location":
       return { field: "location", message: MESSAGES.locationTooLong() };

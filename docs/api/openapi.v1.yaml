@@ -2714,7 +2714,11 @@ components:
         eventDate:
           type: string
           format: date-time
-          description: ISO 8601 with offset. May be in the past (ADR 0049); availability is then closed.
+          description: ISO 8601 with offset; the start. May be in the past (ADR 0049); availability is then closed.
+        endsAt:
+          type: [string, "null"]
+          format: date-time
+          description: ADR 0051. The optional end (ISO 8601 with offset), after eventDate; null without one.
         location:
           type: [string, "null"]
         committeeName: { type: string }

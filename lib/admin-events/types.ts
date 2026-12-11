@@ -35,6 +35,16 @@ export type AdminEvent = {
   titleAr?: string | null;
   descriptionEn?: string | null;
   descriptionAr?: string | null;
+  /** ADR 0051, on a single event: the optional end, what a schedule change keeps, the form's state. */
+  endsAt?: string | null;
+  attendedCount?: number;
+  certificateCount?: number;
+  formId?: string | null;
+  registration?: {
+    open: boolean;
+    reason: string | null;
+    closesAt: string | null;
+  } | null;
 };
 
 export const ADMIN_EVENT_PAGE_SIZE = 20;

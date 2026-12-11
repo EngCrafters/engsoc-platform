@@ -194,8 +194,9 @@ export type EventContent = {
 };
 
 /**
- * The dashboard's save (migration 0061): actor, event (or null), committee (or null), revision (or
- * null), the content in both languages, date, location, capacity, cover key and phone requirement.
+ * The dashboard's save (migrations 0061, 0062): actor, event (or null), committee (or null), revision
+ * (or null), the content in both languages, start, location, capacity, cover key, phone requirement
+ * and the optional end time (ADR 0051).
  */
 export function saveEvent(
   values: [
@@ -209,10 +210,11 @@ export function saveEvent(
     capacity: number | null,
     cover: string | null,
     phoneRequired: boolean,
+    endsAt: string | null,
   ]
 ) {
   const [actor, event, committee, revision, content, date, location] = values;
-  const [, , , , , , , capacity, cover, phoneRequired] = values;
+  const [, , , , , , , capacity, cover, phoneRequired, endsAt] = values;
   return result<{
     code: string;
     eventId?: string;
@@ -221,10 +223,11 @@ export function saveEvent(
     field?: string;
     reason?: string;
     confirmed?: number;
+    registrationKeptClosed?: boolean;
   }>(sql`SELECT private.save_event(
     ${actor}::uuid,${event}::uuid,${committee}::uuid,${revision}::integer,
     ${JSON.stringify(content)}::jsonb,${date}::timestamptz,${location}::text,
-    ${capacity}::integer,${cover}::text,${phoneRequired}::boolean) AS result`);
+    ${capacity}::integer,${cover}::text,${phoneRequired}::boolean,${endsAt}::timestamptz) AS result`);
 }
 
 export function memberProfile(actor: string) {

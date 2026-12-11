@@ -110,6 +110,12 @@ describe("event media, member registration and attendance (real restricted roles
       titleAr: null,
       descriptionEn: expect.stringContaining("Details"),
       descriptionAr: null,
+      // ADR 0051: the end, what a schedule change keeps and the form's state.
+      endsAt: null,
+      attendedCount: 0,
+      certificateCount: 0,
+      formId: expect.any(String),
+      registration: expect.objectContaining({ open: expect.any(Boolean) }),
     });
     const [before] = await admin`SELECT * FROM public.events WHERE id=${id}`;
     const edited = await call("save_event_details", [
@@ -223,6 +229,7 @@ describe("event media, member registration and attendance (real restricted roles
       "cover_image_key",
       "description_ar",
       "description_en",
+      "ends_at",
       "id",
       "phone_required",
       "title_ar",

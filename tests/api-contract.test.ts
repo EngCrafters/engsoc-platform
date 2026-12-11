@@ -210,6 +210,8 @@ describe("event DTO", () => {
         "titleAr",
         "descriptionEn",
         "descriptionAr",
+        // ADR 0051.
+        "endsAt",
       ].sort()
     );
     expect(dto.eventDate).toBe("2026-11-01T14:00:00.000Z");
@@ -219,6 +221,7 @@ describe("event DTO", () => {
       titleAr: null,
       descriptionEn: null,
       descriptionAr: null,
+      endsAt: null,
     });
   });
 

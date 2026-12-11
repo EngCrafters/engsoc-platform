@@ -236,6 +236,9 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   otherwise Arabic) whatever the template's language, and the dashboard's lists show the display
   title. 0061 guessed each existing text's language from its letters (more Arabic than Latin letters
   means Arabic); an organizer corrects a wrong guess by moving the text to the other field.
+- **Event end time and schedule changes (ADR 0051), migration 0062 on staging only** (2026-12-11, after a local rehearsal; Core and the website are not deployed; production is not). The public
+  "past" list still means "has started"; the website moves an event among past events once it ends.
+  Certificates and email fields use the start only. Archived events stay read-only until restored.
 - **The browser harness runs `next dev`.** First visits to a route compile it and can reload the
   page under a test; specs retry such aborted navigations once. Production builds do not do this.
 

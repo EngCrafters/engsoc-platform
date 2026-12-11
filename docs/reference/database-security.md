@@ -179,9 +179,9 @@ longer called by the application, which uses `register_event_guest`.
 | `reject_review`         | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
 | `restore_event`         | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
 | `save_event_details`    | yes              | yes                       | single-language wrapper of `save_event` since 0061 (earlier Core releases)                                |
-| `save_event`            | yes              | yes                       | `lib/event-management/server.ts` (0061)                                                                   |
-| `event_create`          | yes              | yes                       | `save_event`, tests (0061)                                                                                |
-| `event_edit`            | yes              | yes                       | `save_event`, tests (0061)                                                                                |
+| `save_event`            | yes              | yes                       | `lib/event-management/server.ts` (0061; with the end time 0062)                                           |
+| `event_create`          | yes              | yes                       | `save_event`, tests (0061; with the end time 0062)                                                        |
+| `event_edit`            | yes              | yes                       | `save_event`, tests (0061; with the end time 0062)                                                        |
 | `event_add_participant` | yes              | yes                       | `lib/admin-registrations/server.ts` (0060)                                                                |
 
 ### Registrations and rate limits
@@ -503,6 +503,21 @@ Internal: `form_activity`, `form_attendance_live`, `form_link_member`, `form_rec
 `cert_issue_form`, `cert_issue` (now a dispatcher) and `cert_issue_base` (0042's `cert_issue`). The
 event routines of 0041, 0042 and 0052 keep their names, signatures and grants and call the form
 engines for the event's form; their attendance checks use the `attendance.*` keys.
+
+### Event end time and schedule changes (0062, ADR 0051)
+
+New `SECURITY DEFINER` signatures for `app_runtime`: `event_create` (7 arguments), `event_edit` (8)
+and `save_event` (11), each with the optional end time; the 0061 signatures become wrappers that keep
+the event's duration when its start moves (`event_shifted_end`, internal). `event_edit` keeps an
+archived event read-only, never changes a live, paused or closed check-in window, and, when a
+published or full event that has started moves to a future start, sets its registration form's
+`closes_at` (and revision) so registration stays closed; `event.rescheduled` records the previous and
+new start and end, `wasPast`, `nowPast` and `registrationKeptClosed`. Internal:
+`event_schedule_problem`. Replaced readers: `public_event_availability` (also `closed` while the
+event's form is not open), `form_activity` (an event form's activity ends at `ends_at`),
+`public_event_options` (created again with `ends_at`, `app_runtime` only) and `admin_event_options`
+(end, attendance and certificate counts, form id and state). Grant: `anon` column `SELECT` on
+`ends_at`.
 
 ### Past dates and bilingual event content (0060, 0061; ADR 0049, 0050)
 

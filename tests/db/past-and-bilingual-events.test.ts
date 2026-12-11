@@ -286,9 +286,13 @@ describe("past dates and bilingual event content (0060, 0061, real restricted ro
       confirmed: 2,
     });
     expect((await edit(own, id, { capacity: 5 })).code).toBe("SUCCESS");
-    // Back to the future: registration opens again, the records are untouched.
-    expect((await edit(own, id, { when: future(3) })).code).toBe("SUCCESS");
-    expect(await availability(id)).toBe("open");
+    // Back to the future: the records are untouched, and registration stays closed until an
+    // organizer reopens it (ADR 0051; reopening is tested in event-schedule.test.ts).
+    expect(await edit(own, id, { when: future(3) })).toMatchObject({
+      code: "SUCCESS",
+      registrationKeptClosed: true,
+    });
+    expect(await availability(id)).toBe("closed");
     expect(await confirmed()).toBe(2);
   });
 

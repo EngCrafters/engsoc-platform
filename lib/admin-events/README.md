@@ -16,7 +16,6 @@ and a malformed id never reaches the database.
 `writeAdminEvent` saves through `private.save_event` (migration 0061): the English and Arabic
 title and description as one content object (ADR 0050), with the date, location, capacity, cover
 and phone requirement. `validation.ts` holds the form's field rules and messages, shared by the
-event form and `saveEventAction`: any date from 1980 to 2100, past dates included (ADR 0049), at
-least one title, and one message per field; it also turns the routines' `field`/`reason`
+event form and `saveEventAction`: any date from 1980 to 2100, past dates included (ADR 0049), at least one title, an optional end after the start (ADR 0051), and one message per field; it also turns the routines' `field`/`reason`
 refusals into the same messages. `status.ts` derives the lifecycle status: a draft stays a draft
 whatever its date, and a published or full event is "past" once it has started.

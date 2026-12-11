@@ -1,6 +1,26 @@
 # Current work - handoff state
 
-**CURRENT — Past dates and bilingual event content (December 11, 2026, Muscat):** ADR 0049,
+**CURRENT — Event end time and schedule changes (December 11, 2026, Muscat):** ADR 0051,
+migration `0062_event_end_time` (after 0061). Administrators edit an event's start and, new, its
+optional end time whatever its state — before, during or after the event, past to future and back,
+with registrations, attendance or certificates — and its capacity as long as it covers the confirmed
+registrations; registrations, attendance, certificates and the event's ID are kept. Moving a published
+event that has started to a future date keeps its registration closed (the form's closing time is set
+to the moment of the change; organizers reopen it in the form's settings, and the event page says
+so); check-in windows that are open, paused or closed are never changed, and expired codes stay
+expired. Statuses, public lists, availability (now also following the event's form) and the form's
+state follow the new times; `event.updated` and `event.rescheduled` record the previous and new start
+and end with the administrator. The dashboard confirms, never blocks, a schedule change of an event
+with registrations or attendance records (what is kept, registration and check-in behaviour, the
+optional notice); the website shows the time range. Archived events stay read-only until restored.
+Tested locally: the full Core suite (1,140 passed, 3 skipped), 6 new database tests, 3 new unit
+tests, the browser journey (now also moving the finished event with its participant and attendance
+to next week, the warning, the closed registration, the website's time range) plus the event and
+rescheduling flows, type-check, lint, format and both builds; the website's tests (235 of 238; the
+same 3 Disciplines page-state failures); a rollout rehearsal at schema 61
+(`scripts/rollout/flight-0062.mjs`: every check passed, unchanged counts equal). **0062 applied to staging on 2026-12-11** with the owner's authorization (backup `staging-pre-0062-20261211-113209`, 77 tables, 1,303 rows, checksums verified; pre-flight, post-flight and a read-only smoke test passed; 8 events, 5 registrations, the events' dates and the forms' closing times unchanged). Committed and pushed to `salim`; Core and the website are not deployed; production untouched. Deployment order: 0062, Core, then the website.
+
+**Past dates and bilingual event content (December 11, 2026, Muscat):** ADR 0049,
 migration `0060_past_events`, and ADR 0050, migration `0061_bilingual_event_content` (after 0059, in
 that order). Events can be created, moved and published with any date from 1980 to 2100: a past
 date records an event that already took place. Registration still closes when an event starts, so a

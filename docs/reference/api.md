@@ -252,6 +252,7 @@ allowed one, and refuse any other.
       "descriptionEn": "A hands-on workshop.",
       "descriptionAr": null,
       "eventDate": "2026-11-05T14:00:00.000Z",
+      "endsAt": "2026-11-05T16:00:00.000Z",
       "location": "Engineering Building, Room 101",
       "committeeName": "Media Committee",
       "availability": "open",
@@ -277,6 +278,10 @@ allowed one, and refuse any other.
 language's text, `null` where the event has none; at least one title exists. `title` and
 `description` keep their meaning, the display text: the English version when there is one,
 otherwise the Arabic. A client shows its visitor's language and falls back to the other.
+
+`endsAt` (ADR 0051, migration 0062) is the optional end, after `eventDate` (the start), or `null`.
+`availability` is also `closed` while the event's registration form is not open (closed early, its
+closing date passed or not open yet), for example after a started event moved to a future date.
 
 - **Errors:** 401, 403, 503.
 - **Cache:** `public, s-maxage=30, stale-while-revalidate=120`.

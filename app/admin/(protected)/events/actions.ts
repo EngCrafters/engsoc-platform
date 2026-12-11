@@ -42,6 +42,8 @@ export type SaveEventResult = {
   notices?: number;
   image?: OptimizationReport;
   notification?: ChangeNotification | null;
+  /** ADR 0051: a started event moved to a future start kept its registration closed. */
+  registrationKeptClosed?: boolean;
 };
 
 export async function saveEventAction(
@@ -59,6 +61,7 @@ export async function saveEventAction(
       "descriptionEn",
       "descriptionAr",
       "eventDate",
+      "endsAt",
       "location",
       "capacity",
       "phoneRequired",
@@ -78,6 +81,8 @@ export async function saveEventAction(
   const descriptionEn = one(form, "descriptionEn");
   const descriptionAr = one(form, "descriptionAr");
   const localDate = one(form, "eventDate");
+  // ADR 0051: the optional end; an older form without the field means "no end".
+  const localEnd = (one(form, "endsAt") ?? "").trim();
   const location = one(form, "location");
   const capacityValue = one(form, "capacity");
   const edit = form.has("eventId");
@@ -130,6 +135,7 @@ export async function saveEventAction(
     descriptionEn,
     descriptionAr,
     eventDate: localDate,
+    endsAt: localEnd,
     location,
     capacity: capacityValue,
     needsDescription: Boolean(previous && previous.status !== "draft"),
@@ -138,6 +144,7 @@ export async function saveEventAction(
   if (Object.keys(fields).length) return { code: "VALIDATION_ERROR", fields };
   // The form writes Asia/Muscat wall-clock time; the database stores the instant.
   const eventDate = `${localDate}:00+04:00`;
+  const endsAt = localEnd ? `${localEnd}:00+04:00` : null;
   const capacity = capacityValue === null ? null : Number(capacityValue);
   const content: EventContent = {
     titleEn: titleEn.trim() || null,
@@ -181,6 +188,7 @@ export async function saveEventAction(
         capacity,
         key,
         phoneRequired,
+        endsAt,
       ]
     : [
         manager.userId,
@@ -191,6 +199,7 @@ export async function saveEventAction(
         capacity,
         key,
         phoneRequired,
+        endsAt,
       ];
   let result;
   try {
@@ -221,7 +230,11 @@ export async function saveEventAction(
   // notice is queued through event communications. A notice that cannot be queued never undoes
   // the save, and the result says exactly what happened.
   const notify = one(form, "notify");
-  const moved = Date.parse(previous.eventDate) !== Date.parse(eventDate);
+  // A new start or end is a new date for the notice (ADR 0042, 0051).
+  const moved =
+    Date.parse(previous.eventDate) !== Date.parse(eventDate) ||
+    (previous.endsAt ? Date.parse(previous.endsAt) : null) !==
+      (endsAt ? Date.parse(endsAt) : null);
   const relocated = (previous.location ?? "") !== location.trim();
   return {
     ...result,

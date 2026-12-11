@@ -279,6 +279,14 @@ website's `/login` page renders: that depends only on the website's own `SUPABAS
       other. A website deployed before Core receives no language fields and shows the display text
       in both languages, as before.
 
+11. **Event end time and schedule changes (ADR 0051, migration 0062)** are additive:
+    - apply 0062 (after 0061). The running Core keeps working: its `save_event`, `create_event`,
+      `edit_event` and `save_event_details` calls keep the event's duration;
+    - deploy Core (the release gate requires 62): the end time in the dashboard, the schedule
+      warning and `endsAt` on events;
+    - deploy the website: it shows the time range and treats an event as past once it ends. A
+      website deployed first shows events as before (no end arrives).
+
 ## Diagnosing integration failures
 
 | Symptom on the website                                                      | Where to look                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

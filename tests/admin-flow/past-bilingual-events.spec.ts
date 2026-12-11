@@ -223,6 +223,69 @@ test("records a past event in English and Arabic, publishes it under Past Events
       await open(site, `${WEB}/events?when=past`);
       await expect(site.getByText(titleAr).first()).toBeVisible();
       await shot(site, "8-website-past-ar");
+
+      // 7. ADR 0051: the event has a registration and an attendance record. Moving it to next week
+      // with an end time is confirmed, not blocked; everything is kept and registration stays
+      // closed; the website shows the new time with registration closed.
+      await open(page, `${CORE}/admin/events/${id}`);
+      const nextWeek = new Date(Date.now() + 7 * DAY);
+      nextWeek.setUTCSeconds(0, 0);
+      const ends = new Date(nextWeek.getTime() + 2 * 3_600_000);
+      await page.locator("#event-date").fill(muscatInput(nextWeek));
+      await page.locator("#event-ends").fill(muscatInput(ends));
+      await page
+        .getByRole("button", { name: "Save changes", exact: true })
+        .click();
+      const warning = page.getByRole("dialog", {
+        name: "Save the new schedule?",
+      });
+      await expect(warning).toBeVisible();
+      await expect(
+        warning.getByText(
+          /1 confirmed and waitlisted registration, 1 attendance record and 0 certificates/
+        )
+      ).toBeVisible();
+      await expect(
+        warning.getByText("Registration stays closed")
+      ).toBeVisible();
+      await shot(page, "9-schedule-warning");
+      await warning
+        .getByRole("button", { name: "Save without emailing", exact: true })
+        .click();
+      await expect(
+        page.getByText("Registration is closed", { exact: true })
+      ).toBeVisible();
+      // The status follows the new date: no longer past.
+      await expect(page.getByText(/The event has taken place/)).toHaveCount(0);
+      await shot(page, "10-registration-closed");
+      const [after] =
+        await sql`SELECT e.event_date, e.ends_at, f.closes_at, r.attended
+          FROM public.events e JOIN private.registration_forms f ON f.event_id = e.id
+          JOIN public.registrations r ON r.event_id = e.id WHERE e.id = ${id}`;
+      expect(after.event_date).toEqual(nextWeek);
+      expect(after.ends_at).toEqual(ends);
+      expect(after.closes_at).not.toBeNull();
+      expect(after.attended).toBe(true);
+      const [moved] =
+        await sql`SELECT changes FROM private.uc02_audit WHERE event_id = ${id}
+          AND action = 'event.rescheduled' ORDER BY occurred_at DESC LIMIT 1`;
+      expect(moved.changes).toMatchObject({
+        wasPast: true,
+        nowPast: false,
+        registrationKeptClosed: true,
+      });
+      await visitor.addCookies([{ name: "es-locale", value: "en", url: WEB }]);
+      await expect
+        .poll(
+          async () => {
+            await open(site, `${WEB}/events/${id}`);
+            return site.getByText("Registration closed").count();
+          },
+          { timeout: 90_000, intervals: [5_000] }
+        )
+        .toBeGreaterThan(0);
+      await expect(site.getByText("Event completed")).toHaveCount(0);
+      await shot(site, "11-website-moved");
     } finally {
       await visitor.close();
     }

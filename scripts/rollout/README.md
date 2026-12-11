@@ -17,6 +17,7 @@ shell for one run; never commit it or write it to a file in the repository.
 | `flight-0058.mjs`      | Pre-flight and post-flight checks for 0058; counts only                                                               | Nothing (read-only transaction)       |
 | `flight-0059.mjs`      | Pre-flight and post-flight checks for 0059; counts only                                                               | Nothing (read-only transaction)       |
 | `flight-0060-0061.mjs` | Checks before 0060, between the two and after 0061; counts and checksums only                                         | Nothing (read-only transaction)       |
+| `flight-0062.mjs`      | Pre-flight and post-flight checks for 0062; counts and checksums only                                                 | Nothing (read-only transaction)       |
 | `apply-migration.mjs`  | One journaled migration in one transaction with its history row, checking the schema version before and after         | The target database, when not refused |
 
 Environments:
@@ -122,7 +123,7 @@ it (its schema check requires 59).
 Two transactions, in order (0061 requires 0060). 0060 changes no rows (routines, an audit action and
 a new routine). 0061 adds four nullable columns to `public.events` and fills them from each event's
 existing title and description, without changing either or any revision; on a large table it holds
-a brief exclusive lock on `events` while it adds the constraints. **Applied to staging on 2026-12-11** with these scripts (staging is at schema 61); production is not.
+a brief exclusive lock on `events` while it adds the constraints. **Applied to staging on 2026-12-11** with these scripts (staging was then at schema 61); production is not.
 Rehearsed locally on 2026-12-11 (schema 59 with synthetic and Arabic events: every check passed and
 the unchanged counts and display-text checksum were equal at each stage). With the owner's approval:
 
@@ -139,3 +140,19 @@ The "unchanged" INFO lines must be equal. The running Core keeps working on both
 `save_event_details`, kept as a wrapper); deploy this release of Core after them (its schema check
 requires 61), then the website (or the website first: it accepts a Core without the language
 fields). No down migration: the way back is the backup.
+
+## 0062 (event end time and schedule changes, ADR 0051)
+
+One transaction, after 0061. It adds an empty `ends_at` column with its constraint, new routine
+signatures with the end time and replaced readers; no row changes. **Applied to staging on 2026-12-11** with these scripts (staging is at schema 62), after a local rehearsal; production is not. With the owner's approval:
+
+```sh
+node scripts/rollout/backup.mjs --environment staging --expect-version 61 --out <a new, empty directory outside the repository>
+node scripts/rollout/flight-0062.mjs --environment staging --stage pre | tee <outside>/pre-0062.txt
+node scripts/rollout/apply-migration.mjs --environment staging --migration 0062_event_end_time --from 61 --to 62 --i-am-authorized
+node scripts/rollout/flight-0062.mjs --environment staging --stage post | tee <outside>/post-0062.txt
+```
+
+The "unchanged" INFO lines must be equal. The running Core keeps working on 0062 (its saves keep each
+event's duration); deploy this release of Core after it (its schema check requires 62), then the
+website. No down migration: the way back is the backup.

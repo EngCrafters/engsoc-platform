@@ -27,6 +27,8 @@ export type PublicEvent = {
   titleAr?: string | null;
   descriptionEn?: string | null;
   descriptionAr?: string | null;
+  /** ADR 0051: the optional end time, after `eventDate`. */
+  endsAt?: Date | null;
 };
 
 export type PublicEventPage = {

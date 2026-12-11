@@ -30,7 +30,8 @@ replaces.
 - **Registration closes when the event starts** (unchanged): `form_state` closes an event's form at
   the event date, `register_for_event_seat` refuses, and the public availability is `closed`. An
   event dated in the past is therefore never open for registration, and nothing reopens it: an
-  event held full cannot be reopened once it has started.
+  event held full cannot be reopened once it has started. _(ADR 0051: moving a started event to a
+  future date keeps its registration closed too; an organizer reopens it in the form's settings.)_
 - **Publishing**: a past draft may be published. It then appears under Past Events on the website
   (`GET /v1/events?period=past`, unchanged) with registration closed. Events are never archived
   automatically.
