@@ -248,6 +248,28 @@ export const list = (
   call(
     sql`SELECT private.cert_list(${actor}::uuid, ${filter.status}, ${filter.kind}, ${filter.search}, ${filter.batch}::uuid, ${filter.event}::uuid, ${filter.offset}::integer) AS result`
   );
+/**
+ * Deletes certificates for good (ADR 0048): chosen ones (`ids`), or what the list's filters
+ * select with the number the organizer confirmed. The routine checks certificates.delete for each.
+ */
+export const remove = (
+  actor: string,
+  spec:
+    | { ids: string[] }
+    | {
+        filter: {
+          status: string;
+          kind: string;
+          search: string;
+          batch: string | null;
+          event: string | null;
+        };
+        expected: number;
+      }
+) =>
+  call(
+    sql`SELECT private.cert_delete(${actor}::uuid, ${JSON.stringify(spec)}::text::jsonb) AS result`
+  );
 export const get = (actor: string, id: string) =>
   call(sql`SELECT private.cert_get(${actor}::uuid, ${id}::uuid) AS result`);
 export const revoke = (actor: string, id: string, reason: string) =>

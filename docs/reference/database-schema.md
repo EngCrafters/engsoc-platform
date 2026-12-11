@@ -445,7 +445,7 @@ hour.
 `id`, `registration_id` (unique, foreign key to `registrations`), `issued_at`,
 `certificate_url`. The original data model's placeholder; nothing writes it. Certificates are
 `private.issued_certificates` (0042, below). A row here still blocks permanent deletion of its
-event.
+event (0059 keeps that rule for this unused table).
 
 ### Membership
 
@@ -706,6 +706,15 @@ the event) and refuses any other value (`23514`).
 | Permissions                                                    | Area `attendance`: `attendance.view`, `.configure`, `.scan`, `.record`, `.export` (sort 160–164, scopable)                                                                                                                                                    |
 | Audit                                                          | `registration.completed`, `registration.uncompleted`; rows about a form carry `changes.formId` (index for attendance history)                                                                                                                                 |
 
+### Permanent certificate deletion (0059, ADR 0048)
+
+Applied to staging on 2026-12-11; not applied to production. No table or column changes. Permission
+`certificates.delete` (certificates, scopable, sort 170) for the levels holding `events.delete`;
+audit action `certificate.deleted` (the number, status, source, role, batch, event, form or project,
+and `bulk`). `cert_delete` deletes certificates and their `certificate_links` rows and clears
+`replaces_id` and `replaced_by_id` pointing at them. `delete_event_permanently` deletes an event's
+`certificate_batches` with it once no certificate is left.
+
 ### Media library, recipient selection, certificate email delivery (0053, ADR 0043)
 
 Applied to staging on 2026-12-05; not applied to production. Since 0054 (ADR 0045, applied to staging on
@@ -832,7 +841,8 @@ Trigger `registrations_certificate_after_attendance` (AFTER INSERT OR UPDATE OF 
 `public.registrations`) calls `private.cert_after_attendance()`: when attendance becomes true for
 an event whose automation is on, it creates an `automatic` batch and a `processing` certificate,
 and catches any error (audited as `certificate.failed`). The deletion summaries of events and
-projects report `CERTIFICATES_EXIST` for any certificate or batch; `purge_member_data` revokes and
+projects report `CERTIFICATES_EXIST` for any certificate or batch (since 0059 an event's only for
+certificates; its empty batches are deleted with it); `purge_member_data` revokes and
 anonymizes the person's certificates and deletes their links.
 
 ### Projects (0029)

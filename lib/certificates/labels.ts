@@ -23,6 +23,11 @@ const CERTIFICATE_MESSAGES: Record<string, string> = {
     "Nobody was issued a certificate: everyone selected already has one, or is not confirmed.",
   TEMPLATE_UNAVAILABLE:
     "This template can no longer be used. Choose a published template.",
+  // ADR 0048: permanent deletion.
+  COUNT_CHANGED:
+    "The certificates matching these filters changed. Review the list and confirm again.",
+  TOO_MANY:
+    "More than 1,000 certificates match. Narrow the filters and delete them in parts.",
 };
 
 export function certificateErrorMessage(code: string | undefined): string {
@@ -123,6 +128,8 @@ export function describeCertificateAction(
       return `Retried certificate ${s(d.number)}`;
     case "certificate.revoked":
       return `Revoked certificate ${s(d.number)}: ${s(d.reason)}`;
+    case "certificate.deleted":
+      return `Deleted certificate ${s(d.number)} permanently`;
     case "certificate.reissued":
       return `Reissued ${s(d.number)} as ${s(d.newNumber)}: ${s(d.reason)}`;
     case "certificate.resent":

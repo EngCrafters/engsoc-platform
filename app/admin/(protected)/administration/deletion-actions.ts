@@ -42,7 +42,13 @@ export type DeletionPreview = {
   requiresPassword: boolean;
   removes: { label: string; detail: string }[];
   keeps: { label: string; detail: string }[];
-  blockers: { code: string; message: string }[];
+  /** A blocker may link to where it is resolved (ADR 0048: the event's certificates). */
+  blockers: {
+    code: string;
+    message: string;
+    href?: string;
+    linkLabel?: string;
+  }[];
 };
 
 export type PreviewState =
@@ -91,6 +97,14 @@ function eventPreview(p: EventDeletionPreview): DeletionPreview {
       ...(p.coverImage
         ? [{ label: "Cover image", detail: "Deleted from private storage" }]
         : []),
+      ...(p.certificateBatches && !p.certificates
+        ? [
+            {
+              label: "Certificate batches",
+              detail: `${plural(p.certificateBatches, "issuing record")} whose certificates were already deleted`,
+            },
+          ]
+        : []),
     ],
     keeps: [
       {
@@ -99,7 +113,16 @@ function eventPreview(p: EventDeletionPreview): DeletionPreview {
       },
       { label: "Members", detail: "No member account or profile changes" },
     ],
-    blockers: blockers(p.blockers),
+    blockers: blockers(p.blockers).map((b) =>
+      b.code === "CERTIFICATES_EXIST"
+        ? {
+            ...b,
+            message: `${plural(p.certificates, "certificate was", "certificates were")} issued for this event. Delete them permanently first, then delete the event.`,
+            href: `/admin/certificates/issued?event=${p.id}`,
+            linkLabel: `Open the event's ${plural(p.certificates, "certificate")}`,
+          }
+        : b
+    ),
   };
 }
 
@@ -330,9 +353,16 @@ export async function deletePermanentlyAction(
             : await eraseAccount(actor.userId, id, confirmation);
     if (result.code === "BLOCKED") {
       const list = (result.blockers as string[] | undefined) ?? [];
+      const certificates = Number(result.certificates ?? 0);
       return {
         ok: false,
-        message: list.map((code) => BLOCKER_MESSAGES[code] ?? code).join(" "),
+        message: list
+          .map((code) =>
+            code === "CERTIFICATES_EXIST" && certificates
+              ? `${plural(certificates, "certificate was", "certificates were")} issued for this event meanwhile. Delete them permanently first.`
+              : (BLOCKER_MESSAGES[code] ?? code)
+          )
+          .join(" "),
       };
     }
     if (result.code !== "SUCCESS")

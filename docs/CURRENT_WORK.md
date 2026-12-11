@@ -1,6 +1,20 @@
 # Current work - handoff state
 
-**CURRENT — Registration forms, phase 2: attendance, communications and certificates (December 10,
+**CURRENT — Permanent certificate deletion (December 11, 2026, Muscat):** ADR 0048, migration
+`0059_certificate_deletion` (after 0058). The issued certificates list offers "Delete
+permanently" in each row's menu, row selection, select all on the page and all matching the
+filters, with a typed confirmation (the number, or how many). `cert_delete` checks
+`certificates.delete` for each certificate and reports those kept (outside access, or another
+committee's); it removes the record, its download links and verification, keeps the audit, and never
+touches templates, media or members. `certificates.delete` is given to the levels that hold
+`events.delete` (Board Administration and Technical). An event can be deleted once its
+certificates are gone (its empty batches go with it); while some remain, the deletion dialog says how
+many and links to them. Tested locally (database, unit, browser, the full suite, build). **0059 applied to staging on
+2026-12-11** with the owner's authorization (backup `staging-pre-0059-20261211-074913`; pre-flight, post-flight and a
+read-only smoke test passed; 8 certificates, 3 batches and 9 events unchanged). Committed and
+pushed to `salim`; Core is not deployed; production untouched.
+
+**Registration forms, phase 2: attendance, communications and certificates (December 10,
 2026, Muscat):** ADR 0047, migration `0058_registration_form_engines` (after 0057). The three
 engines that act on registrations are keyed on the registration form; the event routines stay as
 wrappers over the event's form, so events keep their pages, data, API answers, emails and

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -183,7 +184,20 @@ export function PermanentDeletionDialog({
                   <AlertDescription>
                     <ul className="list-disc space-y-1 pl-4">
                       {state.preview.blockers.map((blocker) => (
-                        <li key={blocker.code}>{blocker.message}</li>
+                        <li key={blocker.code}>
+                          {blocker.message}
+                          {blocker.href ? (
+                            <>
+                              {" "}
+                              <Link
+                                href={blocker.href}
+                                className="font-medium underline"
+                              >
+                                {blocker.linkLabel ?? "Open"}
+                              </Link>
+                            </>
+                          ) : null}
+                        </li>
                       ))}
                     </ul>
                   </AlertDescription>

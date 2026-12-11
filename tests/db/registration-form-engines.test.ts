@@ -188,9 +188,9 @@ describe("registration form engines (0058, real restricted roles)", () => {
   }
 
   it("adds five scopable attendance permissions, backfilled from the registrations keys", async () => {
-    expect((await admin`SELECT private.core_schema_version() AS v`)[0].v).toBe(
-      58
-    );
+    expect(
+      (await admin`SELECT private.core_schema_version() AS v`)[0].v
+    ).toBeGreaterThanOrEqual(58);
     const keys =
       await admin`SELECT key, scopable FROM private.permission_catalog WHERE area = 'attendance' ORDER BY sort_order`;
     expect(keys.map((k) => k.key)).toEqual([

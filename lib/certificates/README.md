@@ -34,3 +34,8 @@ input and calls the `private.cert_*` routines.
 `tests/certificates/` (rendering, design validation, imports, the email), `tests/api-certificates.test.ts`
 (route boundaries), `tests/db/certificates.test.ts` (every routine against a real database) and
 `tests/profile-flow/certificates.spec.ts` (both apps in a browser).
+
+Permanent deletion (ADR 0048, migration 0059): `server.ts` `remove()` calls `private.cert_delete`
+with ids or the issued list's filters; the dashboard's `deleteCertificatesAction` checks
+`certificates.delete` first. No file is stored per certificate, so there is nothing to remove from
+storage.

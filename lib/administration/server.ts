@@ -313,7 +313,10 @@ export type EventDeletionPreview = {
   memberRegistrations: number;
   checkinSessions: number;
   coverImage: boolean;
+  /** Issued certificates (and legacy ones) left; they block deletion (ADR 0048). */
   certificates: number;
+  /** Certificate batches; once no certificate is left they are deleted with the event. */
+  certificateBatches?: number;
   auditEntries: number;
   blockers: DeletionBlocker[];
 };

@@ -500,6 +500,15 @@ Internal: `form_activity`, `form_attendance_live`, `form_link_member`, `form_rec
 event routines of 0041, 0042 and 0052 keep their names, signatures and grants and call the form
 engines for the event's form; their attendance checks use the `attendance.*` keys.
 
+### Permanent certificate deletion (0059, ADR 0048)
+
+Runtime entry point `cert_delete` (`SECURITY DEFINER`): needs `certificates.delete` in some scope,
+locks the actor's grants, then checks each certificate: `cert_visible` (else `NOT_FOUND`) and
+`cert_can(… 'certificates.delete' …)` (else `FORBIDDEN`); by filter only the set `cert_list` shows,
+refused when its size differs from the confirmed one. Internal: `cert_filtered_ids`, shared by
+`cert_list` and `cert_delete`. Replaced: `cert_list` (source `form`), `cert_get` (`canDelete`),
+`event_deletion_summary` and `delete_event_permanently` (batches locked and deleted with the event).
+
 ### Media library on a private Blob store (0054, ADR 0045)
 
 Applied to staging on 2026-12-09; not applied to production. No table, policy or grant changes on tables.

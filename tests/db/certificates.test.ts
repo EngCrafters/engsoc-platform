@@ -150,6 +150,8 @@ describe("certificates (0042, real restricted roles)", () => {
       "certificates.email_retry",
       // 0053 (ADR 0043): sending certificates by email.
       "certificates.email_send",
+      // 0059 (ADR 0048): permanent deletion.
+      "certificates.delete",
     ]);
     expect(catalog.filter((r) => !r.scopable).map((r) => r.key)).toEqual([
       "certificates.global",

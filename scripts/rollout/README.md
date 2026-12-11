@@ -15,6 +15,7 @@ shell for one run; never commit it or write it to a file in the repository.
 | `backup.mjs`           | Every row of `public`, `private`, `supabase_migrations` and `storage.buckets`, the schema, and a SHA-256 manifest     | Files outside the repository only     |
 | `flight-0056-0057.mjs` | Pre-flight and post-flight checks for 0056 and 0057; counts only                                                      | Nothing (read-only transaction)       |
 | `flight-0058.mjs`      | Pre-flight and post-flight checks for 0058; counts only                                                               | Nothing (read-only transaction)       |
+| `flight-0059.mjs`      | Pre-flight and post-flight checks for 0059; counts only                                                               | Nothing (read-only transaction)       |
 | `apply-migration.mjs`  | One journaled migration in one transaction with its history row, checking the schema version before and after         | The target database, when not refused |
 
 Environments:
@@ -99,3 +100,18 @@ existing sessions, settings, rules, campaigns and certificates and changes none.
 check-in is running: it takes brief exclusive locks on those tables and on registrations. The
 running Core keeps working on it; deploy this release of Core (it requires schema 58) and then the
 website. No down migration: the way back is the backup.
+
+## 0059 (permanent certificate deletion, ADR 0048)
+
+One transaction, after 0058, changing no rows except the permission and its level rows. **Applied
+to staging on 2026-12-11** with these scripts (staging is at schema 59); production is not. With the owner's approval of 0059:
+
+```sh
+node scripts/rollout/backup.mjs --environment staging --expect-version 58 --out <a new, empty directory outside the repository>
+node scripts/rollout/flight-0059.mjs --environment staging --stage pre | tee <outside>/pre-0059.txt
+node scripts/rollout/apply-migration.mjs --environment staging --migration 0059_certificate_deletion --from 58 --to 59 --i-am-authorized
+node scripts/rollout/flight-0059.mjs --environment staging --stage post | tee <outside>/post-0059.txt
+```
+
+The counts must be equal. The running Core keeps working on 0059; deploy this release of Core after
+it (its schema check requires 59).
