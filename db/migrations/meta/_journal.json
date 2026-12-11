@@ -421,6 +421,27 @@
       "when": 1796792400000,
       "tag": "0059_certificate_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796796000000,
+      "tag": "0060_past_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796799600000,
+      "tag": "0061_bilingual_event_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796803200000,
+      "tag": "0062_event_end_time",
+      "breakpoints": true
     }
   ]
 }

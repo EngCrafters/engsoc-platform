@@ -268,8 +268,13 @@ sequenceDiagram
   C->>DB: email_complete_delivery: accepted / retry / failed
 ```
 
-1. On `/admin/events/[id]` the date of an event that has not started can change even with
-   registrations; a started event keeps its date, and the new date must be in the future.
+1. On `/admin/events/[id]` any event's date can change even with registrations, to any date from
+   1980 to 2100, past or future (ADR 0049); registrations, attendance and certificates are kept and
+   capacity never drops below the confirmed registrations. An optional end time follows the start
+   (ADR 0051). Moving a published event that has started to a future date keeps its registration
+   closed until an organizer reopens it in the registration form's settings; check-in windows that
+   are open or closed are never changed. Before saving such a change for an event with registrations
+   or attendance records, the dashboard asks for confirmation.
 2. For a published or full event with participants, saving a new date, time or location opens a
    dialog first: the old and new values, the number of participants, and whether to email them.
    With "notify" on, the organizer chooses the template, the recipients (confirmed, waitlisted,

@@ -26,6 +26,13 @@ export type EventDto = {
   availability: PublicEvent["availability"];
   coverImageUrl: string | null;
   phoneRequired: boolean;
+  /** ADR 0050: the English and Arabic texts, null where the event has none. */
+  titleEn: string | null;
+  titleAr: string | null;
+  descriptionEn: string | null;
+  descriptionAr: string | null;
+  /** ADR 0051: the optional end time (ISO 8601), null without one. */
+  endsAt: string | null;
 };
 
 export type EventListDto = {
@@ -51,6 +58,12 @@ export function toEventDto(event: PublicEvent): EventDto {
     availability: event.availability,
     coverImageUrl: event.coverImageUrl ?? null,
     phoneRequired: event.phoneRequired ?? false,
+    // ADR 0050: optional additions; title and description keep their meaning.
+    titleEn: event.titleEn ?? null,
+    titleAr: event.titleAr ?? null,
+    descriptionEn: event.descriptionEn ?? null,
+    descriptionAr: event.descriptionAr ?? null,
+    endsAt: event.endsAt ? event.endsAt.toISOString() : null,
   };
 }
 

@@ -287,8 +287,17 @@ export const events = pgTable(
   "events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    // Display text (ADR 0050): title_en, otherwise title_ar; description likewise. Constraints
+    // events_title_languages / events_description_languages keep them equal to the language
+    // columns; non-language-aware readers (certificates, exports, lists) use these.
     title: text("title").notNull(),
     description: text("description"),
+    // ADR 0050: each language optional, at least one title. anon may SELECT them on published,
+    // non-archived events (the row policy above), like title and description.
+    titleEn: text("title_en"),
+    titleAr: text("title_ar"),
+    descriptionEn: text("description_en"),
+    descriptionAr: text("description_ar"),
     eventDate: timestamp("event_date", { withTimezone: true }).notNull(),
     location: text("location"),
     coverImageKey: text("cover_image_key"),
@@ -331,6 +340,30 @@ export const events = pgTable(
     check(
       "events_description_bounds",
       sql`${table.description} IS NULL OR char_length(${table.description}) <= 10000`
+    ),
+    check(
+      "events_title_en_bounds",
+      sql`${table.titleEn} IS NULL OR (${table.titleEn} = btrim(${table.titleEn}) AND char_length(${table.titleEn}) BETWEEN 1 AND 200)`
+    ),
+    check(
+      "events_title_ar_bounds",
+      sql`${table.titleAr} IS NULL OR (${table.titleAr} = btrim(${table.titleAr}) AND char_length(${table.titleAr}) BETWEEN 1 AND 200)`
+    ),
+    check(
+      "events_description_en_bounds",
+      sql`${table.descriptionEn} IS NULL OR (char_length(btrim(${table.descriptionEn})) >= 1 AND char_length(${table.descriptionEn}) <= 10000)`
+    ),
+    check(
+      "events_description_ar_bounds",
+      sql`${table.descriptionAr} IS NULL OR (char_length(btrim(${table.descriptionAr})) >= 1 AND char_length(${table.descriptionAr}) <= 10000)`
+    ),
+    check(
+      "events_title_languages",
+      sql`(${table.titleEn} IS NULL AND ${table.titleAr} IS NULL) OR ${table.title} = coalesce(${table.titleEn}, ${table.titleAr})`
+    ),
+    check(
+      "events_description_languages",
+      sql`(${table.titleEn} IS NULL AND ${table.titleAr} IS NULL) OR ${table.description} IS NOT DISTINCT FROM coalesce(${table.descriptionEn}, ${table.descriptionAr})`
     ),
     check(
       "events_location_bounds",

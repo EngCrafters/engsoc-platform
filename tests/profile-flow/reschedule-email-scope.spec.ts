@@ -82,11 +82,11 @@ test("an organizer moves an event with registrations; participants are told once
     const manager = await context.newPage();
     await adminLogin(manager, "event-manager@example.test");
     await open(manager, `${CORE}/admin/events/${event}`);
-    const date = manager.getByLabel(/Date and time/);
+    const date = manager.getByLabel("Start date and time");
     await expect(date).toBeEditable();
     await expect(
       manager.getByText(
-        /you choose whether to email the 2 confirmed and waitlisted participants/
+        /choose whether to email the 2 confirmed and waitlisted participants/
       )
     ).toBeVisible();
     await expect(
@@ -100,7 +100,9 @@ test("an organizer moves an event with registrations; participants are told once
     const moved = new Date(original.getTime() + 7 * 86_400_000);
     await date.fill(muscatInput(moved));
     await manager.getByRole("button", { name: "Save changes" }).click();
-    const dialog = manager.getByRole("dialog", { name: "Save the new date?" });
+    const dialog = manager.getByRole("dialog", {
+      name: "Save the new schedule?",
+    });
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText("2 confirmed and waitlisted registrations")

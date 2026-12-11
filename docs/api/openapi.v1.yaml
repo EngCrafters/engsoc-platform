@@ -1289,6 +1289,12 @@ paths:
                           properties:
                             eventId: { type: string, format: uuid }
                             title: { type: string }
+                            titleEn:
+                              type: [string, "null"]
+                              description: ADR 0050. The English title, null when none.
+                            titleAr:
+                              type: [string, "null"]
+                              description: ADR 0050. The Arabic title, null when none.
                             eventDate: { type: string, format: date-time }
                             location: { type: [string, "null"] }
                             status:
@@ -2687,12 +2693,32 @@ components:
         ]
       properties:
         id: { type: string, format: uuid }
-        title: { type: string }
-        description: { type: string }
+        title:
+          type: string
+          description: Display title (ADR 0050) - the English title when there is one, otherwise the Arabic.
+        description:
+          type: string
+          description: Display description - the English one when there is one, otherwise the Arabic.
+        titleEn:
+          type: [string, "null"]
+          description: ADR 0050. The English title; null when the event has none.
+        titleAr:
+          type: [string, "null"]
+          description: ADR 0050. The Arabic title; null when the event has none.
+        descriptionEn:
+          type: [string, "null"]
+          description: ADR 0050. The English description; null when none.
+        descriptionAr:
+          type: [string, "null"]
+          description: ADR 0050. The Arabic description; null when none.
         eventDate:
           type: string
           format: date-time
-          description: ISO 8601 with offset.
+          description: ISO 8601 with offset; the start. May be in the past (ADR 0049); availability is then closed.
+        endsAt:
+          type: [string, "null"]
+          format: date-time
+          description: ADR 0051. The optional end (ISO 8601 with offset), after eventDate; null without one.
         location:
           type: [string, "null"]
         committeeName: { type: string }

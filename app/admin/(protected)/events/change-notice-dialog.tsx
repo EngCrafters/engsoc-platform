@@ -42,11 +42,25 @@ export type NotifyContext = {
 
 export type PendingChange = {
   dateChanged: boolean;
+  /** ADR 0051: the optional end time changed. */
+  endChanged: boolean;
   locationChanged: boolean;
   oldDate: string;
   newDate: string;
+  oldEnd: string | null;
+  newEnd: string | null;
   oldLocation: string | null;
   newLocation: string | null;
+  /** Worked out when the form is sent: a started, published event moves to a future start. */
+  keepsRegistrationClosed?: boolean;
+};
+
+/** What a schedule change keeps, for the warning (ADR 0051). */
+export type KeptRecords = {
+  attended: number;
+  certificates: number;
+  /** A published event that has started moves to a future start: registration stays closed. */
+  keepsRegistrationClosed: boolean;
 };
 
 const when = (iso: string) =>
@@ -76,15 +90,17 @@ function valueFor(
 }
 
 /**
- * Shown before a new date, time or location is saved for an event with participants: the old and
- * new values, whether to email participants (and whom, with which template and message), and a
- * preview with the real recipients. Saving keeps every registration, the waitlist and attendance;
- * the notice is queued only after the save succeeds, and only when chosen.
+ * Shown before a new start, end or location is saved for an event with registrations or attendance
+ * records (ADR 0042, 0051): a warning, not a block. The old and new values, what is kept
+ * (registrations, attendance, certificates), that registration does not reopen and check-in is not
+ * revived, whether to email participants (and whom, with which template and message), and a preview
+ * with the real recipients. The notice is queued only after the save succeeds, and only when chosen.
  */
 export function ChangeNoticeDialog({
   eventId,
   change,
   participants,
+  records,
   notify,
   onCancel,
   onConfirm,
@@ -92,12 +108,14 @@ export function ChangeNoticeDialog({
   eventId: string;
   change: PendingChange;
   participants: number;
+  records: KeptRecords;
   notify: NotifyContext | null;
   onCancel: () => void;
   /** null: save without emailing; otherwise the notice to queue after saving. */
   onConfirm: (notice: Record<string, unknown> | null) => void;
 }) {
-  const initialKind = change.dateChanged ? "date_changed" : "location_changed";
+  const scheduleChanged = change.dateChanged || change.endChanged;
+  const initialKind = scheduleChanged ? "date_changed" : "location_changed";
   const canNotify = Boolean(notify?.canSend && notify.templates.length);
   const [on, setOn] = useState(
     canNotify &&
@@ -112,10 +130,10 @@ export function ChangeNoticeDialog({
   const key = value ? JSON.stringify(specOf(value)) : "";
   const ready = on && value && previewed === key && (count ?? 0) > 0;
   const title =
-    change.dateChanged && change.locationChanged
-      ? "Save the new date and location?"
-      : change.dateChanged
-        ? "Save the new date?"
+    scheduleChanged && change.locationChanged
+      ? "Save the new schedule and location?"
+      : scheduleChanged
+        ? "Save the new schedule?"
         : "Save the new location?";
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onCancel())}>
@@ -123,8 +141,10 @@ export function ChangeNoticeDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            Every registration, the waitlist and attendance records are kept.
-            Capacity is checked again when you save.
+            This event already has registrations or attendance records. Every
+            registration, the waitlist, attendance records and certificates are
+            kept, and so is the event&apos;s address. Capacity is checked again
+            when you save.
           </DialogDescription>
         </DialogHeader>
         <dl className="grid gap-3 rounded-md border p-3 text-sm">
@@ -139,6 +159,22 @@ export function ChangeNoticeDialog({
                 </span>
                 <ArrowRight aria-label="changes to" className="size-4" />
                 <span className="font-medium">{when(change.newDate)}</span>
+              </dd>
+            </div>
+          ) : null}
+          {change.endChanged ? (
+            <div className="grid gap-1">
+              <dt className="text-xs text-muted-foreground">
+                End date and time (Muscat)
+              </dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <span className="line-through decoration-muted-foreground">
+                  {change.oldEnd ? when(change.oldEnd) : "No end time"}
+                </span>
+                <ArrowRight aria-label="changes to" className="size-4" />
+                <span className="font-medium">
+                  {change.newEnd ? when(change.newEnd) : "No end time"}
+                </span>
               </dd>
             </div>
           ) : null}
@@ -157,13 +193,33 @@ export function ChangeNoticeDialog({
             </div>
           ) : null}
           <div className="grid gap-1">
-            <dt className="text-xs text-muted-foreground">Participants</dt>
+            <dt className="text-xs text-muted-foreground">Kept as they are</dt>
             <dd>
               {participants} confirmed and waitlisted registration
-              {participants === 1 ? "" : "s"}
+              {participants === 1 ? "" : "s"}, {records.attended} attendance
+              record{records.attended === 1 ? "" : "s"} and{" "}
+              {records.certificates} certificate
+              {records.certificates === 1 ? "" : "s"}
             </dd>
           </div>
         </dl>
+        {scheduleChanged ? (
+          <Alert>
+            <AlertTitle>
+              {records.keepsRegistrationClosed
+                ? "Registration stays closed"
+                : "Registration and check-in follow the new schedule"}
+            </AlertTitle>
+            <AlertDescription>
+              {records.keepsRegistrationClosed
+                ? "This event has already started, so moving it to a future date does not reopen registration. Reopen it in the registration form's settings if you want new registrations. "
+                : "Registration closes when the event starts. "}
+              Check-in windows that are open or already closed are not changed,
+              and check-in codes that expired stay expired; a scheduled window
+              moves with the event while its new time is still ahead.
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         {!canNotify || !value || !notify ? (
           <Alert>
@@ -196,7 +252,7 @@ export function ChangeNoticeDialog({
             </div>
             {on ? (
               <>
-                {change.dateChanged && change.locationChanged ? (
+                {scheduleChanged && change.locationChanged ? (
                   <div className="grid gap-1.5">
                     <Label htmlFor="notice-kind">Notice</Label>
                     <select

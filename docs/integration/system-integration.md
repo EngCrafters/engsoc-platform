@@ -267,6 +267,26 @@ website's `/login` page renders: that depends only on the website's own `SUPABAS
      profile. Deploy it before organizers open check-in on a form: the previous website has no
      `/forms/{id}/attendance`. A website deployed before Core shows none of it and fails nothing.
 
+10. **Past dates and bilingual event content (ADR 0049 and 0050, migrations 0060 and 0061)** are
+    additive, and the website may go first:
+    - apply 0060, then 0061 (one transaction each; 0061 requires 0060). The running Core keeps
+      working: it saves through `save_event_details`, which 0061 keeps as a single-language
+      wrapper, and reads the columns `public_event_options` already had;
+    - deploy Core (the release gate requires 61): the bilingual event form, field-by-field
+      messages, adding participants to past events, and `titleEn`, `titleAr`, `descriptionEn`,
+      `descriptionAr` on events and `/me/events`;
+    - deploy the website: each page shows the event in its own language, falling back to the
+      other. A website deployed before Core receives no language fields and shows the display text
+      in both languages, as before.
+
+11. **Event end time and schedule changes (ADR 0051, migration 0062)** are additive:
+    - apply 0062 (after 0061). The running Core keeps working: its `save_event`, `create_event`,
+      `edit_event` and `save_event_details` calls keep the event's duration;
+    - deploy Core (the release gate requires 62): the end time in the dashboard, the schedule
+      warning and `endsAt` on events;
+    - deploy the website: it shows the time range and treats an event as past once it ends. A
+      website deployed first shows events as before (no end arrives).
+
 ## Diagnosing integration failures
 
 | Symptom on the website                                                      | Where to look                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

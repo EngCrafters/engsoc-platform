@@ -105,6 +105,17 @@ describe("event media, member registration and attendance (real restricted roles
     expect(await call("admin_event_options", [f.managerId, id])).toEqual({
       coverImageKey: key,
       phoneRequired: true,
+      // ADR 0050: the four texts; this event was saved in English only.
+      titleEn: "Synthetic linked event",
+      titleAr: null,
+      descriptionEn: expect.stringContaining("Details"),
+      descriptionAr: null,
+      // ADR 0051: the end, what a schedule change keeps and the form's state.
+      endsAt: null,
+      attendedCount: 0,
+      certificateCount: 0,
+      formId: expect.any(String),
+      registration: expect.objectContaining({ open: expect.any(Boolean) }),
     });
     const [before] = await admin`SELECT * FROM public.events WHERE id=${id}`;
     const edited = await call("save_event_details", [
@@ -216,8 +227,13 @@ describe("event media, member registration and attendance (real restricted roles
       await runtime`SELECT * FROM private.public_event_options(ARRAY[${f.eventId}::uuid])`;
     expect(Object.keys(options[0]).sort()).toEqual([
       "cover_image_key",
+      "description_ar",
+      "description_en",
+      "ends_at",
       "id",
       "phone_required",
+      "title_ar",
+      "title_en",
     ]);
     expect((await call("get_member_profile", [m.id])).phone).toBe(
       "+96891234567"

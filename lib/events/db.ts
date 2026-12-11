@@ -17,6 +17,11 @@ type PublicEventRow = {
   availability: PublicEventAvailability;
   cover_image_key?: string | null;
   phone_required?: boolean;
+  title_en?: string | null;
+  title_ar?: string | null;
+  description_en?: string | null;
+  description_ar?: string | null;
+  ends_at?: string | null;
 };
 
 function mapPublicEvent(row: PublicEventRow): PublicEvent {
@@ -30,6 +35,11 @@ function mapPublicEvent(row: PublicEventRow): PublicEvent {
     availability: row.availability,
     coverImageUrl: coverImageUrl(row.id, row.cover_image_key ?? null),
     phoneRequired: row.phone_required ?? false,
+    titleEn: row.title_en ?? null,
+    titleAr: row.title_ar ?? null,
+    descriptionEn: row.description_en ?? null,
+    descriptionAr: row.description_ar ?? null,
+    endsAt: row.ends_at ? new Date(row.ends_at) : null,
   };
 }
 
@@ -43,7 +53,8 @@ export async function selectPublicEvents(input: {
   // an otherwise precise string to milliseconds before sending the parameter.
   const rows = await db.execute<PublicEventRow>(sql`
     select id, title, description, event_date::text as event_date,
-      location, committee_name, availability, o.cover_image_key, o.phone_required
+      location, committee_name, availability, o.cover_image_key, o.phone_required,
+      o.title_en, o.title_ar, o.description_en, o.description_ar, o.ends_at::text AS ends_at
     from private.list_public_events(
       ${input.period},
       ${input.cursor?.eventDate ?? null}::text::timestamptz,
@@ -60,7 +71,8 @@ export async function selectPublicEvent(
   eventId: string
 ): Promise<PublicEvent | null> {
   const rows = await db.execute<PublicEventRow>(sql`
-    select p.*, o.cover_image_key, o.phone_required from private.get_public_event(${eventId}::uuid) p
+    select p.*, o.cover_image_key, o.phone_required, o.title_en, o.title_ar, o.description_en,
+      o.description_ar, o.ends_at::text AS ends_at from private.get_public_event(${eventId}::uuid) p
     LEFT JOIN LATERAL private.public_event_options(ARRAY[p.id]) o USING(id)
   `);
   return rows[0] ? mapPublicEvent(rows[0]) : null;

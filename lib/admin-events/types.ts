@@ -30,6 +30,21 @@ export type AdminEvent = {
   waitlistedCount: number;
   coverImageKey?: string | null;
   phoneRequired?: boolean;
+  /** ADR 0050: each language, null where the event has none. Present on a single event (its options). */
+  titleEn?: string | null;
+  titleAr?: string | null;
+  descriptionEn?: string | null;
+  descriptionAr?: string | null;
+  /** ADR 0051, on a single event: the optional end, what a schedule change keeps, the form's state. */
+  endsAt?: string | null;
+  attendedCount?: number;
+  certificateCount?: number;
+  formId?: string | null;
+  registration?: {
+    open: boolean;
+    reason: string | null;
+    closesAt: string | null;
+  } | null;
 };
 
 export const ADMIN_EVENT_PAGE_SIZE = 20;

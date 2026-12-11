@@ -275,7 +275,7 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
     expect(final).toMatchObject({ status: "failed", attempts: 5 });
   });
 
-  it("supersedes a waiting notice whose event moved since, and keeps a started event's date locked", async () => {
+  it("supersedes a waiting notice whose event moved since, and moves a started event either way (ADR 0049)", async () => {
     const c = await committee();
     const eventId = await publishedEvent(c);
     const original = (await eventRow(eventId)).event_date;
@@ -296,14 +296,23 @@ describe("rescheduling and Email Centre permissions (0044, real restricted roles
       "superseded",
     ]);
 
+    // ADR 0049 supersedes ADR 0035's date rules: a started event may move, and to the past.
     const started = await publishedEvent(c, 1);
     await admin`UPDATE public.events SET event_date = now() - interval '1 hour' WHERE id = ${started}`;
     expect(
       (await move(board, started, new Date(Date.now() + 5 * DAY))).code
-    ).toBe("INVALID_TRANSITION");
+    ).toBe("SUCCESS");
     expect((await move(board, eventId, new Date(Date.now() - DAY))).code).toBe(
-      "VALIDATION_ERROR"
+      "SUCCESS"
     );
+    // Only a mistyped year is refused, naming the field.
+    expect(
+      await move(board, eventId, new Date("0026-09-28T10:00:00+04:00"))
+    ).toMatchObject({
+      code: "VALIDATION_ERROR",
+      field: "eventDate",
+      reason: "out_of_range",
+    });
   });
 
   it("moves a scheduled check-in session with the event, but never a live one", async () => {

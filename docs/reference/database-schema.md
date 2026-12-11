@@ -100,6 +100,11 @@ erDiagram
     text cover_image_key
     boolean phone_required
     timestamptz archived_at
+    text title_en
+    text title_ar
+    text description_en
+    text description_ar
+    timestamptz ends_at
   }
   registrations {
     uuid id PK
@@ -325,7 +330,7 @@ nothing.
 
 ### Events and registrations
 
-#### `public.events` (0000; review and capacity fields 0003; cover and phone 0028)
+#### `public.events` (0000; review and capacity fields 0003; cover and phone 0028; languages 0061)
 
 | Column              | Type         | Null | Default             |
 | ------------------- | ------------ | ---- | ------------------- |
@@ -347,7 +352,23 @@ nothing.
 | `approved_revision` | integer      | yes  |                     |
 | `cover_image_key`   | text         | yes  |                     |
 | `phone_required`    | boolean      | no   | `false`             |
+| `title_en`          | text         | yes  |                     |
+| `title_ar`          | text         | yes  |                     |
+| `description_en`    | text         | yes  |                     |
+| `description_ar`    | text         | yes  |                     |
+| `ends_at`           | timestamptz  | yes  |                     |
 
+- **Languages (0061, ADR 0050):** `title_en`, `title_ar` are trimmed and 1–200 characters;
+  `description_en`, `description_ar` have text and at most 10,000 characters. `title` and
+  `description` are the display text: `events_title_languages` and `events_description_languages`
+  require `title = coalesce(title_en, title_ar)` and `description = coalesce(description_en,
+description_ar)` once a language column is set (a row without any, such as a test fixture,
+  reads as English). 0061 moved each existing text to the language it is written in. `anon` has
+  column `SELECT` on the four columns, like `title` and `description`, through the same row policy.
+- **End (0062, ADR 0051):** `ends_at` is optional and after the start (`events_end_after_start`);
+  `anon` has column `SELECT` on it like the start. The routines keep it within the same window.
+- **Dates:** no constraint. The routines accept 1980-01-01 to 2100-12-31 (Asia/Muscat), past dates
+  included (0060, ADR 0049).
 - **Text bounds:** `title` is trimmed and 1–200 characters; `description` at most 10,000;
   `location` at most 500. A non-draft event needs a non-blank description.
 - **Numbers:** `capacity > 0` when set; `revision > 0`.
@@ -361,8 +382,8 @@ nothing.
 - **Indexes:** `(committee_id, event_date, id)`, and a partial index on `(event_date, id)` for
   live published or full events.
 - **Lifecycle** (derived by [`lib/admin-events/status.ts`](../../lib/admin-events/status.ts), not
-  stored): draft → review → approved → published ↔ full; past once `event_date` passes; archived
-  ↔ restored.
+  stored): draft → review → approved → published ↔ full; a published or full event is past once
+  `event_date` passes, a draft stays a draft whatever its date (0060); archived ↔ restored.
 
 #### `public.registrations` (0000, with nullable `member_id` per ADR 0004; status and supersession 0003; phone 0028; check-in method 0030; walk-ins 0041)
 

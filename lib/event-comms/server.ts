@@ -226,6 +226,9 @@ export type CommPreview = {
     id: string | null;
     formId?: string;
     title: string;
+    /** ADR 0050: the name for each language part, null where there is none. */
+    titleEn?: string | null;
+    titleAr?: string | null;
     eventDate: string | null;
     location: string | null;
     committee: string | null;

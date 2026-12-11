@@ -162,23 +162,27 @@ longer called by the application, which uses `register_event_guest`.
 
 ### Event administration
 
-| Routine               | Security definer | `app_runtime` may execute | Called from                                                                                               |
-| --------------------- | ---------------- | ------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `admin_event_options` | yes              | yes                       | `lib/admin-events/server.ts`, `lib/event-management/server.ts`                                            |
-| `approve_event`       | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `archive_event`       | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `can_review_event`    | yes              | no (internal)             | other routines, triggers or policies                                                                      |
-| `count_admin_events`  | yes              | yes                       | `lib/admin-events/server.ts`, `scripts/m8-production-role-check.mjs`, `scripts/m8-staging-role-check.mjs` |
-| `create_event`        | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `edit_event`          | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `flag_review`         | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `get_admin_event`     | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `hold_event_full`     | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `list_admin_events`   | yes              | yes                       | `lib/admin-events/server.ts`, `scripts/m6-local-review.ts`                                                |
-| `publish_event`       | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `reject_review`       | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `restore_event`       | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
-| `save_event_details`  | yes              | yes                       | `lib/event-management/server.ts`                                                                          |
+| Routine                 | Security definer | `app_runtime` may execute | Called from                                                                                               |
+| ----------------------- | ---------------- | ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `admin_event_options`   | yes              | yes                       | `lib/admin-events/server.ts`, `lib/event-management/server.ts`                                            |
+| `approve_event`         | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `archive_event`         | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `can_review_event`      | yes              | no (internal)             | other routines, triggers or policies                                                                      |
+| `count_admin_events`    | yes              | yes                       | `lib/admin-events/server.ts`, `scripts/m8-production-role-check.mjs`, `scripts/m8-staging-role-check.mjs` |
+| `create_event`          | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `edit_event`            | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `flag_review`           | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `get_admin_event`       | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `hold_event_full`       | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `list_admin_events`     | yes              | yes                       | `lib/admin-events/server.ts`, `scripts/m6-local-review.ts`                                                |
+| `publish_event`         | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `reject_review`         | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `restore_event`         | yes              | yes                       | `lib/admin-events/server.ts`                                                                              |
+| `save_event_details`    | yes              | yes                       | single-language wrapper of `save_event` since 0061 (earlier Core releases)                                |
+| `save_event`            | yes              | yes                       | `lib/event-management/server.ts` (0061; with the end time 0062)                                           |
+| `event_create`          | yes              | yes                       | `save_event`, tests (0061; with the end time 0062)                                                        |
+| `event_edit`            | yes              | yes                       | `save_event`, tests (0061; with the end time 0062)                                                        |
+| `event_add_participant` | yes              | yes                       | `lib/admin-registrations/server.ts` (0060)                                                                |
 
 ### Registrations and rate limits
 
@@ -499,6 +503,44 @@ Internal: `form_activity`, `form_attendance_live`, `form_link_member`, `form_rec
 `cert_issue_form`, `cert_issue` (now a dispatcher) and `cert_issue_base` (0042's `cert_issue`). The
 event routines of 0041, 0042 and 0052 keep their names, signatures and grants and call the form
 engines for the event's form; their attendance checks use the `attendance.*` keys.
+
+### Event end time and schedule changes (0062, ADR 0051)
+
+New `SECURITY DEFINER` signatures for `app_runtime`: `event_create` (7 arguments), `event_edit` (8)
+and `save_event` (11), each with the optional end time; the 0061 signatures become wrappers that keep
+the event's duration when its start moves (`event_shifted_end`, internal). `event_edit` keeps an
+archived event read-only, never changes a live, paused or closed check-in window, and, when a
+published or full event that has started moves to a future start, sets its registration form's
+`closes_at` (and revision) so registration stays closed; `event.rescheduled` records the previous and
+new start and end, `wasPast`, `nowPast` and `registrationKeptClosed`. Internal:
+`event_schedule_problem`. Replaced readers: `public_event_availability` (also `closed` while the
+event's form is not open), `form_activity` (an event form's activity ends at `ends_at`),
+`public_event_options` (created again with `ends_at`, `app_runtime` only) and `admin_event_options`
+(end, attendance and certificate counts, form id and state). Grant: `anon` column `SELECT` on
+`ends_at`.
+
+### Past dates and bilingual event content (0060, 0061; ADR 0049, 0050)
+
+0060 lets `create_event`, `edit_event` and `publish_event` accept any date from 1980 to 2100 (a
+started event may move, change capacity and be published; registration of an event held full is not
+reopened once it has started), names the field of each refusal (`event_details_problem`, internal),
+keeps drafts out of the "past" bucket in `count_admin_events` and `list_admin_events`, and adds
+`event_add_participant` (`SECURITY DEFINER`): `registrations.manage` in the event's committee
+(locked), `attendance.record` to mark attended, a published or full event that has started. Its
+insert sets the transaction-local flag `engsoc.organizer_added`, which
+`event_comm_on_registration` reads to queue no automatic email. Audit action
+`registration.added`.
+
+0061 adds `event_create`, `event_edit` and `save_event` (`SECURITY DEFINER`, `app_runtime`)
+taking the English and Arabic texts as one content object; `create_event`, `edit_event` and
+`save_event_details` become single-language wrappers through `event_legacy_content`. Internal
+helpers, owned by `uc02_routine_owner` and executable by nobody else: `event_text`,
+`event_titles`, `event_content`, `event_content_problem`, `event_legacy_content`,
+`form_activity_names`. `public_event_options` is created again with the four texts (granted to
+`app_runtime` only, as before). Replaced readers: `admin_event_options`, `form_context`,
+`form_title`, `list_own_registrations`, `form_comm_preview`, `email_claim_deliveries` and
+`email_queue_campaign_base` (`eventNameEn`, `eventNameAr` in the email context). Grants:
+`anon` column `SELECT` on `title_en`, `title_ar`, `description_en`, `description_ar`.
 
 ### Permanent certificate deletion (0059, ADR 0048)
 

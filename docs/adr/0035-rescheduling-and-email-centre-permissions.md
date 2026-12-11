@@ -27,7 +27,9 @@ The owner asked for three dashboard improvements:
 
 **A date may move while an event has registrations.** `edit_event` no longer refuses it. The other
 rules stay: a started event keeps its date and capacity, a new date must be in the future, and the
-capacity cannot drop below the confirmed registrations. Registrations, waitlist order, attendance
+capacity cannot drop below the confirmed registrations. _(Superseded by
+[ADR 0049](0049-events-with-past-dates.md) on 2026-12-11: any date from 1980 to 2100, a started
+event may move and change capacity; the capacity rule stays.)_ Registrations, waitlist order, attendance
 and participant records are not touched; the event's single `event_date` is what the website, the
 dashboard, attendance and certificates read, so all of them show the new date (the website's Core
 cache lasts at most 30 seconds).

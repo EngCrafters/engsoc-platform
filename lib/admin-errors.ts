@@ -26,13 +26,13 @@ export const ADMIN_ERROR_MESSAGES: Record<string, string> = {
   NOT_FOUND:
     "This record is no longer available in your committee scope. Refresh the page and try again.",
   VALIDATION_ERROR:
-    "Check the highlighted details. Use a future date, a valid capacity, and complete all required fields.",
+    "Some details could not be accepted. Check each field for its message, correct it and try again.",
   CONFLICT:
     "This record changed in another session. Refresh the page to load the latest version before saving again.",
   INVALID_TRANSITION:
-    "This change is not available in the event's current lifecycle state. Archived events must be restored first; published events with registrations cannot move date, and past events cannot change date or capacity.",
+    "This change is not available in the event's current state. Archived events must be restored first, and registration of an event that has started cannot be reopened or held full.",
   CAPACITY_BELOW_COUNT:
-    "Capacity cannot be lower than the number of confirmed registrations. Increase capacity or leave it unchanged.",
+    "Capacity cannot be lower than the number of confirmed registrations. Enter at least that many seats, or turn off the capacity limit.",
   APPROVAL_REQUIRED:
     "This event cannot be published while review approval is required.",
   SELF_APPROVAL_DENIED:

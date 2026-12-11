@@ -4,7 +4,10 @@ import { Users } from "lucide-react";
 import { getManagerContext } from "@/lib/auth/manager";
 import { can } from "@/lib/auth/permissions";
 import { getAdminEvent } from "@/lib/admin-events/server";
-import { getEventLifecycleStatus } from "@/lib/admin-events/status";
+import {
+  getEventLifecycleStatus,
+  isEventPast,
+} from "@/lib/admin-events/status";
 import { logServerError } from "@/lib/api/log";
 import { formForEvent } from "@/lib/forms/server";
 import { scheduleEmailDispatch } from "@/lib/email/dispatch";
@@ -164,7 +167,7 @@ export default async function EventPage({
               isFlagger={event.flaggedBy === manager.userId}
               canReview={can(manager, "events.approve", event.committeeId)}
               isApproved={event.approvedBy !== null}
-              isPast={status === "past"}
+              isPast={isEventPast(event)}
               lifecycleStatus={status}
             />
             {can(manager, "events.delete", event.committeeId) ? (

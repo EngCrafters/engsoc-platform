@@ -11,6 +11,11 @@ import {
   type LifecycleOperation,
 } from "@/lib/admin-events/server";
 import { isUuid } from "@/lib/admin-events/types";
+import {
+  eventProblemMessage,
+  validateEventDetails,
+  type EventFieldErrors,
+} from "@/lib/admin-events/validation";
 import { sendCommAction } from "@/components/admin/event-comms/actions";
 import {
   prepareCover,
@@ -18,6 +23,7 @@ import {
   removeCover,
 } from "@/lib/event-management/images";
 import { ImageError } from "@/lib/images/optimize";
+import type { EventContent } from "@/lib/event-management/server";
 import { encodeReport, type OptimizationReport } from "@/lib/images/profiles";
 
 function one(form: FormData, key: string) {
@@ -27,13 +33,22 @@ function one(form: FormData, key: string) {
     : null;
 }
 
-function muscatIso(value: string | null) {
-  return value && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)
-    ? `${value}:00+04:00`
-    : value;
-}
+/** What a save answers: `fields` names each field to correct (ADR 0049). */
+export type SaveEventResult = {
+  code: string;
+  fields?: EventFieldErrors;
+  eventId?: string;
+  revision?: number;
+  notices?: number;
+  image?: OptimizationReport;
+  notification?: ChangeNotification | null;
+  /** ADR 0051: a started event moved to a future start kept its registration closed. */
+  registrationKeptClosed?: boolean;
+};
 
-export async function saveEventAction(form: FormData) {
+export async function saveEventAction(
+  form: FormData
+): Promise<SaveEventResult> {
   const manager = await getManagerContext();
   if (manager.kind !== "manager") return { code: "AUTH_REQUIRED" };
   if (
@@ -41,9 +56,12 @@ export async function saveEventAction(form: FormData) {
       "eventId",
       "committeeId",
       "revision",
-      "title",
-      "description",
+      "titleEn",
+      "titleAr",
+      "descriptionEn",
+      "descriptionAr",
       "eventDate",
+      "endsAt",
       "location",
       "capacity",
       "phoneRequired",
@@ -57,22 +75,30 @@ export async function saveEventAction(form: FormData) {
   const committeeId = one(form, "committeeId");
   const revisionValue = one(form, "revision");
   const revision = Number(revisionValue);
-  const title = one(form, "title");
-  const description = one(form, "description");
-  const eventDate = muscatIso(one(form, "eventDate"));
+  // ADR 0050: each language is its own field; at least one title is checked below.
+  const titleEn = one(form, "titleEn");
+  const titleAr = one(form, "titleAr");
+  const descriptionEn = one(form, "descriptionEn");
+  const descriptionAr = one(form, "descriptionAr");
+  const localDate = one(form, "eventDate");
+  // ADR 0051: the optional end; an older form without the field means "no end".
+  const localEnd = (one(form, "endsAt") ?? "").trim();
   const location = one(form, "location");
   const capacityValue = one(form, "capacity");
-  const capacity = capacityValue ? Number(capacityValue) : null;
   const edit = form.has("eventId");
   const phoneSetting = one(form, "phoneRequired");
   let phoneRequired = phoneSetting === "required";
-  if (phoneSetting !== null && !["optional", "required"].includes(phoneSetting))
-    return { code: "VALIDATION_ERROR" };
+  // A request the dashboard never sends (missing keys, forged ids, a stale revision) is refused as
+  // a whole; what a person typed is checked field by field below (ADR 0049).
   if (
+    (phoneSetting !== null &&
+      !["optional", "required"].includes(phoneSetting)) ||
     (edit && id === null) ||
-    !title ||
-    description === null ||
-    !eventDate ||
+    titleEn === null ||
+    titleAr === null ||
+    descriptionEn === null ||
+    descriptionAr === null ||
+    localDate === null ||
     location === null ||
     (edit
       ? form.has("committeeId") ||
@@ -81,15 +107,7 @@ export async function saveEventAction(form: FormData) {
         revision < 1
       : committeeId === null || form.has("revision")) ||
     (id !== null && !isUuid(id)) ||
-    (committeeId !== null && !isUuid(committeeId)) ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+04:00$/.test(eventDate) ||
-    Number.isNaN(Date.parse(eventDate)) ||
-    title.trim().length > 200 ||
-    description.length > 10_000 ||
-    location.length > 500 ||
-    (capacityValue !== null &&
-      capacityValue !== "" &&
-      (!Number.isSafeInteger(capacity) || capacity! < 1))
+    (committeeId !== null && !isUuid(committeeId))
   )
     return { code: "VALIDATION_ERROR" };
   let oldKey: string | null = null;
@@ -110,6 +128,30 @@ export async function saveEventAction(form: FormData) {
     !manager.allCommittees.some((c) => c.id === committeeId && !c.archived)
   )
     return { code: "NOT_FOUND" };
+  // Any date from 1980 to 2100: a past date records an event that already took place.
+  const fields = validateEventDetails({
+    titleEn,
+    titleAr,
+    descriptionEn,
+    descriptionAr,
+    eventDate: localDate,
+    endsAt: localEnd,
+    location,
+    capacity: capacityValue,
+    needsDescription: Boolean(previous && previous.status !== "draft"),
+    confirmed: previous?.confirmedCount ?? 0,
+  });
+  if (Object.keys(fields).length) return { code: "VALIDATION_ERROR", fields };
+  // The form writes Asia/Muscat wall-clock time; the database stores the instant.
+  const eventDate = `${localDate}:00+04:00`;
+  const endsAt = localEnd ? `${localEnd}:00+04:00` : null;
+  const capacity = capacityValue === null ? null : Number(capacityValue);
+  const content: EventContent = {
+    titleEn: titleEn.trim() || null,
+    titleAr: titleAr.trim() || null,
+    descriptionEn: descriptionEn.trim() || null,
+    descriptionAr: descriptionAr.trim() || null,
+  };
   const cover = form.get("cover");
   let uploadedKey: string | null = null;
   let image: OptimizationReport | null = null;
@@ -140,24 +182,24 @@ export async function saveEventAction(form: FormData) {
         manager.userId,
         id,
         revision,
-        title,
-        description,
+        content,
         eventDate,
         location,
         capacity,
         key,
         phoneRequired,
+        endsAt,
       ]
     : [
         manager.userId,
         committeeId,
-        title,
-        description,
+        content,
         eventDate,
         location,
         capacity,
         key,
         phoneRequired,
+        endsAt,
       ];
   let result;
   try {
@@ -168,6 +210,13 @@ export async function saveEventAction(form: FormData) {
     return { code: "SERVER_ERROR" };
   }
   if (result.code !== "SUCCESS" && uploadedKey) await removeCover(uploadedKey);
+  // The database names the field it refused (migration 0060): say what to correct there.
+  const problem = eventProblemMessage(result);
+  if (problem)
+    return {
+      code: "VALIDATION_ERROR",
+      fields: { [problem.field]: problem.message },
+    };
   if (result.code === "SUCCESS" && oldKey && oldKey !== key)
     await removeCover(oldKey);
   if (result.code === "SUCCESS" && !id && result.eventId)
@@ -181,7 +230,11 @@ export async function saveEventAction(form: FormData) {
   // notice is queued through event communications. A notice that cannot be queued never undoes
   // the save, and the result says exactly what happened.
   const notify = one(form, "notify");
-  const moved = Date.parse(previous.eventDate) !== Date.parse(eventDate);
+  // A new start or end is a new date for the notice (ADR 0042, 0051).
+  const moved =
+    Date.parse(previous.eventDate) !== Date.parse(eventDate) ||
+    (previous.endsAt ? Date.parse(previous.endsAt) : null) !==
+      (endsAt ? Date.parse(endsAt) : null);
   const relocated = (previous.location ?? "") !== location.trim();
   return {
     ...result,

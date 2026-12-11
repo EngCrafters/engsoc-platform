@@ -17,11 +17,24 @@ export function getEventLifecycleStatus(
   now: Date = new Date()
 ): EventLifecycleStatus {
   if (event.archivedAt) return "archived";
-  if (new Date(event.eventDate).getTime() <= now.getTime()) return "past";
-  if (event.status === "full") return "full";
-  if (event.status === "published") return "published";
-  if (event.reviewRequired) return event.approvedBy ? "approved" : "review";
-  return "draft";
+  // A draft stays a draft whatever its date (ADR 0049): an event dated in the past is created as
+  // a draft and published to appear under Past Events.
+  if (event.status === "draft")
+    return event.reviewRequired
+      ? event.approvedBy
+        ? "approved"
+        : "review"
+      : "draft";
+  if (isEventPast(event, now)) return "past";
+  return event.status === "full" ? "full" : "published";
+}
+
+/** Whether the event's start time has passed: registration is closed from then on. */
+export function isEventPast(
+  event: Pick<AdminEvent, "eventDate">,
+  now: Date = new Date()
+) {
+  return new Date(event.eventDate).getTime() <= now.getTime();
 }
 
 export const EVENT_STATUS_META: Record<
@@ -52,7 +65,8 @@ export const EVENT_STATUS_META: Record<
   },
   past: {
     label: "Past",
-    description: "The event date has passed.",
+    description:
+      "The event has taken place. It is listed under Past Events and registration is closed.",
   },
   archived: {
     label: "Archived",

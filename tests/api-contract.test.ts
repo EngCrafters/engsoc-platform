@@ -205,9 +205,24 @@ describe("event DTO", () => {
         "id",
         "location",
         "title",
+        // ADR 0050: optional additions to v1.
+        "titleEn",
+        "titleAr",
+        "descriptionEn",
+        "descriptionAr",
+        // ADR 0051.
+        "endsAt",
       ].sort()
     );
     expect(dto.eventDate).toBe("2026-11-01T14:00:00.000Z");
+    // An event from before the language fields reads with them null.
+    expect(dto).toMatchObject({
+      titleEn: null,
+      titleAr: null,
+      descriptionEn: null,
+      descriptionAr: null,
+      endsAt: null,
+    });
   });
 
   it("cannot leak internal fields even if the domain grows them", () => {

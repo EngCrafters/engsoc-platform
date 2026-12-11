@@ -2,7 +2,9 @@
 
 M7's private manager registration boundary. `server.ts` calls only the fixed
 `private.list_admin_registrations`, `count_admin_registrations`,
-`promote_waitlist`, and `export_admin_registrations` routines through the
+`promote_waitlist`, `event_add_participant` (ADR 0049: adds a participant to a
+published event that has started, attended or not, without an automatic
+email) and `export_admin_registrations` routines through the
 restricted `app_runtime` connection. Every routine rechecks the manager's
 active committee grant against the event. The UI intentionally exposes only
 name, email, status, and registration time; member linkage and attendance are

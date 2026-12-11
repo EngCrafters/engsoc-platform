@@ -37,10 +37,12 @@ test("create/edit media → real member/waitlist registration → rotating QR �
     await login(admin, "event-manager@example.test", true);
     await expect(admin).toHaveURL(`${CORE}/admin/events`);
     await admin.goto(`${CORE}/admin/events/new`);
-    await admin.locator("#event-title").fill("Synthetic event management flow");
+    await admin
+      .locator("#event-title-en")
+      .fill("Synthetic event management flow");
     const description =
       "Workshop details\n[SQU website](https://www.squ.edu.om)\nمرحبا https://example.com/details\n<script>window.xssExecuted=true</script>\n[Unsafe](javascript:alert(1))";
-    await admin.locator("#event-description").fill(description);
+    await admin.locator("#event-description-en").fill(description);
     await admin
       .locator("#event-date")
       .fill(new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 16));
@@ -74,7 +76,7 @@ test("create/edit media → real member/waitlist registration → rotating QR �
         .getByRole("alert")
         .filter({ hasText: "The image could not be uploaded" })
     ).toBeVisible();
-    await expect(admin.locator("#event-title")).toHaveValue(
+    await expect(admin.locator("#event-title-en")).toHaveValue(
       "Synthetic event management flow"
     );
     await expect(
@@ -93,7 +95,7 @@ test("create/edit media → real member/waitlist registration → rotating QR �
     const id = new URL(admin.url()).pathname.split("/").at(-1)!;
     await expect(admin.getByAltText("Event cover preview")).toBeVisible();
     await admin
-      .locator("#event-title")
+      .locator("#event-title-en")
       .fill("Synthetic event management flow · updated");
     await admin
       .getByRole("button", { name: "Save changes", exact: true })

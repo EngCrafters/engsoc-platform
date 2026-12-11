@@ -163,6 +163,7 @@ export function campaignValues(d: CampaignDelivery): {
   const base: FieldValues = {
     recipientName: d.name.trim() || "member",
     recipientEmail: d.email,
+    // ADR 0050: each part uses its own language's name, then the other, then the display name.
     eventName: str(c.eventName),
     eventLink: eventId
       ? `${publicWebsiteOrigin()}/events/${eventId}`
@@ -174,6 +175,7 @@ export function campaignValues(d: CampaignDelivery): {
     en: {
       ...base,
       customText: d.customTextEn ?? null,
+      eventName: str(c.eventNameEn) ?? str(c.eventNameAr) ?? str(c.eventName),
       committeeName: str(c.committeeName),
       teamName: str(c.teamName),
       eventDate: formatDate(str(c.eventDate), "en"),
@@ -183,6 +185,7 @@ export function campaignValues(d: CampaignDelivery): {
       ...base,
       recipientName: d.name.trim() || "عضو",
       customText: d.customTextAr ?? d.customTextEn ?? null,
+      eventName: str(c.eventNameAr) ?? str(c.eventNameEn) ?? str(c.eventName),
       committeeName: str(c.committeeNameAr) ?? str(c.committeeName),
       teamName: str(c.teamNameAr) ?? str(c.teamName),
       eventDate: formatDate(str(c.eventDate), "ar"),

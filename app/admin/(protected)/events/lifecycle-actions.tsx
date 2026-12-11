@@ -34,6 +34,7 @@ type Props = {
   isFlagger: boolean;
   canReview: boolean;
   isApproved: boolean;
+  /** The event's start time has passed (whatever its status). */
   isPast: boolean;
   lifecycleStatus: EventLifecycleStatus;
 };
@@ -203,10 +204,14 @@ export function LifecycleActions(props: Props) {
                     }
                     icon={props.status === "full" ? RotateCcw : Globe2}
                     primary
-                    disabled={props.isPast}
+                    // ADR 0049: a past draft may be published; a full event's registration
+                    // stays closed once the event has started.
+                    disabled={props.isPast && props.status === "full"}
                     hint={
                       props.isPast
-                        ? "Past events cannot be published or reopened."
+                        ? props.status === "full"
+                          ? "Registration closed when the event started, so it cannot be reopened."
+                          : "This event's date has passed. Publishing lists it under Past Events on the website; registration stays closed."
                         : undefined
                     }
                   >
@@ -222,7 +227,7 @@ export function LifecycleActions(props: Props) {
                     disabled={props.isPast}
                     hint={
                       props.isPast
-                        ? "Past events cannot manually be held full."
+                        ? "Registration closed when the event started; there is nothing to hold."
                         : undefined
                     }
                   >

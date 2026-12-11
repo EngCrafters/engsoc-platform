@@ -69,6 +69,30 @@ export async function promoteWaitlist(
   return rows[0]?.result ?? { code: "SERVER_ERROR" };
 }
 
+/**
+ * Adds a participant to a published event that has already started (ADR 0049): a confirmed
+ * registration, attended or not, with no automatic email. The routine checks the permissions.
+ */
+export async function addParticipant(
+  actorId: string,
+  eventId: string,
+  input: { name: string; email: string; attended: boolean }
+) {
+  const rows = await db.execute<{
+    result: {
+      code: string;
+      field?: string;
+      reason?: string;
+      capacity?: number;
+      registrationId?: string;
+      memberLinked?: boolean;
+    };
+  }>(
+    sql`SELECT private.event_add_participant(${actorId}::uuid, ${eventId}::uuid, ${input.name}::text, ${input.email}::text, ${input.attended}::boolean) AS result`
+  );
+  return rows[0]?.result ?? { code: "SERVER_ERROR" };
+}
+
 export async function exportAdminRegistrations(
   actorId: string,
   eventId: string,
