@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { getManagerContext } from "@/lib/auth/manager";
+import { can } from "@/lib/auth/permissions";
+import { isEventPast } from "@/lib/admin-events/status";
 import { getAdminEvent } from "@/lib/admin-events/server";
 import {
   countAdminRegistrations,
@@ -18,6 +20,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PromoteButton } from "./promote-button";
+import { AddParticipantDialog } from "./add-participant-dialog";
 import type { Metadata } from "next";
 
 // Native form POSTs need a non-opaque Origin. Send no Referer cross-site;
@@ -53,6 +56,13 @@ export default async function RegistrationsPage({
       : listAdminRegistrations(manager.userId, id, status, cursorResult.cursor),
   ]);
   if (!counts) notFound();
+  // ADR 0049: once a published event has started, organizers add the people who took part.
+  const started = isEventPast(event);
+  const canAdd =
+    started &&
+    !event.archivedAt &&
+    event.status !== "draft" &&
+    can(manager, "registrations.manage", event.committeeId);
   const nextHref = result.nextCursor
     ? `/admin/events/${id}/registrations?status=${status}&cursor=${encodeRegistrationCursor(result.nextCursor, id, status)}`
     : null;
@@ -71,17 +81,39 @@ export default async function RegistrationsPage({
           </span>
         }
         actions={
-          <form
-            method="post"
-            action={`/admin/events/${id}/registrations/export?status=${status}`}
-          >
-            <Button type="submit" variant="outline">
-              <Download aria-hidden="true" data-icon="inline-start" />
-              Export {status}
-            </Button>
-          </form>
+          <div className="flex flex-wrap gap-2">
+            {canAdd ? (
+              <AddParticipantDialog
+                eventId={id}
+                canRecordAttendance={can(
+                  manager,
+                  "attendance.record",
+                  event.committeeId
+                )}
+              />
+            ) : null}
+            <form
+              method="post"
+              action={`/admin/events/${id}/registrations/export?status=${status}`}
+            >
+              <Button type="submit" variant="outline">
+                <Download aria-hidden="true" data-icon="inline-start" />
+                Export {status}
+              </Button>
+            </form>
+          </div>
         }
       />
+      {started && !event.archivedAt && event.status === "draft" ? (
+        <Alert>
+          <AlertTitle>This event is a draft dated in the past</AlertTitle>
+          <AlertDescription>
+            Publish it from the event&apos;s Lifecycle tab to list it under Past
+            Events; you can then add participants, record attendance and issue
+            certificates.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <Tabs value={status} className="gap-4">
         <TabsList aria-label="Registration status">
           <TabsTrigger value="confirmed" asChild>

@@ -30,6 +30,11 @@ export type AdminEvent = {
   waitlistedCount: number;
   coverImageKey?: string | null;
   phoneRequired?: boolean;
+  /** ADR 0050: each language, null where the event has none. Present on a single event (its options). */
+  titleEn?: string | null;
+  titleAr?: string | null;
+  descriptionEn?: string | null;
+  descriptionAr?: string | null;
 };
 
 export const ADMIN_EVENT_PAGE_SIZE = 20;

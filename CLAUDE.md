@@ -207,6 +207,16 @@ Every member, event, and project is a permanent record. Full explanation:
   Implemented and tested locally; 0059 applied to staging on 2026-12-11 with
   the owner's authorization; Core is not deployed; production needs the
   owner's approval.
+- **Past dates and bilingual event content** (owner request, 2026-12-11): ADR
+  0049, migration 0060, and ADR 0050, migration 0061 (after 0059, in that
+  order). Events may be created, moved and published with any date from 1980
+  to 2100; registration still closes when an event starts; a past draft stays a
+  draft until published, then lists under Past Events; organizers add
+  participants to a published event that has started (attended or not, no
+  automatic email). Titles and descriptions in English and Arabic, at least
+  one title, each language falling back to the other; `title` and
+  `description` stay the display text. Field-by-field validation messages.
+  Implemented and tested locally; 0060 and 0061 applied to staging on 2026-12-11 with the owner's authorization; Core and the website are not deployed; production needs the owner's approval.
 
 ## Current build decision: event registration without member accounts
 

@@ -56,6 +56,8 @@ export async function renderCommPreview(
       eventId: event.id,
       formId: event.formId,
       eventName: event.title,
+      eventNameEn: event.titleEn ?? null,
+      eventNameAr: event.titleAr ?? null,
       eventDate: event.eventDate,
       eventLocation: event.location,
       // A Society form has no committee: the dispatcher signs it as the Society too (0058).

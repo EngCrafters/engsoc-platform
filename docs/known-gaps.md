@@ -230,6 +230,12 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   their own registration (D05), so the notice offers no way to withdraw. Templates are one shared
   library (`email.manage` is society-wide); a committee cannot keep its own templates. A
   scheduled check-in session moves with its event only while its shifted start is still ahead.
+- **Past dates and bilingual event content (ADR 0049, 0050), migrations 0060 and 0061 on staging only** (2026-12-11, after a local rehearsal; Core and the website are not deployed; production is not).
+  Participants of a past event are added one at a time (no import). Events have a single start time,
+  no end: registration closes when an event starts. Certificates show the display title (English,
+  otherwise Arabic) whatever the template's language, and the dashboard's lists show the display
+  title. 0061 guessed each existing text's language from its letters (more Arabic than Latin letters
+  means Arabic); an organizer corrects a wrong guess by moving the text to the other field.
 - **The browser harness runs `next dev`.** First visits to a route compile it and can reload the
   page under a test; specs retry such aborted navigations once. Production builds do not do this.
 

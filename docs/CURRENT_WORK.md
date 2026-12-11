@@ -1,6 +1,31 @@
 # Current work - handoff state
 
-**CURRENT — Permanent certificate deletion (December 11, 2026, Muscat):** ADR 0048, migration
+**CURRENT — Past dates and bilingual event content (December 11, 2026, Muscat):** ADR 0049,
+migration `0060_past_events`, and ADR 0050, migration `0061_bilingual_event_content` (after 0059, in
+that order). Events can be created, moved and published with any date from 1980 to 2100: a past
+date records an event that already took place. Registration still closes when an event starts, so a
+past event is never open; a past draft stays a draft until published, then lists under Past Events
+(website and Core's public page). Organizers add participants to a published event that has started
+(name, email, attended or not; `registrations.manage`, and `attendance.record` for attended; no
+automatic email; a member account with the same email is linked); attendance, waitlist promotion and
+certificates work as for any published event. Statistics count each published event once (ADR 0039's
+cut-off rule unchanged). The event form has an English and an Arabic panel (Arabic right to left), at
+least one title, each language falling back to the other; every field is checked before saving and
+each refusal is shown under its field with a linked summary instead of the old generic message.
+Existing titles and descriptions moved to the language they are written in (`title` and
+`description` stay the display text, enforced by constraints). The public API adds `titleEn`,
+`titleAr`, `descriptionEn`, `descriptionAr` (and `titleEn`/`titleAr` on `/me/events`); event emails
+name the event in each part's language. The website shows cards, the timeline, event pages,
+registration forms, the member's events and page titles in the visitor's language. Tested locally:
+the full Core suite (1,132 passed, 3 skipped), 9 new database tests, 21 new unit tests, the browser
+journey through the dashboard and the website (English and Arabic) plus the event and rescheduling
+flows, type-check, lint, format and both builds; the website's tests (232 of 235 pass; the 3 failures
+are the existing Disciplines page-state mismatch in `config/site-features.json`, unrelated); a
+rollout rehearsal at schema 59 with Arabic and English events (`scripts/rollout/flight-0060-0061.mjs`:
+every check passed, counts and display text unchanged). **0060 and 0061 applied to staging on 2026-12-11** with the owner's authorization (backup `staging-pre-0060-20261211-103834`, 77 tables, 1,288 rows, checksums verified; pre-, mid- and post-flight and a read-only smoke test passed; 8 events, 5 registrations and the display text unchanged; 4 titles filed as English and 4 as Arabic). Committed and pushed to `salim`; Core and the website are not deployed; production untouched. Deployment order: 0060, 0061, Core, then the website (the website may also go first).
+Rollout: `scripts/rollout/README.md` (0060 and 0061).
+
+**Permanent certificate deletion (December 11, 2026, Muscat):** ADR 0048, migration
 `0059_certificate_deletion` (after 0058). The issued certificates list offers "Delete
 permanently" in each row's menu, row selection, select all on the page and all matching the
 filters, with a typed confirmation (the number, or how many). `cert_delete` checks

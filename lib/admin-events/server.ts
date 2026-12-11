@@ -2,7 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { saveEventDetails } from "@/lib/event-management/server";
+import { saveEvent } from "@/lib/event-management/server";
 import {
   type AdminEvent,
   type AdminEventCursor,
@@ -33,7 +33,14 @@ type AdminEventRow = Omit<
   approved_by: string | null;
   confirmed_count: number;
   waitlisted_count: number;
-  options?: { coverImageKey: string | null; phoneRequired: boolean };
+  options?: {
+    coverImageKey: string | null;
+    phoneRequired: boolean;
+    titleEn?: string | null;
+    titleAr?: string | null;
+    descriptionEn?: string | null;
+    descriptionAr?: string | null;
+  };
 };
 
 function map(row: AdminEventRow): AdminEvent {
@@ -56,6 +63,14 @@ function map(row: AdminEventRow): AdminEvent {
     waitlistedCount: row.waitlisted_count,
     coverImageKey: row.options?.coverImageKey ?? null,
     phoneRequired: row.options?.phoneRequired ?? false,
+    ...(row.options
+      ? {
+          titleEn: row.options.titleEn ?? null,
+          titleAr: row.options.titleAr ?? null,
+          descriptionEn: row.options.descriptionEn ?? null,
+          descriptionAr: row.options.descriptionAr ?? null,
+        }
+      : {}),
   };
 }
 
@@ -158,36 +173,22 @@ export async function getAdminEvent(
   return row ? map(row) : null;
 }
 
+/**
+ * Creates or edits an event through the dashboard's routine (`save_event`, ADR 0050). Create values
+ * are [actor, committee, content, date, location, capacity, cover, phone]; edit values are [actor,
+ * event, revision, content, date, location, capacity, cover, phone].
+ */
 export async function writeAdminEvent(
   routine: "create_event" | "edit_event",
-  values: (string | number | boolean | null)[]
+  values: readonly unknown[]
 ) {
-  if (values.length === (routine === "create_event" ? 9 : 10)) {
-    const edit = routine === "edit_event";
-    return saveEventDetails(
-      edit
-        ? [values[0], values[1], null, values[2], ...values.slice(3)]
-        : [values[0], null, values[1], null, ...values.slice(2)]
-    );
-  }
-  const rows =
-    routine === "create_event"
-      ? await db.execute<{
-          result: {
-            code: string;
-            eventId?: string;
-            revision?: number;
-            notices?: number;
-          };
-        }>(
-          sql`SELECT private.create_event(${values[0]}::uuid, ${values[1]}::uuid, ${values[2]}::text, ${values[3]}::text, ${values[4]}::timestamptz, ${values[5]}::text, ${values[6]}::integer) AS result`
-        )
-      : await db.execute<{
-          result: { code: string; eventId?: string; revision?: number };
-        }>(
-          sql`SELECT private.edit_event(${values[0]}::uuid, ${values[1]}::uuid, ${values[2]}::integer, ${values[3]}::text, ${values[4]}::text, ${values[5]}::timestamptz, ${values[6]}::text, ${values[7]}::integer) AS result`
-        );
-  return rows[0]?.result ?? { code: "SERVER_ERROR" };
+  type Values = Parameters<typeof saveEvent>[0];
+  const v = values as Values[number][];
+  return saveEvent(
+    (routine === "edit_event"
+      ? [v[0], v[1], null, v[2], v[3], v[4], v[5], v[6], v[7], v[8]]
+      : [v[0], null, v[1], null, v[2], v[3], v[4], v[5], v[6], v[7]]) as Values
+  );
 }
 
 export type LifecycleOperation =

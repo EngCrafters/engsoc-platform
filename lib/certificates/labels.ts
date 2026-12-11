@@ -2,9 +2,9 @@
 import { adminErrorMessage } from "@/lib/admin-errors";
 
 /**
- * Certificate wording for the codes whose shared wording is about another screen: the dashboard's
- * VALIDATION_ERROR text is the event form's ("use a future date, a valid capacity"), and its
- * FORBIDDEN text is about managing a committee. Every other code keeps the shared message.
+ * Certificate wording for the codes whose shared wording is too general here: the dashboard's
+ * VALIDATION_ERROR text points to field messages, and its FORBIDDEN text is about managing a
+ * committee. Every other code keeps the shared message.
  */
 const CERTIFICATE_MESSAGES: Record<string, string> = {
   VALIDATION_ERROR:

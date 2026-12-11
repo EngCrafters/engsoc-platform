@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { describeOptimization } from "@/lib/images/profiles";
 import { AnimatePresence, motion } from "motion/react";
-import { Save } from "lucide-react";
+import { History, Save } from "lucide-react";
 import { saveEventAction, type ChangeNotification } from "./actions";
 import {
   ChangeNoticeDialog,
@@ -22,7 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { FormField } from "@/components/ui/form-field";
+import { FormField, FormMessage } from "@/components/ui/form-field";
 import {
   Select,
   SelectContent,
@@ -33,6 +33,16 @@ import {
 import { DURATION, EASE_OUT } from "@/lib/motion/variants";
 import type { EventLifecycleStatus } from "@/lib/admin-events/status";
 import { adminErrorMessage } from "@/lib/admin-errors";
+import {
+  EVENT_DATE_RANGE,
+  EVENT_FIELD_LABELS,
+  EVENT_FIELD_ORDER,
+  EVENT_FIELD_MESSAGES,
+  isEventDateValue,
+  validateEventDetails,
+  type EventField,
+  type EventFieldErrors,
+} from "@/lib/admin-events/validation";
 import { CoverInput } from "./cover-input";
 
 type EventValues = {
@@ -44,12 +54,33 @@ type EventValues = {
   capacity: number | null;
   revision: number;
   committeeId: string;
+  status: "draft" | "published" | "full";
   reviewRequired: boolean;
   approvedBy: string | null;
   confirmedCount: number;
   waitlistedCount: number;
   coverImageKey?: string | null;
   phoneRequired?: boolean;
+  titleEn?: string | null;
+  titleAr?: string | null;
+  descriptionEn?: string | null;
+  descriptionAr?: string | null;
+};
+
+/** The control each field's message belongs to, for focus and the error summary's links. */
+const FIELD_CONTROL: Record<EventField, string> = {
+  committeeId: "event-committee",
+  title: "event-title-en",
+  titleEn: "event-title-en",
+  titleAr: "event-title-ar",
+  description: "event-description-en",
+  descriptionEn: "event-description-en",
+  descriptionAr: "event-description-ar",
+  cover: "event-cover",
+  eventDate: "event-date",
+  location: "event-location",
+  phoneRequired: "event-phone-required",
+  capacity: "event-capacity",
 };
 
 function muscatDateTimeValue(value: string) {
@@ -65,6 +96,13 @@ function muscatDateTimeValue(value: string) {
   const get = (type: string) =>
     parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/** A complete date input value that is at or before now (Asia/Muscat wall-clock time). */
+function isPastValue(value: string) {
+  return (
+    isEventDateValue(value) && Date.parse(`${value}:00+04:00`) <= Date.now()
+  );
 }
 
 /** What happened to the change notice after a save (ADR 0042): only what really happened. */
@@ -113,6 +151,218 @@ function NotificationResult({
   );
 }
 
+/** The error summary: each field with a problem, linked to its control. */
+function FieldErrorSummary({ errors }: { errors: EventFieldErrors }) {
+  const fields = EVENT_FIELD_ORDER.filter((field) => errors[field]);
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>Couldn&apos;t save this event</AlertTitle>
+      <AlertDescription>
+        <p>
+          {fields.length === 1
+            ? "Correct this field, then save again:"
+            : `Correct these ${fields.length} fields, then save again:`}
+        </p>
+        <ul className="mt-1 list-disc pl-5">
+          {fields.map((field) => (
+            <li key={field}>
+              <a
+                href={`#${FIELD_CONTROL[field]}`}
+                className="font-medium underline underline-offset-2"
+                onClick={(click) => {
+                  click.preventDefault();
+                  document.getElementById(FIELD_CONTROL[field])?.focus();
+                }}
+              >
+                {EVENT_FIELD_LABELS[field]}
+              </a>
+              : {errors[field]}
+            </li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+/** aria wiring for a control whose message is shown below it. */
+function describedBy(
+  errors: EventFieldErrors,
+  field: EventField,
+  hint?: string
+) {
+  const id = FIELD_CONTROL[field];
+  return {
+    "aria-invalid": errors[field] ? true : undefined,
+    "aria-describedby":
+      [errors[field] ? `${id}-error` : null, hint ?? null]
+        .filter(Boolean)
+        .join(" ") || undefined,
+  } as const;
+}
+
+/** One language's title and description: Arabic is typed right to left, English left to right. */
+function LanguagePanel({
+  language,
+  heading,
+  titleLabel,
+  descriptionLabel,
+  title,
+  description,
+  errors,
+  archived,
+}: {
+  language: "en" | "ar";
+  heading: string;
+  titleLabel: string;
+  descriptionLabel: string;
+  title: string;
+  description: string;
+  errors: EventFieldErrors;
+  archived: boolean;
+}) {
+  const suffix = language === "en" ? "En" : "Ar";
+  const titleField = `title${suffix}` as EventField;
+  const descriptionField = `description${suffix}` as EventField;
+  const dir = language === "ar" ? "rtl" : "ltr";
+  // The "at least one" messages belong to both languages' fields.
+  const titleAria = describedBy(
+    errors,
+    titleField,
+    errors.title ? "event-title-error" : undefined
+  );
+  const descriptionAria = describedBy(
+    errors,
+    descriptionField,
+    [
+      errors.description ? "event-description-error" : null,
+      "event-description-hint",
+    ]
+      .filter(Boolean)
+      .join(" ")
+  );
+  return (
+    <section
+      aria-labelledby={`event-content-${language}`}
+      className="flex min-w-0 flex-col gap-4 rounded-lg border p-4"
+    >
+      <h3
+        id={`event-content-${language}`}
+        lang={language}
+        dir={dir}
+        className="text-sm font-semibold"
+      >
+        {heading}
+      </h3>
+      <FormField
+        htmlFor={FIELD_CONTROL[titleField]}
+        label={titleLabel}
+        error={errors[titleField]}
+      >
+        <Input
+          id={FIELD_CONTROL[titleField]}
+          name={titleField}
+          lang={language}
+          dir={dir}
+          disabled={archived}
+          maxLength={200}
+          className="h-10"
+          defaultValue={title}
+          {...titleAria}
+          aria-invalid={errors[titleField] || errors.title ? true : undefined}
+        />
+      </FormField>
+      <div className="grid gap-1.5">
+        <Label htmlFor={FIELD_CONTROL[descriptionField]}>
+          {descriptionLabel}
+        </Label>
+        <Textarea
+          id={FIELD_CONTROL[descriptionField]}
+          name={descriptionField}
+          lang={language}
+          dir={dir}
+          disabled={archived}
+          defaultValue={description}
+          className="min-h-32"
+          maxLength={10000}
+          {...descriptionAria}
+          aria-invalid={
+            errors[descriptionField] || errors.description ? true : undefined
+          }
+        />
+        {errors[descriptionField] ? (
+          <FormMessage id={`${FIELD_CONTROL[descriptionField]}-error`}>
+            {errors[descriptionField]}
+          </FormMessage>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The event's title and description in English and Arabic (ADR 0050). Either language may be left
+ * empty, but not both titles; the website shows the other language where one is missing.
+ */
+function BilingualContent({
+  event,
+  errors,
+  archived,
+}: {
+  event?: EventValues;
+  errors: EventFieldErrors;
+  archived: boolean;
+}) {
+  // An event saved before both languages existed shows its text as English.
+  const legacy = event && event.titleEn === undefined;
+  const value = (text: string | null | undefined) => text ?? "";
+  return (
+    <fieldset className="@container flex min-w-0 flex-col gap-3">
+      <legend className="sr-only">Title and description</legend>
+      {errors.title ? (
+        <FormMessage id="event-title-error">{errors.title}</FormMessage>
+      ) : null}
+      {errors.description ? (
+        <FormMessage id="event-description-error">
+          {errors.description}
+        </FormMessage>
+      ) : null}
+      {/* Side by side only where both fit; stacked in the form's narrow column. */}
+      <div className="grid gap-4 @xl:grid-cols-2">
+        <LanguagePanel
+          language="en"
+          heading="English"
+          titleLabel="English Title"
+          descriptionLabel="English Description"
+          title={legacy ? event.title : value(event?.titleEn)}
+          description={
+            legacy ? value(event.description) : value(event?.descriptionEn)
+          }
+          errors={errors}
+          archived={archived}
+        />
+        <LanguagePanel
+          language="ar"
+          heading="العربية"
+          titleLabel="Arabic Title — عنوان الفعالية"
+          descriptionLabel="Arabic Description — وصف الفعالية"
+          title={legacy ? "" : value(event?.titleAr)}
+          description={legacy ? "" : value(event?.descriptionAr)}
+          errors={errors}
+          archived={archived}
+        />
+      </div>
+      <p id="event-description-hint" className="text-xs text-muted-foreground">
+        At least one title is required, and a published event needs a
+        description in at least one language. Where a language is left empty,
+        the website shows the other one. Paste https:// links or use [Workshop
+        details](https://example.com); paragraphs and line breaks are kept and
+        HTML is shown as text.
+      </p>
+    </fieldset>
+  );
+}
+
 export function EventForm({
   committees,
   event,
@@ -145,11 +395,50 @@ export function EventForm({
   const [hasCapacityLimit, setHasCapacityLimit] = useState(
     event ? event.capacity !== null : false
   );
+  const [dateValue, setDateValue] = useState(
+    event ? muscatDateTimeValue(event.eventDate) : ""
+  );
+  // Problems found in the browser before sending; the server's own come with its result.
+  const [clientErrors, setClientErrors] = useState<EventFieldErrors>({});
+  const [cleared, setCleared] = useState<ReadonlySet<EventField>>(new Set());
+  const serverErrors: EventFieldErrors =
+    state && "fields" in state && state.fields ? state.fields : {};
+  const errors: EventFieldErrors = Object.fromEntries(
+    Object.entries({ ...serverErrors, ...clientErrors }).filter(
+      ([field]) => !cleared.has(field as EventField)
+    )
+  );
+  const hasFieldErrors = Object.keys(errors).length > 0;
   const errorRef = useRef<HTMLDivElement>(null);
   const archived = eventStatus === "archived";
-  const past = eventStatus === "past";
+  const datePassed = isPastValue(dateValue);
+
+  function focusFirst(found: EventFieldErrors) {
+    const first = EVENT_FIELD_ORDER.find((field) => found[field]);
+    if (first) document.getElementById(FIELD_CONTROL[first])?.focus();
+  }
+
+  function clearField(name: string) {
+    if (!(EVENT_FIELD_ORDER as readonly string[]).includes(name)) return;
+    const field = name as EventField;
+    // Typing either language's title or description answers the "at least one" message too.
+    const group: EventField | null = field.startsWith("title")
+      ? "title"
+      : field.startsWith("description")
+        ? "description"
+        : null;
+    const answered = [field, ...(group ? [group] : [])].filter(
+      (f) => errors[f]
+    );
+    if (!answered.length) return;
+    setCleared((previous) => new Set([...previous, ...answered]));
+  }
 
   useEffect(() => {
+    if (state && "fields" in state && state.fields) {
+      focusFirst(state.fields);
+      return;
+    }
     if (state?.code && state.code !== "SUCCESS") errorRef.current?.focus();
     if (state?.code === "SUCCESS") {
       toast.success("Event changes saved", {
@@ -169,6 +458,10 @@ export function EventForm({
       id="event-form"
       ref={formRef}
       action={action}
+      onChange={(change) => {
+        const target = change.target as unknown as { name?: unknown };
+        if (typeof target.name === "string") clearField(target.name);
+      }}
       onSubmit={(submit) => {
         // A new date or location of an event with participants is confirmed first (ADR 0042).
         if (notifyRef.current && !confirmedSubmit.current)
@@ -177,13 +470,31 @@ export function EventForm({
           confirmedSubmit.current = false;
           return;
         }
-        if (
-          !event ||
-          participants === 0 ||
-          (eventStatus !== "published" && eventStatus !== "full")
-        )
-          return;
         const data = new FormData(submit.currentTarget);
+        // Every field is checked before anything is sent (ADR 0049); the server checks again.
+        const found = validateEventDetails({
+          titleEn: String(data.get("titleEn") ?? ""),
+          titleAr: String(data.get("titleAr") ?? ""),
+          descriptionEn: String(data.get("descriptionEn") ?? ""),
+          descriptionAr: String(data.get("descriptionAr") ?? ""),
+          eventDate: String(data.get("eventDate") ?? ""),
+          location: String(data.get("location") ?? ""),
+          capacity: data.has("capacity")
+            ? String(data.get("capacity") ?? "")
+            : null,
+          needsDescription: Boolean(event && event.status !== "draft"),
+          confirmed: event?.confirmedCount ?? 0,
+        });
+        if (!event && !committeeId)
+          found.committeeId = EVENT_FIELD_MESSAGES.committeeRequired;
+        setCleared(new Set());
+        setClientErrors(found);
+        if (Object.keys(found).length) {
+          submit.preventDefault();
+          focusFirst(found);
+          return;
+        }
+        if (!event || participants === 0 || event.status === "draft") return;
         const local = String(data.get("eventDate") ?? "");
         const newDate = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)
           ? `${local}:00+04:00`
@@ -228,10 +539,23 @@ export function EventForm({
       <div className="flex min-w-0 flex-col gap-6">
         <div ref={errorRef} tabIndex={-1} className="outline-none">
           <AnimatePresence>
-            {state?.code === "CONFLICT" ? (
-              <ConflictAlert onReload={() => window.location.reload()} />
-            ) : state?.code && state.code !== "SUCCESS" ? (
+            {hasFieldErrors ? (
               <motion.div
+                key="fields"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: DURATION.normal, ease: EASE_OUT }}
+              >
+                <FieldErrorSummary errors={errors} />
+              </motion.div>
+            ) : state?.code === "CONFLICT" ? (
+              <ConflictAlert onReload={() => window.location.reload()} />
+            ) : state?.code &&
+              state.code !== "SUCCESS" &&
+              !("fields" in state && state.fields) ? (
+              <motion.div
+                key="error"
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
@@ -282,8 +606,18 @@ export function EventForm({
             {!event ? (
               <div className="grid gap-1.5">
                 <Label htmlFor="event-committee">Committee</Label>
-                <Select value={committeeId} onValueChange={setCommitteeId}>
-                  <SelectTrigger id="event-committee" className="h-10 w-full">
+                <Select
+                  value={committeeId}
+                  onValueChange={(value) => {
+                    setCommitteeId(value);
+                    clearField("committeeId");
+                  }}
+                >
+                  <SelectTrigger
+                    id="event-committee"
+                    className="h-10 w-full"
+                    {...describedBy(errors, "committeeId")}
+                  >
                     <SelectValue placeholder="Choose a committee" />
                   </SelectTrigger>
                   <SelectContent>
@@ -294,54 +628,35 @@ export function EventForm({
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">
-                  Only committees where you are an active manager are shown.
-                </p>
+                {errors.committeeId ? (
+                  <FormMessage id="event-committee-error">
+                    {errors.committeeId}
+                  </FormMessage>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Only committees where you are an active manager are shown.
+                  </p>
+                )}
               </div>
             ) : null}
-            <FormField htmlFor="event-title" label="Title" required>
-              <Input
-                id="event-title"
-                name="title"
-                disabled={archived}
-                required
-                maxLength={200}
-                className="h-10"
-                defaultValue={event?.title}
-              />
-            </FormField>
-            <div className="grid gap-1.5">
-              <Label htmlFor="event-description">
-                Description
-                <span className="font-normal text-muted-foreground">
-                  Required before publication
-                </span>
-              </Label>
-              <Textarea
-                id="event-description"
-                name="description"
-                disabled={archived}
-                defaultValue={event?.description ?? ""}
-                className="min-h-32"
-                maxLength={10000}
-                dir="auto"
-              />
-              <p className="text-xs text-muted-foreground">
-                Paste https:// links or use [Workshop
-                details](https://example.com). Paragraphs and line breaks are
-                preserved; HTML is displayed as text.
-              </p>
-            </div>
+            <BilingualContent
+              event={event}
+              errors={errors}
+              archived={archived}
+            />
             <CoverInput
               eventId={event?.id}
               hasCover={Boolean(event?.coverImageKey)}
               disabled={archived}
             />
+            {errors.cover ? (
+              <FormMessage id="event-cover-error">{errors.cover}</FormMessage>
+            ) : null}
           </EventFormSection>
 
           <EventFormSection
             title="Schedule"
-            description="Choose when attendees should arrive."
+            description="When the event starts. Past, present and future dates are all accepted."
           >
             <div className="grid gap-1.5">
               <Label htmlFor="event-date">
@@ -355,30 +670,51 @@ export function EventForm({
                 name="eventDate"
                 type="datetime-local"
                 disabled={archived}
-                readOnly={past}
                 required
-                defaultValue={event ? muscatDateTimeValue(event.eventDate) : ""}
+                min={EVENT_DATE_RANGE.min}
+                max={EVENT_DATE_RANGE.max}
+                defaultValue={dateValue}
+                onChange={(input) => setDateValue(input.target.value)}
                 className="h-10 w-full sm:w-72"
+                {...describedBy(errors, "eventDate", "event-date-hint")}
               />
-              {eventStatus === "archived" ? (
-                <p className="text-xs text-muted-foreground">
-                  Archived events are read-only. Restore the event from the
-                  Lifecycle tab before editing its details.
-                </p>
-              ) : eventStatus === "published" || eventStatus === "full" ? (
-                <p className="text-xs text-muted-foreground">
-                  {participants > 0
-                    ? `Moving the date or the location keeps every registration and attendance record. When you save, you choose whether to email the ${participants} confirmed and waitlisted participant${participants === 1 ? "" : "s"}, and see who would receive it first. `
-                    : ""}
-                  Capacity cannot be reduced below confirmed registrations.
-                </p>
-              ) : eventStatus === "past" ? (
-                <p className="text-xs text-muted-foreground">
-                  This event has started. Its date and capacity are locked;
-                  update descriptive details only when the lifecycle rules allow
-                  it.
-                </p>
+              {errors.eventDate ? (
+                <FormMessage id="event-date-error">
+                  {errors.eventDate}
+                </FormMessage>
               ) : null}
+              <div id="event-date-hint" className="flex flex-col gap-2">
+                {archived ? (
+                  <p className="text-xs text-muted-foreground">
+                    Archived events are read-only. Restore the event from the
+                    Lifecycle tab before editing its details.
+                  </p>
+                ) : datePassed ? (
+                  <Alert>
+                    <History aria-hidden="true" />
+                    <AlertTitle>This date has passed</AlertTitle>
+                    <AlertDescription>
+                      The event is recorded as one that already took place:
+                      public registration stays closed.{" "}
+                      {event?.status === "draft" || !event
+                        ? "Once you publish it, it appears under Past Events on the website."
+                        : "It is listed under Past Events on the website."}{" "}
+                      You can add participants, record attendance and issue
+                      certificates from its Registrations and Attendance pages.
+                      {participants > 0
+                        ? ` Its ${participants} registration${participants === 1 ? "" : "s"}, attendance and certificates are kept.`
+                        : ""}
+                    </AlertDescription>
+                  </Alert>
+                ) : event && event.status !== "draft" ? (
+                  <p className="text-xs text-muted-foreground">
+                    {participants > 0
+                      ? `Moving the date or the location keeps every registration and attendance record. When you save, you choose whether to email the ${participants} confirmed and waitlisted participant${participants === 1 ? "" : "s"}, and see who would receive it first. `
+                      : ""}
+                    Capacity cannot be reduced below confirmed registrations.
+                  </p>
+                ) : null}
+              </div>
             </div>
           </EventFormSection>
 
@@ -386,7 +722,11 @@ export function EventForm({
             title="Location"
             description="Where the event takes place."
           >
-            <FormField htmlFor="event-location" label="Location">
+            <FormField
+              htmlFor="event-location"
+              label="Location"
+              error={errors.location}
+            >
               <Input
                 id="event-location"
                 name="location"
@@ -394,6 +734,7 @@ export function EventForm({
                 defaultValue={event?.location ?? ""}
                 className="h-10"
                 placeholder="e.g. Block 6, Lecture Hall 3"
+                {...describedBy(errors, "location")}
               />
             </FormField>
           </EventFormSection>
@@ -412,14 +753,21 @@ export function EventForm({
                 defaultValue={event?.phoneRequired ? "required" : "optional"}
                 disabled={archived}
                 className="h-10 rounded-md border bg-background px-3 text-sm"
+                {...describedBy(errors, "phoneRequired")}
               >
                 <option value="optional">Optional</option>
                 <option value="required">Required</option>
               </select>
-              <p className="text-xs text-muted-foreground">
-                Members reuse their private profile phone. Missing required
-                numbers are saved before registration.
-              </p>
+              {errors.phoneRequired ? (
+                <FormMessage id="event-phone-required-error">
+                  {errors.phoneRequired}
+                </FormMessage>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Members reuse their private profile phone. Missing required
+                  numbers are saved before registration.
+                </p>
+              )}
             </div>
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -430,9 +778,12 @@ export function EventForm({
               </div>
               <Switch
                 checked={hasCapacityLimit}
-                onCheckedChange={setHasCapacityLimit}
+                onCheckedChange={(on) => {
+                  setHasCapacityLimit(on);
+                  clearField("capacity");
+                }}
                 aria-label="Limit capacity"
-                disabled={archived || past}
+                disabled={archived}
               />
             </div>
             {hasCapacityLimit ? (
@@ -443,12 +794,27 @@ export function EventForm({
                   name="capacity"
                   type="number"
                   disabled={archived}
-                  readOnly={past}
-                  min="1"
+                  min={Math.max(1, event?.confirmedCount ?? 0)}
+                  step={1}
                   required
                   defaultValue={event?.capacity ?? ""}
                   className="h-10 w-full sm:w-40"
+                  {...describedBy(errors, "capacity", "event-capacity-hint")}
                 />
+                {errors.capacity ? (
+                  <FormMessage id="event-capacity-error">
+                    {errors.capacity}
+                  </FormMessage>
+                ) : null}
+                {event && event.confirmedCount > 0 ? (
+                  <p
+                    id="event-capacity-hint"
+                    className="text-xs text-muted-foreground"
+                  >
+                    At least {event.confirmedCount}: the confirmed registrations
+                    keep their seats.
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </EventFormSection>
@@ -464,7 +830,7 @@ export function EventForm({
           <p className="text-sm text-muted-foreground">
             {event
               ? "Save the details before changing publication or review state. Lifecycle actions use the current saved revision."
-              : "New events begin as private committee drafts. You can request second-manager review after creating the draft."}
+              : "New events begin as private committee drafts, whatever their date. You can request second-manager review after creating the draft."}
           </p>
           {event ? (
             <dl className="flex flex-col gap-2 border-t pt-4 text-sm">

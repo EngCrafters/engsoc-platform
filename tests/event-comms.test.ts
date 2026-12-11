@@ -192,6 +192,35 @@ describe("event email values", () => {
       /\/events\/11111111-1111-4111-8111-111111111111$/
     );
   });
+
+  it("names the event in each part's language, falling back to the other (ADR 0050)", () => {
+    const delivery = (context: Record<string, unknown>) =>
+      campaignValues({
+        email: "guest@example.test",
+        name: "Guest Attendee",
+        language: "both",
+        subjectEn: null,
+        subjectAr: null,
+        bodyEn: null,
+        bodyAr: null,
+        context,
+      });
+    const both = delivery({
+      eventName: "Robotics Night",
+      eventNameEn: "Robotics Night",
+      eventNameAr: "ليلة الروبوتات",
+    });
+    expect(both.en.eventName).toBe("Robotics Night");
+    expect(both.ar.eventName).toBe("ليلة الروبوتات");
+    const arabicOnly = delivery({
+      eventName: "ورشة",
+      eventNameEn: null,
+      eventNameAr: "ورشة",
+    });
+    expect(arabicOnly.en.eventName).toBe("ورشة");
+    // A delivery claimed before 0061 has the display name only.
+    expect(delivery({ eventName: "Workshop" }).ar.eventName).toBe("Workshop");
+  });
 });
 
 describe("dispatching event emails", () => {

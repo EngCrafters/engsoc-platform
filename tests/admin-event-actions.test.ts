@@ -45,8 +45,10 @@ const manager = {
 function createForm() {
   const form = new FormData();
   form.set("committeeId", manager.committees[0].id);
-  form.set("title", "Engineering workshop");
-  form.set("description", "A practical session.");
+  form.set("titleEn", "Engineering workshop");
+  form.set("titleAr", "");
+  form.set("descriptionEn", "A practical session.");
+  form.set("descriptionAr", "");
   form.set("eventDate", "2027-02-14T09:30");
   form.set("location", "Innovation Lab");
   form.set("capacity", "24");
@@ -179,8 +181,12 @@ describe("admin event actions", () => {
     expect(state.writeAdminEvent).toHaveBeenCalledWith("create_event", [
       manager.userId,
       manager.committees[0].id,
-      "Engineering workshop",
-      "A practical session.",
+      {
+        titleEn: "Engineering workshop",
+        titleAr: null,
+        descriptionEn: "A practical session.",
+        descriptionAr: null,
+      },
       "2027-02-14T09:30:00+04:00",
       "Innovation Lab",
       24,
@@ -191,7 +197,7 @@ describe("admin event actions", () => {
 
   it("rejects duplicate event form keys before a routine is called", async () => {
     const form = createForm();
-    form.append("title", "Forged title");
+    form.append("titleEn", "Forged title");
     await expect(saveEventAction(form)).resolves.toEqual({
       code: "VALIDATION_ERROR",
     });
@@ -291,5 +297,118 @@ describe("admin event actions", () => {
       "33333333-3333-4333-8333-333333333333",
       2
     );
+  });
+});
+
+// ADR 0049 and 0050: past dates, both languages, and refusals that name the field to correct.
+describe("admin event actions: past dates, languages and field messages", () => {
+  const EVENT = "33333333-3333-4333-8333-333333333333";
+  beforeEach(() => {
+    state.manager.mockReset().mockResolvedValue(manager);
+    state.writeAdminEvent.mockReset().mockResolvedValue({
+      code: "SUCCESS",
+      eventId: EVENT,
+      revision: 2,
+    });
+    state.redirect.mockReset().mockImplementation(() => {
+      throw new Error("redirect");
+    });
+    state.revalidatePath.mockReset();
+    state.getAdminEvent.mockReset().mockResolvedValue({
+      id: EVENT,
+      status: "published",
+      eventDate: "2026-09-28T14:00:00.000Z",
+      location: "Innovation Lab",
+      coverImageKey: null,
+      phoneRequired: false,
+      confirmedCount: 5,
+    });
+    state.sendCommAction.mockReset();
+  });
+
+  it("creates an event dated in the past", async () => {
+    const form = createForm();
+    form.set("eventDate", "2026-09-28T18:00");
+    await expect(saveEventAction(form)).rejects.toThrow("redirect");
+    expect(state.writeAdminEvent.mock.calls[0][1][3]).toBe(
+      "2026-09-28T18:00:00+04:00"
+    );
+  });
+
+  it("creates an Arabic-only event", async () => {
+    const form = createForm();
+    form.set("titleEn", "");
+    form.set("descriptionEn", "");
+    form.set("titleAr", "ورشة الروبوتات");
+    form.set("descriptionAr", "وصف الورشة");
+    await expect(saveEventAction(form)).rejects.toThrow("redirect");
+    expect(state.writeAdminEvent.mock.calls[0][1][2]).toEqual({
+      titleEn: null,
+      titleAr: "ورشة الروبوتات",
+      descriptionEn: null,
+      descriptionAr: "وصف الورشة",
+    });
+  });
+
+  it("names each field to correct before anything is saved", async () => {
+    const form = createForm();
+    form.set("titleEn", "");
+    form.set("eventDate", "0026-09-28T18:00");
+    form.set("capacity", "");
+    const result = await saveEventAction(form);
+    expect(result.code).toBe("VALIDATION_ERROR");
+    expect(Object.keys(result.fields ?? {}).sort()).toEqual([
+      "capacity",
+      "eventDate",
+      "title",
+    ]);
+    expect(state.writeAdminEvent).not.toHaveBeenCalled();
+  });
+
+  it("keeps a published event's capacity at or above its confirmed registrations", async () => {
+    const form = createForm();
+    form.delete("committeeId");
+    form.set("eventId", EVENT);
+    form.set("revision", "3");
+    form.set("capacity", "3");
+    const result = await saveEventAction(form);
+    expect(result.fields?.capacity).toMatch(/5 confirmed registrations/);
+    expect(state.writeAdminEvent).not.toHaveBeenCalled();
+  });
+
+  it("moves a past event's date and capacity", async () => {
+    const form = createForm();
+    form.delete("committeeId");
+    form.set("eventId", EVENT);
+    form.set("revision", "3");
+    form.set("eventDate", "2026-10-02T18:00");
+    form.set("capacity", "40");
+    const result = await saveEventAction(form);
+    expect(result.code).toBe("SUCCESS");
+    expect(state.writeAdminEvent).toHaveBeenCalledWith(
+      "edit_event",
+      expect.arrayContaining([EVENT, 3, "2026-10-02T18:00:00+04:00", 40])
+    );
+  });
+
+  it("shows the database's own field refusal under that field", async () => {
+    state.writeAdminEvent.mockResolvedValueOnce({
+      code: "VALIDATION_ERROR",
+      field: "eventDate",
+      reason: "out_of_range",
+    });
+    const result = await saveEventAction(createForm());
+    expect(result).toEqual({
+      code: "VALIDATION_ERROR",
+      fields: { eventDate: expect.stringMatching(/1 January 1980/) },
+    });
+  });
+
+  it("refuses a form without the language fields as a whole", async () => {
+    const form = createForm();
+    form.delete("titleAr");
+    await expect(saveEventAction(form)).resolves.toEqual({
+      code: "VALIDATION_ERROR",
+    });
   });
 });

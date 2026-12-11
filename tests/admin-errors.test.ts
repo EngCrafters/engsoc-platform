@@ -2,10 +2,17 @@ import { describe, expect, it } from "vitest";
 import { adminErrorMessage } from "@/lib/admin-errors";
 
 describe("manager error contract", () => {
-  it("explains published-event edit restrictions", () => {
+  it("explains lifecycle restrictions without the retired date rules (ADR 0049)", () => {
     const message = adminErrorMessage("INVALID_TRANSITION");
-    expect(message).toMatch(/registrations.*move date/i);
-    expect(message).toMatch(/past events.*date or capacity/i);
+    expect(message).toMatch(/Archived events must be restored first/);
+    expect(message).toMatch(/started cannot be reopened or held full/);
+    expect(message).not.toMatch(/move date|date or capacity/i);
+  });
+
+  it("points validation refusals to each field instead of a generic rule", () => {
+    const message = adminErrorMessage("VALIDATION_ERROR");
+    expect(message).toMatch(/each field/);
+    expect(message).not.toMatch(/future date/i);
   });
 
   it("explains capacity changes without exposing database details", () => {

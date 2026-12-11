@@ -16,6 +16,7 @@ shell for one run; never commit it or write it to a file in the repository.
 | `flight-0056-0057.mjs` | Pre-flight and post-flight checks for 0056 and 0057; counts only                                                      | Nothing (read-only transaction)       |
 | `flight-0058.mjs`      | Pre-flight and post-flight checks for 0058; counts only                                                               | Nothing (read-only transaction)       |
 | `flight-0059.mjs`      | Pre-flight and post-flight checks for 0059; counts only                                                               | Nothing (read-only transaction)       |
+| `flight-0060-0061.mjs` | Checks before 0060, between the two and after 0061; counts and checksums only                                         | Nothing (read-only transaction)       |
 | `apply-migration.mjs`  | One journaled migration in one transaction with its history row, checking the schema version before and after         | The target database, when not refused |
 
 Environments:
@@ -104,7 +105,7 @@ website. No down migration: the way back is the backup.
 ## 0059 (permanent certificate deletion, ADR 0048)
 
 One transaction, after 0058, changing no rows except the permission and its level rows. **Applied
-to staging on 2026-12-11** with these scripts (staging is at schema 59); production is not. With the owner's approval of 0059:
+to staging on 2026-12-11** with these scripts (staging was then at schema 59); production is not. With the owner's approval of 0059:
 
 ```sh
 node scripts/rollout/backup.mjs --environment staging --expect-version 58 --out <a new, empty directory outside the repository>
@@ -115,3 +116,26 @@ node scripts/rollout/flight-0059.mjs --environment staging --stage post | tee <o
 
 The counts must be equal. The running Core keeps working on 0059; deploy this release of Core after
 it (its schema check requires 59).
+
+## 0060 and 0061 (events with past dates, ADR 0049; bilingual event content, ADR 0050)
+
+Two transactions, in order (0061 requires 0060). 0060 changes no rows (routines, an audit action and
+a new routine). 0061 adds four nullable columns to `public.events` and fills them from each event's
+existing title and description, without changing either or any revision; on a large table it holds
+a brief exclusive lock on `events` while it adds the constraints. **Applied to staging on 2026-12-11** with these scripts (staging is at schema 61); production is not.
+Rehearsed locally on 2026-12-11 (schema 59 with synthetic and Arabic events: every check passed and
+the unchanged counts and display-text checksum were equal at each stage). With the owner's approval:
+
+```sh
+node scripts/rollout/backup.mjs --environment staging --expect-version 59 --out <a new, empty directory outside the repository>
+node scripts/rollout/flight-0060-0061.mjs --environment staging --stage pre | tee <outside>/pre-0060.txt
+node scripts/rollout/apply-migration.mjs --environment staging --migration 0060_past_events --from 59 --to 60 --i-am-authorized
+node scripts/rollout/flight-0060-0061.mjs --environment staging --stage mid | tee <outside>/mid-0060.txt
+node scripts/rollout/apply-migration.mjs --environment staging --migration 0061_bilingual_event_content --from 60 --to 61 --i-am-authorized
+node scripts/rollout/flight-0060-0061.mjs --environment staging --stage post | tee <outside>/post-0061.txt
+```
+
+The "unchanged" INFO lines must be equal. The running Core keeps working on both (it saves through
+`save_event_details`, kept as a wrapper); deploy this release of Core after them (its schema check
+requires 61), then the website (or the website first: it accepts a Core without the language
+fields). No down migration: the way back is the backup.

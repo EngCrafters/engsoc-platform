@@ -236,7 +236,8 @@ allowed one, and refuse any other.
   - Past: date descending.
   - `meta.nextCursor` is a base64url JSON `{v:1, period, date, id}`, or `null`.
 - **Visibility:** status `published` or `full`, not archived. Upcoming means `event_date` after
-  now.
+  now. An event may be dated in the past when it is created (ADR 0049); once published it is
+  listed under `past` with `availability: closed`.
 - **Response 200:**
 
 ```json
@@ -246,6 +247,10 @@ allowed one, and refuse any other.
       "id": "8d0f6f1e-3c6b-4a59-9d2a-5f6e7a8b9c0d",
       "title": "Introduction to CAD",
       "description": "A hands-on workshop.",
+      "titleEn": "Introduction to CAD",
+      "titleAr": "مقدمة في التصميم بالحاسوب",
+      "descriptionEn": "A hands-on workshop.",
+      "descriptionAr": null,
       "eventDate": "2026-11-05T14:00:00.000Z",
       "location": "Engineering Building, Room 101",
       "committeeName": "Media Committee",
@@ -267,6 +272,11 @@ allowed one, and refuse any other.
 
 `coverImageUrl` is relative to Core's origin. The DTO field list is explicit in
 [`lib/api/dto.ts`](../../lib/api/dto.ts).
+
+`titleEn`, `titleAr`, `descriptionEn` and `descriptionAr` (ADR 0050, migration 0061) are each
+language's text, `null` where the event has none; at least one title exists. `title` and
+`description` keep their meaning, the display text: the English version when there is one,
+otherwise the Arabic. A client shows its visitor's language and falls back to the other.
 
 - **Errors:** 401, 403, 503.
 - **Cache:** `public, s-maxage=30, stale-while-revalidate=120`.
@@ -785,7 +795,8 @@ default-src 'none'`.
 ### `GET /v1/me/events`
 
 Own registrations for published, non-archived events, newest event first, at most 100:
-`{"data":{"code":"SUCCESS","registrations":[{eventId,title,eventDate,location,status,attended,checkedInAt,method,registeredAt}]}}`.
+`{"data":{"code":"SUCCESS","registrations":[{eventId,title,titleEn,titleAr,eventDate,location,status,attended,checkedInAt,method,registeredAt}]}}`.
+`titleEn` and `titleAr` (ADR 0050) are `null` where the event has no title in that language.
 
 **Side effect:** guest registrations made with the member's confirmed email are linked to the
 member first (`registration.member_linked`). Source:

@@ -493,6 +493,8 @@ contract: archived events must be restored first; a published event with
 registration history cannot move date; past events cannot change date or
 capacity; capacity cannot be lower than confirmed registrations; and stale
 revisions require a refresh. Successful saves now provide explicit feedback.
+_(ADR 0049, 2026-12-11: dates may be past or future and move either way; each
+refusal is shown under its field. The capacity and revision rules stay.)_
 
 Authoritative count sources are the manager-scoped database routines: the event
 list and event detail use their respective fixed count projections, while the

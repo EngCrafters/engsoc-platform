@@ -185,16 +185,46 @@ export function coverImageUrl(
 }
 
 /** Creates or edits an event. `notices`: participants told of a new date (ADR 0035). */
-export function saveEventDetails(values: (string | number | boolean | null)[]) {
+/** An event's English and Arabic title and description (ADR 0050); null where a language has none. */
+export type EventContent = {
+  titleEn: string | null;
+  titleAr: string | null;
+  descriptionEn: string | null;
+  descriptionAr: string | null;
+};
+
+/**
+ * The dashboard's save (migration 0061): actor, event (or null), committee (or null), revision (or
+ * null), the content in both languages, date, location, capacity, cover key and phone requirement.
+ */
+export function saveEvent(
+  values: [
+    actor: string,
+    event: string | null,
+    committee: string | null,
+    revision: number | null,
+    content: EventContent,
+    date: string,
+    location: string,
+    capacity: number | null,
+    cover: string | null,
+    phoneRequired: boolean,
+  ]
+) {
+  const [actor, event, committee, revision, content, date, location] = values;
+  const [, , , , , , , capacity, cover, phoneRequired] = values;
   return result<{
     code: string;
     eventId?: string;
     revision?: number;
     notices?: number;
-  }>(sql`SELECT private.save_event_details(
-    ${values[0]}::uuid,${values[1]}::uuid,${values[2]}::uuid,${values[3]}::integer,
-    ${values[4]}::text,${values[5]}::text,${values[6]}::timestamptz,${values[7]}::text,
-    ${values[8]}::integer,${values[9]}::text,${values[10]}::boolean) AS result`);
+    field?: string;
+    reason?: string;
+    confirmed?: number;
+  }>(sql`SELECT private.save_event(
+    ${actor}::uuid,${event}::uuid,${committee}::uuid,${revision}::integer,
+    ${JSON.stringify(content)}::jsonb,${date}::timestamptz,${location}::text,
+    ${capacity}::integer,${cover}::text,${phoneRequired}::boolean) AS result`);
 }
 
 export function memberProfile(actor: string) {

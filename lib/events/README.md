@@ -27,6 +27,10 @@ through `Date` would repeat upcoming rows or skip past rows within the same
 millisecond. The precise boundary stays in hidden query rows and never adds a
 public event or HTTP DTO field; each page still uses one canonical routine call.
 
+Each event carries `titleEn`, `titleAr`, `descriptionEn` and `descriptionAr` (ADR 0050, from
+`private.public_event_options`), null where a language has none; `title` and `description` stay
+the display text (English, otherwise Arabic).
+
 Import from `./index.ts` only. `./db.ts` (queries), `./types.ts` (shapes) and
 `./format.ts` (Asia/Muscat date formatting, D01) are implementation details
 and shouldn't be imported directly from outside `lib/events/`.

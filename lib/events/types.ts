@@ -19,6 +19,14 @@ export type PublicEvent = {
   availability: PublicEventAvailability;
   coverImageUrl?: string | null;
   phoneRequired?: boolean;
+  /**
+   * ADR 0050: each language, null where the event has none. `title` and `description` stay the
+   * display text (English when there is English, otherwise Arabic).
+   */
+  titleEn?: string | null;
+  titleAr?: string | null;
+  descriptionEn?: string | null;
+  descriptionAr?: string | null;
 };
 
 export type PublicEventPage = {
