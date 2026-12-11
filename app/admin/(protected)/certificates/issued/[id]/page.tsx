@@ -147,7 +147,9 @@ export default async function CertificatePage({
           <CertificateActions
             id={c.id}
             status={c.status}
+            number={c.number}
             canRevoke={data.canRevoke}
+            canDelete={data.canDelete === true}
             canRetry={canIssue}
             hasEmail={Boolean(c.recipientEmail)}
             emailFailed={c.status === "issued" && c.emailStatus === "failed"}

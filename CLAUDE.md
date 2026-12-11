@@ -198,6 +198,15 @@ Every member, event, and project is a permanent record. Full explanation:
   forms. Implemented and tested locally; 0058 applied to staging on 2026-12-10
   with the owner's authorization; Core and the website are not deployed;
   production needs the owner's approval.
+- **Permanent certificate deletion** (owner request, 2026-12-11): ADR 0048,
+  migration 0059 (after 0058). Issued certificates can be deleted for good
+  (one, a selection or what the list's filters select), separately from
+  revocation, under a new `certificates.delete` permission given to the
+  levels that already delete events; the record, its links and verification
+  go, the audit stays. An event can be deleted once its certificates are gone.
+  Implemented and tested locally; 0059 applied to staging on 2026-12-11 with
+  the owner's authorization; Core is not deployed; production needs the
+  owner's approval.
 
 ## Current build decision: event registration without member accounts
 

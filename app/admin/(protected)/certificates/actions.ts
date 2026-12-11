@@ -600,6 +600,79 @@ export async function formRuleAction(
 // ---------------------------------------------------------------------------------------------
 // Issued certificates
 // ---------------------------------------------------------------------------------------------
+const DELETE_STATUSES = ["all", "processing", "issued", "failed", "revoked"];
+const DELETE_KINDS = [
+  "all",
+  "event",
+  "project",
+  "individual",
+  "bulk",
+  "automatic",
+  "form",
+];
+
+/**
+ * Deletes certificates for good (ADR 0048): chosen ones, or what the issued list's filters select
+ * with the number the organizer confirmed. The database checks certificates.delete for each one and
+ * reports those it could not delete; the rest are deleted together.
+ */
+export async function deleteCertificatesAction(
+  target:
+    | { ids: string[] }
+    | {
+        filter: {
+          status: string;
+          kind: string;
+          search: string;
+          batch: string | null;
+          event: string | null;
+        };
+        expected: number;
+      }
+) {
+  const actor = await manager();
+  if (!actor || !canAny(actor, "certificates.delete")) return fail("FORBIDDEN");
+  const valid =
+    target &&
+    typeof target === "object" &&
+    ("ids" in target
+      ? Array.isArray(target.ids) &&
+        target.ids.length >= 1 &&
+        target.ids.length <= 1000 &&
+        target.ids.every((id) => typeof id === "string" && isUuid(id))
+      : "filter" in target &&
+        target.filter &&
+        typeof target.filter === "object" &&
+        DELETE_STATUSES.includes(target.filter.status) &&
+        DELETE_KINDS.includes(target.filter.kind) &&
+        text(target.filter.search, 120) !== null &&
+        (target.filter.batch === null || isUuid(target.filter.batch)) &&
+        (target.filter.event === null || isUuid(target.filter.event)) &&
+        Number.isInteger(target.expected) &&
+        target.expected >= 1 &&
+        target.expected <= 1000);
+  if (!valid) return fail("VALIDATION_ERROR");
+  return guarded("certificate_delete_failed", async () => {
+    const result = await db.remove(
+      actor.userId,
+      "ids" in target
+        ? { ids: target.ids }
+        : {
+            filter: {
+              status: target.filter.status,
+              kind: target.filter.kind,
+              search: target.filter.search,
+              batch: target.filter.batch,
+              event: target.filter.event,
+            },
+            expected: target.expected,
+          }
+    );
+    if (result.code === "SUCCESS") revalidatePath("/admin/certificates/issued");
+    return result;
+  });
+}
+
 export async function revokeAction(id: string, reason: string) {
   const actor = await manager();
   if (!actor || !isUuid(id) || !text(reason, 300)?.trim())

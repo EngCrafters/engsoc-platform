@@ -12,12 +12,16 @@ import {
   revokeAction,
 } from "../../actions";
 import { certificateErrorMessage } from "@/lib/certificates/labels";
+import { DeleteCertificatesDialog, outcomeText } from "../delete-dialog";
+import { toast } from "sonner";
 
-/** Download, revoke, reissue, retry and resend for one certificate (ADR 0033). */
+/** Download, revoke, reissue, retry, resend and delete for one certificate (ADRs 0033, 0048). */
 export function CertificateActions({
   id,
+  number,
   status,
   canRevoke,
+  canDelete = false,
   canRetry,
   hasEmail,
   emailFailed = false,
@@ -28,8 +32,11 @@ export function CertificateActions({
   emailFailed?: boolean;
   canRetryEmail?: boolean;
   id: string;
+  number: string;
   status: string;
   canRevoke: boolean;
+  /** certificates.delete in the certificate's scope (ADR 0048). */
+  canDelete?: boolean;
   canRetry: boolean;
   hasEmail: boolean;
   replaced: boolean;
@@ -39,6 +46,7 @@ export function CertificateActions({
   const [reason, setReason] = useState("");
   const [latest, setLatest] = useState(true);
   const [pending, setPending] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<{
     error: boolean;
     text: string;
@@ -186,6 +194,36 @@ export function CertificateActions({
         >
           {message.text}
         </p>
+      )}
+      {canDelete && (
+        <div className="grid gap-2 border-t pt-3">
+          <p className="text-xs text-muted-foreground">
+            Deleting removes the certificate for good: from the member&apos;s
+            profile, its download links and public verification. Revoking keeps
+            it on record as revoked.
+          </p>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={pending}
+            onClick={() => setDeleting(true)}
+          >
+            Delete permanently
+          </Button>
+          <DeleteCertificatesDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            target={{ ids: [id] }}
+            count={1}
+            number={number}
+            onDeleted={(outcome) => {
+              if (outcome.deleted) toast.success(outcomeText(outcome));
+              else toast.warning(outcomeText(outcome));
+              router.push("/admin/certificates/issued");
+              router.refresh();
+            }}
+          />
+        </div>
       )}
     </section>
   );

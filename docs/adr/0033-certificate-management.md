@@ -133,7 +133,8 @@ account cannot do, and every routine checks again.
 
 **Erasure and deletion.** `purge_member_data` revokes and anonymizes the person's certificates and
 deletes their download links. An event or project with certificates cannot be deleted
-(`CERTIFICATES_EXIST`); archive it instead.
+(`CERTIFICATES_EXIST`); archive it instead. ([ADR 0048](0048-certificate-deletion.md): certificates
+can be deleted permanently, and an event once its certificates are gone.)
 
 ## Consequences
 

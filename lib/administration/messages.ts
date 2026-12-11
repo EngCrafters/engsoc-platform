@@ -39,7 +39,7 @@ export const BLOCKER_MESSAGES: Record<string, string> = {
   EVENT_HAS_REGISTRATIONS:
     "This draft has registrations. Archive it before deleting it.",
   CERTIFICATES_EXIST:
-    "Certificates were issued for this event. Certificates are permanent records, so the event is kept.",
+    "Certificates were issued for this event. Delete them permanently first (Certificates → Issued, filtered to this event), then delete the event.",
   PROJECT_PUBLISHED:
     "The project is public. Unpublish it first, then delete it.",
   MEMBER_HAS_PROJECTS:

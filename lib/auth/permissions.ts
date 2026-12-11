@@ -94,6 +94,8 @@ export const PERMISSION_KEYS = [
   "attendance.scan",
   "attendance.record",
   "attendance.export",
+  // ADR 0048: deleting issued certificates for good (revocation stays separate).
+  "certificates.delete",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -422,6 +424,10 @@ export const PERMISSION_INFO: Record<
     label: "Record attendance by hand",
   },
   "attendance.export": { area: "attendance", label: "Export attendance" },
+  "certificates.delete": {
+    area: "certificates",
+    label: "Delete certificates permanently",
+  },
 };
 
 /** What the account page shows: plain data, safe to pass to client components. */

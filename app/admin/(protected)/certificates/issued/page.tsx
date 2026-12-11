@@ -1,26 +1,17 @@
 import Link from "next/link";
 import { getManagerContext } from "@/lib/auth/manager";
-import { canAny } from "@/lib/auth/permissions";
+import { can, canAny } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/admin-events/types";
 import { AdminPageHeader } from "@/components/admin/page-header";
-import {
-  emailLabel,
-  KIND_LABELS,
-  STATUS_LABELS,
-  STATUS_TONE,
-} from "@/lib/certificates/labels";
+import { KIND_LABELS, STATUS_LABELS } from "@/lib/certificates/labels";
 import { list, type CertificateRow } from "@/lib/certificates/server";
+import { IssuedTable } from "./issued-table";
 import { RetryFailedEmails } from "./retry-emails";
 
-const format = (iso: string | null) =>
-  iso
-    ? new Intl.DateTimeFormat("en-GB", {
-        dateStyle: "medium",
-        timeZone: "Asia/Muscat",
-      }).format(new Date(iso))
-    : "—";
-
-/** Issued certificates: search, filter, open (ADR 0033). */
+/**
+ * Issued certificates: search, filter, open (ADR 0033); one event's with `?event=`; permanent
+ * deletion for holders of certificates.delete (ADR 0048).
+ */
 export default async function IssuedPage({
   searchParams,
 }: {
@@ -38,6 +29,7 @@ export default async function IssuedPage({
     : "all";
   const search = (p.q ?? "").slice(0, 120);
   const batch = p.batch && isUuid(p.batch) ? p.batch : null;
+  const event = p.event && isUuid(p.event) ? p.event : null;
   const offset = Math.max(
     0,
     Math.min(100000, Number.parseInt(p.offset ?? "0", 10) || 0)
@@ -47,17 +39,17 @@ export default async function IssuedPage({
     kind,
     search,
     batch,
-    event: null,
+    event,
     offset,
   });
   const rows = (data.code === "SUCCESS" ? data.rows : []) as CertificateRow[];
   const page = (o: number) =>
-    `?${new URLSearchParams({ ...(status !== "all" ? { status } : {}), ...(kind !== "all" ? { kind } : {}), ...(search ? { q: search } : {}), ...(batch ? { batch } : {}), offset: String(o) })}`;
+    `?${new URLSearchParams({ ...(status !== "all" ? { status } : {}), ...(kind !== "all" ? { kind } : {}), ...(search ? { q: search } : {}), ...(batch ? { batch } : {}), ...(event ? { event } : {}), offset: String(o) })}`;
   return (
     <>
       <AdminPageHeader
         title="Issued certificates"
-        description="Every certificate issued in your scope. Open one to download, revoke, reissue or resend it."
+        description="Every certificate issued in your scope. Open one to download, revoke, reissue or resend it; delete permanently from its menu if you may."
       />
       <form className="flex flex-wrap items-end gap-3" role="search">
         <div className="grid gap-1">
@@ -110,6 +102,7 @@ export default async function IssuedPage({
           </select>
         </div>
         {batch && <input type="hidden" name="batch" value={batch} />}
+        {event && <input type="hidden" name="event" value={event} />}
         <button type="submit" className="h-9 rounded-md border px-3 text-sm">
           Apply
         </button>
@@ -117,6 +110,14 @@ export default async function IssuedPage({
           <Link href="/admin/certificates/issued" className="text-sm underline">
             Show all batches
           </Link>
+        )}
+        {event && (
+          <span className="text-sm">
+            One event&apos;s certificates ·{" "}
+            <Link href="/admin/certificates/issued" className="underline">
+              Show every event
+            </Link>
+          </span>
         )}
       </form>
       <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -135,81 +136,16 @@ export default async function IssuedPage({
             .map((r) => r.id)}
         />
       ) : null}
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b bg-muted/40">
-            <tr>
-              {[
-                "Number",
-                "Recipient",
-                "Certificate",
-                "Source",
-                "Status",
-                "Delivery",
-                "Issued",
-              ].map((h) => (
-                <th key={h} className="p-3 font-medium">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, 50).map((r) => (
-              <tr key={r.id} className="border-b last:border-0">
-                <td className="whitespace-nowrap p-3 font-mono text-xs">
-                  <Link
-                    href={`/admin/certificates/issued/${r.id}`}
-                    className="underline"
-                  >
-                    {r.number}
-                  </Link>
-                </td>
-                <td className="p-3" dir="auto">
-                  {r.recipientName}
-                  <span className="block text-xs text-muted-foreground">
-                    {r.external
-                      ? `External · ${r.recipientEmail}`
-                      : (r.recipientEmail ?? "Member")}
-                  </span>
-                </td>
-                <td className="p-3" dir="auto">
-                  {r.title}
-                  {r.activityName && (
-                    <span className="block text-xs text-muted-foreground">
-                      {r.activityName}
-                    </span>
-                  )}
-                </td>
-                <td className="p-3 text-xs">
-                  {KIND_LABELS[r.kind]}
-                  <span className="block text-muted-foreground">
-                    {r.committee}
-                  </span>
-                </td>
-                <td className="p-3">
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_TONE[r.status]}`}
-                  >
-                    {STATUS_LABELS[r.status]}
-                  </span>
-                </td>
-                <td className="p-3 text-xs">
-                  {emailLabel(r.emailStatus, r.emailDeliveredAt)}
-                </td>
-                <td className="whitespace-nowrap p-3 text-xs">
-                  {format(r.issuedAt)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!rows.length && (
-          <p className="p-4 text-sm text-muted-foreground">
-            No certificates match.
-          </p>
-        )}
-      </div>
+      <IssuedTable
+        key={`${status}|${kind}|${search}|${batch}|${event}|${offset}`}
+        rows={rows.slice(0, 50)}
+        total={data.code === "SUCCESS" ? (data.total as number) : 0}
+        filter={{ status, kind, search, batch, event }}
+        deletable={rows
+          .slice(0, 50)
+          .filter((r) => can(manager, "certificates.delete", r.committeeId))
+          .map((r) => r.id)}
+      />
       <div className="flex gap-2">
         {offset > 0 && (
           <Link
