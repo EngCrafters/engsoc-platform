@@ -251,8 +251,8 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   yet; for administrators outside one Google Workspace the OAuth app stays in Testing (listed test
   users) until Google verifies it. A `forms.gle` link with a real code was not exercised live (an
   unknown code's 404 was).
-- **Event registration methods (ADR 0053), migration 0064 not applied to any hosted database**
-  (rehearsed locally on 2026-12-12). Registrations made through an external link or by email are
+- **Event registration methods (ADR 0053), migration 0064 applied to staging, the live database,
+  on 2026-12-12** (after a local rehearsal; Core and the website are not deployed). Registrations made through an external link or by email are
   not seen or counted by ESSQU: no attendance from them, no automatic emails, no certificates
   until an organizer adds the people. A link is checked for its shape only: Core never visits it,
   so a deleted or private Google Form still shows a Register now button (the dashboard warns about

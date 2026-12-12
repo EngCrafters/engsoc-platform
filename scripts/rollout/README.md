@@ -184,10 +184,13 @@ One transaction, after 0063. It adds `registration_method` (default `internal`, 
 event keeps registering on its ESSQU form), `registration_url` and `registration_email` to
 `public.events` with their constraints, the audit action `event.registration_changed`, a new
 `save_event` signature (the previous one stays as a wrapper) and replaced readers; it changes no
-stored value. While it adds the columns it holds a brief exclusive lock on `events`. **Not applied
-anywhere hosted.** Rehearsed locally on 2026-12-12 (schema 63 with synthetic events and
-registrations: every check passed; the unchanged and availability lines were equal). With the
-owner's approval of 0064:
+stored value. While it adds the columns it holds a brief exclusive lock on `events`. Rehearsed
+locally on 2026-12-12 (schema 63 with synthetic events and registrations: every check passed; the
+unchanged and availability lines were equal). **Applied to staging, the database the public sites
+use, on 2026-12-12** with these scripts and the owner's authorization (backup `staging-pre-0064-20261212-145342`,
+77 tables, 1,368 rows, checksums verified; committed in 10.8 s; every pre-flight and post-flight
+check passed with equal unchanged and availability lines; a read-only smoke test and the live sites
+answered); Core and the website are not deployed. The commands:
 
 ```sh
 node scripts/rollout/backup.mjs --environment staging --expect-version 63 --out <a new, empty directory outside the repository>
