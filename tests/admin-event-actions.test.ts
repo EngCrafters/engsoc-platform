@@ -193,7 +193,94 @@ describe("admin event actions", () => {
       null,
       false,
       null, // no end time (ADR 0051)
+      null, // a form without the registration fields keeps the saved method (ADR 0053)
     ]);
+  });
+
+  it("sends only the chosen registration method's own settings (ADR 0053)", async () => {
+    const form = editForm();
+    form.set("registrationMethod", "external");
+    form.set("registrationUrl", " forms.gle/Synthetic1 ");
+    form.set("registrationEmail", "typed-before@example.test");
+    form.set("registrationClosesAt", "2027-02-01T12:00");
+    expect((await saveEventAction(form)).code).toBe("SUCCESS");
+    expect(state.writeAdminEvent.mock.calls[0][1][10]).toEqual({
+      method: "external",
+      url: "https://forms.gle/Synthetic1",
+      closesAt: "2027-02-01T12:00:00+04:00",
+    });
+    // An address for email; no dates for "no registration", whatever was typed.
+    const email = editForm();
+    email.set("registrationMethod", "email");
+    email.set("registrationEmail", "mailto:Events@Example.test");
+    email.set("registrationAcknowledged", "yes");
+    await saveEventAction(email);
+    expect(state.writeAdminEvent.mock.calls[1][1][10]).toEqual({
+      method: "email",
+      email: "Events@Example.test",
+      acknowledged: true,
+    });
+    const none = editForm();
+    none.set("registrationMethod", "none");
+    none.set("registrationOpensAt", "2027-01-01T08:00");
+    await saveEventAction(none);
+    expect(state.writeAdminEvent.mock.calls[2][1][10]).toEqual({
+      method: "none",
+    });
+  });
+
+  it("names the registration field to correct, and never saves an unsafe link (ADR 0053)", async () => {
+    for (const [url, message] of [
+      ["javascript:alert(1)", /http/i],
+      ["https://user:secret@example.com/", /user name and password/i],
+      ["", /address of the registration page/i],
+    ] as const) {
+      const form = editForm();
+      form.set("registrationMethod", "external");
+      form.set("registrationUrl", url);
+      const result = await saveEventAction(form);
+      expect(result.code).toBe("VALIDATION_ERROR");
+      expect(result.fields?.registrationUrl).toMatch(message);
+    }
+    const email = editForm();
+    email.set("registrationMethod", "email");
+    email.set("registrationEmail", "events@example");
+    expect(
+      (await saveEventAction(email)).fields?.registrationEmail
+    ).toBeTruthy();
+    const unknown = editForm();
+    unknown.set("registrationMethod", "fax");
+    expect((await saveEventAction(unknown)).code).toBe("VALIDATION_ERROR");
+    const twice = editForm();
+    twice.append("registrationMethod", "none");
+    twice.append("registrationMethod", "email");
+    expect(await saveEventAction(twice)).toEqual({ code: "VALIDATION_ERROR" });
+    expect(state.writeAdminEvent).not.toHaveBeenCalled();
+  });
+
+  it("keeps a saved time that has seconds when the date was not changed", async () => {
+    state.getAdminEvent.mockResolvedValue({
+      id: EVENT,
+      eventDate: "2027-02-14T05:30:46.482Z",
+      endsAt: "2027-02-14T07:00:15.000Z",
+      location: "Innovation Lab",
+      coverImageKey: null,
+      phoneRequired: false,
+    });
+    const form = editForm(notice);
+    form.set("endsAt", "2027-02-14T11:00");
+    const result = await saveEventAction(form);
+    const values = state.writeAdminEvent.mock.calls[0][1];
+    expect(values[4]).toBe("2027-02-14T05:30:46.482Z");
+    expect(values[9]).toBe("2027-02-14T07:00:15.000Z");
+    // Nothing moved, so nobody is told it did.
+    expect(result).toMatchObject({ code: "SUCCESS", notification: null });
+    // A changed minute is a new time.
+    form.set("eventDate", "2027-02-14T09:31");
+    await saveEventAction(form);
+    expect(state.writeAdminEvent.mock.calls[1][1][4]).toBe(
+      "2027-02-14T09:31:00+04:00"
+    );
   });
 
   it("rejects duplicate event form keys before a routine is called", async () => {

@@ -232,6 +232,16 @@ Every member, event, and project is a permanent record. Full explanation:
   publishes; audited; no new table, column or permission. Implemented and
   tested locally; 0063 applied to staging on 2026-12-11 with the owner's
   authorization; Core is not deployed; production needs the owner's approval.
+- **Event registration methods** (owner request, 2026-12-12): ADR 0053,
+  migration 0064 (after 0063). Each event registers through its ESSQU form,
+  an external link, email, or not at all; the form and its responses are kept
+  whatever the method, and sign-ups made elsewhere are never counted. Team
+  leaders copy what to collect from teammates; event descriptions render with
+  each block's language and direction; a wider event editor and sectioned
+  form settings. Implemented and tested locally; not applied anywhere hosted.
+  **Note (2026-12-12):** the Supabase project called staging in this file
+  serves the public sites (`docs/known-gaps.md`), so applying a migration
+  there changes live data.
 
 ## Current build decision: event registration without member accounts
 

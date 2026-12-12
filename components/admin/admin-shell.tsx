@@ -69,7 +69,8 @@ export function AdminShell({
           <SidebarInset>
             <AdminHeader />
             <div className="@container/main flex flex-1 flex-col">
-              <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:py-6 lg:px-6">
+              {/* A page that edits long text asks for more room with data-page-width="wide". */}
+              <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 has-data-[page-width=wide]:max-w-[104rem] md:py-6 lg:px-6">
                 {children}
               </div>
             </div>

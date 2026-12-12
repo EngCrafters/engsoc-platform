@@ -299,9 +299,19 @@ export const events = pgTable(
     descriptionEn: text("description_en"),
     descriptionAr: text("description_ar"),
     eventDate: timestamp("event_date", { withTimezone: true }).notNull(),
+    // ADR 0051: optional, after the start; public like the start.
+    endsAt: timestamp("ends_at", { withTimezone: true }),
     location: text("location"),
     coverImageKey: text("cover_image_key"),
     phoneRequired: boolean("phone_required").notNull().default(false),
+    // ADR 0053: how people register: internal (the event's ESSQU form), external (the link), email
+    // (the address) or none. The link and address are kept when the method changes. Not granted to
+    // anon: Core's API gives them out only while registration is open.
+    registrationMethod: text("registration_method")
+      .notNull()
+      .default("internal"),
+    registrationUrl: text("registration_url"),
+    registrationEmail: text("registration_email"),
     committeeId: uuid("committee_id")
       .notNull()
       .references(() => committees.id),
@@ -368,6 +378,28 @@ export const events = pgTable(
     check(
       "events_location_bounds",
       sql`${table.location} IS NULL OR char_length(${table.location}) <= 500`
+    ),
+    check(
+      "events_end_after_start",
+      sql`${table.endsAt} IS NULL OR ${table.endsAt} > ${table.eventDate}`
+    ),
+    check(
+      "events_registration_method_check",
+      sql`${table.registrationMethod} IN ('internal', 'external', 'email', 'none')`
+    ),
+    // http or https, a real host, no credentials, spaces or characters that need escaping.
+    check(
+      "events_registration_url_check",
+      sql`${table.registrationUrl} IS NULL OR (char_length(${table.registrationUrl}) <= 2000 AND ${table.registrationUrl} ~* '^https?://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})(:[0-9]{1,5})?([/?#][]a-z0-9._~:/?#[@!$&''()*+,;=%-]*)?$')`
+    ),
+    // One address, safe in a mailto link.
+    check(
+      "events_registration_email_check",
+      sql`${table.registrationEmail} IS NULL OR (char_length(${table.registrationEmail}) <= 254 AND ${table.registrationEmail} ~* '^[a-z0-9_%+''-]+(\\.[a-z0-9_%+''-]+)*@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$')`
+    ),
+    check(
+      "events_registration_target_check",
+      sql`(${table.registrationMethod} <> 'external' OR ${table.registrationUrl} IS NOT NULL) AND (${table.registrationMethod} <> 'email' OR ${table.registrationEmail} IS NOT NULL)`
     ),
     check(
       "events_published_requires_description",

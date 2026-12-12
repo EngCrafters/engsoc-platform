@@ -63,6 +63,11 @@ export type Item = {
   options?: Option[];
   validation?: Validation;
   condition?: Condition;
+  /**
+   * ADR 0053: whether a team leader collects this from teammates. Absent: worked out from the wording
+   * (lib/forms/teammates.ts). Never sent to the website, whose copy of these rules rejects it.
+   */
+  teammate?: boolean;
 };
 export type Structure = { items: Item[] };
 
@@ -147,6 +152,7 @@ export function structureValid(s: unknown): s is Structure {
         "options",
         "validation",
         "condition",
+        "teammate",
       ])
     )
       return false;
@@ -163,6 +169,11 @@ export function structureValid(s: unknown): s is Structure {
     if (
       "required" in raw &&
       (typeof raw.required !== "boolean" || !isQuestion(t))
+    )
+      return false;
+    if (
+      "teammate" in raw &&
+      (typeof raw.teammate !== "boolean" || !isQuestion(t))
     )
       return false;
     if (
@@ -690,7 +701,7 @@ export const ANSWER_MESSAGES: Record<
   },
   not_member: {
     en: "Every team member must be a Society member.",
-    ar: "يجب أن يكون كل عضو في الفريق عضوًا في الجمعية.",
+    ar: "يجب أن يكون كل عضو في الفريق عضوًا في الجماعة.",
   },
   already_registered: {
     en: "This person is already registered for this form.",

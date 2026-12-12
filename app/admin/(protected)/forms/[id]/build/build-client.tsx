@@ -5,10 +5,13 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { Eye, FileInput, PencilRuler, Save, Send } from "lucide-react";
 import { FormBuilder } from "@/components/forms/form-builder";
+import { useUnsavedWarning } from "@/components/admin/save-bar";
 import { FormPreview } from "@/components/forms/form-preview";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { formHeading } from "@/lib/forms/settings";
 import {
   localized,
   type Language,
@@ -31,12 +34,7 @@ export function BuildClient({ form: initial }: { form: AdminForm }) {
   const unpublished =
     JSON.stringify(structure) !== JSON.stringify(form.published);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   async function save(): Promise<number | null> {
     const result = await saveFormAction(form.id, form.revision, {
@@ -72,70 +70,51 @@ export function BuildClient({ form: initial }: { form: AdminForm }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div
-          role="radiogroup"
-          aria-label="Mode"
-          className="flex rounded-md border p-0.5"
-        >
-          {(["edit", "preview"] as const).map((m) => (
-            <Button
-              key={m}
-              type="button"
-              size="sm"
-              role="radio"
-              aria-checked={mode === m}
-              variant={mode === m ? "secondary" : "ghost"}
-              onClick={() => setMode(m)}
-            >
-              {m === "edit" ? (
-                <PencilRuler aria-hidden="true" data-icon="inline-start" />
-              ) : (
-                <Eye aria-hidden="true" data-icon="inline-start" />
-              )}
-              {m === "edit" ? "Build" : "Preview"}
-            </Button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Mode"
+          value={mode}
+          onChange={setMode}
+          options={[
+            {
+              value: "edit",
+              content: (
+                <>
+                  <PencilRuler aria-hidden="true" data-icon="inline-start" />
+                  Build
+                </>
+              ),
+            },
+            {
+              value: "preview",
+              content: (
+                <>
+                  <Eye aria-hidden="true" data-icon="inline-start" />
+                  Preview
+                </>
+              ),
+            },
+          ]}
+        />
         {mode === "preview" ? (
           <>
-            <div
-              role="radiogroup"
-              aria-label="Screen"
-              className="flex rounded-md border p-0.5"
-            >
-              {(["desktop", "phone"] as const).map((d) => (
-                <Button
-                  key={d}
-                  type="button"
-                  size="sm"
-                  role="radio"
-                  aria-checked={device === d}
-                  variant={device === d ? "secondary" : "ghost"}
-                  onClick={() => setDevice(d)}
-                >
-                  {d === "desktop" ? "Desktop" : "Phone"}
-                </Button>
-              ))}
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Language"
-              className="flex rounded-md border p-0.5"
-            >
-              {(["en", "ar"] as const).map((l) => (
-                <Button
-                  key={l}
-                  type="button"
-                  size="sm"
-                  role="radio"
-                  aria-checked={lang === l}
-                  variant={lang === l ? "secondary" : "ghost"}
-                  onClick={() => setLang(l)}
-                >
-                  {l === "en" ? "English" : "العربية"}
-                </Button>
-              ))}
-            </div>
+            <SegmentedControl
+              label="Screen"
+              value={device}
+              onChange={setDevice}
+              options={[
+                { value: "desktop", content: "Desktop" },
+                { value: "phone", content: "Phone" },
+              ]}
+            />
+            <SegmentedControl
+              label="Language"
+              value={lang}
+              onChange={setLang}
+              options={[
+                { value: "en", content: "English" },
+                { value: "ar", content: <span lang="ar">العربية</span> },
+              ]}
+            />
           </>
         ) : null}
         <div className="ms-auto flex items-center gap-2">
@@ -146,14 +125,7 @@ export function BuildClient({ form: initial }: { form: AdminForm }) {
           ) : null}
           {canEdit ? (
             <Button asChild variant="outline">
-              <Link
-                href={`/admin/forms/import?into=${form.id}`}
-                onClick={(e) => {
-                  if (!dirty) return;
-                  e.preventDefault();
-                  toast.warning("Save your changes before importing.");
-                }}
-              >
+              <Link href={`/admin/forms/import?into=${form.id}`}>
                 <FileInput aria-hidden="true" data-icon="inline-start" />
                 Import from Google Forms
               </Link>
@@ -248,16 +220,20 @@ export function BuildClient({ form: initial }: { form: AdminForm }) {
             key={`${lang}-${device}`}
             structure={structure}
             language={lang}
-            title={localized(form.title, lang)}
-            description={
-              lang === "ar"
-                ? form.descriptionAr || form.descriptionEn
-                : form.descriptionEn || form.descriptionAr
-            }
+            title={formHeading(form, form.context, lang)}
+            description={{ en: form.descriptionEn, ar: form.descriptionAr }}
+            confirmation={{ en: form.confirmationEn, ar: form.confirmationAr }}
             participation={form.participation}
             teamMin={form.teamMin}
             teamMax={form.teamMax}
+            teamMembers={form.teamMembers}
             phoneMode={form.state.phoneMode}
+            acceptance={form.acceptance}
+            audience={form.audience}
+            name={localized(
+              form.context.kind === "event" ? form.context.title : form.title,
+              lang
+            )}
           />
         </div>
       )}

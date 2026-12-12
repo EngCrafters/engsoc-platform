@@ -1,0 +1,179 @@
+[
+  {
+    "name": "paragraphs and line breaks stay as typed",
+    "typedIn": "en",
+    "text": "First line.\nSecond line.\n\n\nA new paragraph.",
+    "language": "en",
+    "blocks": ["p(First line. / Second line.)", "p(A new paragraph.)"]
+  },
+  {
+    "name": "a short line ending in a colon is a heading; numbered stages are a list; the text after them is not",
+    "typedIn": "en",
+    "text": "Competition Stages:\n1. Registration (4 December – 25 January): submit an idea.\n2. Prototype (20–21 February): build it.\nRegistration Deadline: 25 January 2027.",
+    "language": "en",
+    "blocks": [
+      "h(Competition Stages:)",
+      "ol(Registration (4 December – 25 January): submit an idea. | Prototype (20–21 February): build it.)",
+      "p(Registration Deadline: 25 January 2027.)"
+    ]
+  },
+  {
+    "name": "the same in Arabic",
+    "typedIn": "ar",
+    "text": "مراحل المسابقة:\n1. التسجيل والتصفيات الأولية (4 ديسمبر – 25 يناير): تقديم الأفكار.\n2. تنفيذ النموذج الأولي (20–21 فبراير): تصميم النموذج.\nآخر موعد للتسجيل: 25 يناير 2027.",
+    "language": "ar",
+    "blocks": [
+      "h(مراحل المسابقة:)",
+      "ol(التسجيل والتصفيات الأولية (4 ديسمبر – 25 يناير): تقديم الأفكار. | تنفيذ النموذج الأولي (20–21 فبراير): تصميم النموذج.)",
+      "p(آخر موعد للتسجيل: 25 يناير 2027.)"
+    ]
+  },
+  {
+    "name": "lists typed with 1- and -, and Arabic-Indic digits",
+    "typedIn": "ar",
+    "text": "المتطلبات:\n-حاسوب محمول\n- هوية الطالب\n• رقم الهاتف\n\n1- التسجيل\n2- الحضور\n\n١. الأول\n٢. الثاني",
+    "language": "ar",
+    "blocks": [
+      "h(المتطلبات:)",
+      "ul(حاسوب محمول | هوية الطالب | رقم الهاتف)",
+      "ol(التسجيل | الحضور)",
+      "ol arabic(الأول | الثاني)"
+    ]
+  },
+  {
+    "name": "lines below an item belong to it while the list goes on",
+    "typedIn": "en",
+    "text": "1. Idea\nSubmit it.\n2. Prototype\nBuild it.\n3. Final\nPresent it.\n\nSee you there!",
+    "language": "en",
+    "blocks": [
+      "ol(Idea / Submit it. | Prototype / Build it. | Final / Present it.)",
+      "p(See you there!)"
+    ]
+  },
+  {
+    "name": "bullets under numbers",
+    "typedIn": "en",
+    "text": "1. First place:\n- 100 OMR\n- A trophy\n2. Second place:\n- 50 OMR",
+    "language": "en",
+    "blocks": [
+      "ol(First place: ul(100 OMR | A trophy) | Second place: ul(50 OMR))"
+    ]
+  },
+  {
+    "name": "numbers under bullets start again",
+    "typedIn": "en",
+    "text": "- Phase one\n1. x\n2. y\n- Phase two\n1. z",
+    "language": "en",
+    "blocks": ["ul(Phase one ol(x | y) | Phase two ol(z))"]
+  },
+  {
+    "name": "a list interrupted by text goes on, and a number left out stays left out",
+    "typedIn": "en",
+    "text": "1. One\n\nText between.\n\n2. Two\n4. Four",
+    "language": "en",
+    "blocks": ["ol(One)", "p(Text between.)", "ol(2. Two | 4. Four)"]
+  },
+  {
+    "name": "1. 1. 1. counts on",
+    "typedIn": "en",
+    "text": "1. A\n1. B\n1. C",
+    "language": "en",
+    "blocks": ["ol(A | B | C)"]
+  },
+  {
+    "name": "numbers that are not list items",
+    "typedIn": "en",
+    "text": "3-day workshop\n5 - 7 pm\n3.5 OMR per person\n2026. A year\n7. Out of nowhere",
+    "language": "en",
+    "blocks": [
+      "p(3-day workshop / 5 - 7 pm / 3.5 OMR per person / 2026. A year / 7. Out of nowhere)"
+    ]
+  },
+  {
+    "name": "typed headings and bold; a hashtag is not a heading",
+    "typedIn": "en",
+    "text": "# Agenda\nWelcome to **the final** day.\n\n#Sparkathon_2027 is *on*.",
+    "language": "en",
+    "blocks": [
+      "h(Agenda)",
+      "p(Welcome to *the final* day.)",
+      "p(#Sparkathon_2027 is *on*.)"
+    ]
+  },
+  {
+    "name": "English terms, codes and signs inside Arabic keep their order",
+    "typedIn": "ar",
+    "text": "نستخدم C++ و Python 3 في المشروع.\nالساعة 10:30 AM في Block 6 (Lecture Hall 3).\nنسبة 30% من المقاعد لمن عمره 18+، من 5-7 مساءً.\nهل تعرف #Robotics؟",
+    "language": "ar",
+    "blocks": [
+      "p(نستخدم {ltr C++} و {ltr Python 3} في المشروع. / الساعة {ltr 10:30 AM} في {ltr Block 6 (Lecture Hall 3)}. / نسبة {ltr 30%} من المقاعد لمن عمره {ltr 18+}، من 5-7 مساءً. / هل تعرف {ltr #Robotics}؟)"
+    ]
+  },
+  {
+    "name": "telephone numbers, addresses and dates inside Arabic",
+    "typedIn": "ar",
+    "text": "للتواصل: +968 9123 4567 أو info@example.com\nقبل 2027-01-25 أو 25/1/2027.",
+    "language": "ar",
+    "blocks": [
+      "p(للتواصل: {ltr +968 9123 4567} أو {ltr info@example.com} / قبل {ltr 2027-01-25} أو 25/1/2027.)"
+    ]
+  },
+  {
+    "name": "links inside Arabic, with the label's own direction",
+    "typedIn": "ar",
+    "text": "سجّل عبر [نموذج Google](https://forms.gle/abc) أو [Rules](https://example.com/rules).\nالرابط: https://example.com/a/very/long/path/that/must/not/turn/the/line/around",
+    "language": "ar",
+    "blocks": [
+      "p(سجّل عبر <rtl نموذج Google https://forms.gle/abc> أو {ltr <ltr Rules https://example.com/rules>}. / الرابط: {ltr <ltr https://example.com/a/very/long/path/that/must/not/turn/the/line/around https://example.com/a/very/long/path/that/must/not/turn/the/line/around>})"
+    ]
+  },
+  {
+    "name": "a line in the other language is isolated, not moved",
+    "typedIn": "ar",
+    "text": "Sumo Robot Competition (2027).\nمسابقة السومو روبوت",
+    "language": "ar",
+    "blocks": ["p([ltr Sumo Robot Competition (2027).] / مسابقة السومو روبوت)"]
+  },
+  {
+    "name": "a long passage in the other language has its own direction",
+    "typedIn": "ar",
+    "text": "This paragraph was typed in English inside the Arabic field, and it is long enough to be read as a passage of its own.\n\nوهذا هو النص العربي الذي يليه، وهو طويل بما يكفي ليكون الوصف عربيًا في مجمله دون أي لبس في لغته.",
+    "language": "ar",
+    "blocks": [
+      "ltr: p(This paragraph was typed in English inside the Arabic field, and it is long enough to be read as a passage of its own.)",
+      "p(وهذا هو النص العربي الذي يليه، وهو طويل بما يكفي ليكون الوصف عربيًا في مجمله دون أي لبس في لغته.)"
+    ]
+  },
+  {
+    "name": "Arabic phrases inside English, with the number that belongs to them",
+    "typedIn": "en",
+    "text": "Venue: القاعة 3 – Building 6\nSumo — مسابقة السومو روبوت (2027) is the Society's yearly robot competition.",
+    "language": "en",
+    "blocks": [
+      "p(Venue: {rtl القاعة 3} – Building 6 / Sumo — {rtl مسابقة السومو روبوت} (2027) is the Society's yearly robot competition.)"
+    ]
+  },
+  {
+    "name": "Arabic typed in the English field is still Arabic",
+    "typedIn": "en",
+    "text": "موعدنا يتجدد معكم في الأمسية التعريفية سراج!\n#نلهم_ونمكن",
+    "language": "ar",
+    "blocks": ["p(موعدنا يتجدد معكم في الأمسية التعريفية سراج! / #نلهم_ونمكن)"]
+  },
+  {
+    "name": "HTML, unsafe links and credentials stay text",
+    "typedIn": "en",
+    "text": "<b>x</b> [x](javascript:alert(1)) https://user:pass@example.com",
+    "language": "en",
+    "blocks": [
+      "p(<b>x</b> [x](javascript:alert(1)) https://user:pass@example.com)"
+    ]
+  },
+  {
+    "name": "a stray direction control from a pasted text is dropped",
+    "typedIn": "ar",
+    "text": "المركز الأول: 500 ريال⁩\nالمركز الثاني: 300 ريال",
+    "language": "ar",
+    "blocks": ["p(المركز الأول: 500 ريال / المركز الثاني: 300 ريال)"]
+  }
+]

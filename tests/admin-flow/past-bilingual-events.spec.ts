@@ -86,11 +86,9 @@ test("records a past event in English and Arabic, publishes it under Past Events
       await sql`SELECT id FROM public.events WHERE title_ar = ${titleAr}`
     ).toHaveLength(0);
 
-    // 2. Both languages (Arabic typed right to left) and a date 74 days ago.
-    const titleArInput = page.getByLabel("Arabic Title — عنوان الفعالية");
-    await expect(titleArInput).toHaveAttribute("dir", "rtl");
+    // 2. Both languages (Arabic typed right to left, in its own tab; ADR 0053) and a date 74 days
+    // ago. Switching tabs keeps what was typed.
     await page.getByLabel("English Title", { exact: true }).fill(titleEn);
-    await titleArInput.fill(titleAr);
     // A title answers the "at least one title" message at once.
     await expect(
       page.getByText(/Enter the title in English, Arabic or both/)
@@ -98,9 +96,15 @@ test("records a past event in English and Arabic, publishes it under Past Events
     await page
       .getByLabel("English Description", { exact: true })
       .fill("Students built line-following robots.\nTeams of three.");
+    await page.getByRole("radio", { name: /العربية/ }).click();
+    const titleArInput = page.getByLabel("Arabic Title — عنوان الفعالية");
+    await expect(titleArInput).toHaveAttribute("dir", "rtl");
+    await titleArInput.fill(titleAr);
     await page
       .getByLabel("Arabic Description — وصف الفعالية")
       .fill("بنى الطلاب روبوتات تتبع الخط.");
+    await page.getByRole("radio", { name: /English/ }).click();
+    await expect(page.locator("#event-title-en")).toHaveValue(titleEn);
     await page
       .locator("#event-date")
       .fill(muscatInput(new Date(Date.now() - 74 * DAY)));
@@ -150,7 +154,9 @@ test("records a past event in English and Arabic, publishes it under Past Events
       page.getByRole("button", { name: "Mark registration full", exact: true })
     ).toBeDisabled();
     await expect(
-      page.getByText(/Registration closed when the event started/)
+      page.getByText(
+        "Registration closed when the event started; there is nothing to hold."
+      )
     ).toBeVisible();
 
     // 4. Public registration is closed; the organizer adds who took part, as attended.
@@ -252,9 +258,12 @@ test("records a past event in English and Arabic, publishes it under Past Events
       await warning
         .getByRole("button", { name: "Save without emailing", exact: true })
         .click();
-      await expect(
-        page.getByText("Registration is closed", { exact: true })
-      ).toBeVisible();
+      // Where registration stands, beside the method (ADR 0053).
+      const state = page
+        .getByText("On the website now:")
+        .locator("xpath=../..");
+      await expect(state).toContainText("Closed");
+      await expect(state).toContainText(/choose a later closing date/);
       // The status follows the new date: no longer past.
       await expect(page.getByText(/The event has taken place/)).toHaveCount(0);
       await shot(page, "10-registration-closed");

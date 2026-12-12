@@ -504,6 +504,39 @@ Internal: `form_activity`, `form_attendance_live`, `form_link_member`, `form_rec
 event routines of 0041, 0042 and 0052 keep their names, signatures and grants and call the form
 engines for the event's form; their attendance checks use the `attendance.*` keys.
 
+### Event registration methods (0064, ADR 0053)
+
+`anon` has no grant on `registration_method`, `registration_url` or `registration_email`; the public
+reads them only through Core, which gives out the link or the address only while registration is
+open. `SECURITY DEFINER` routines owned by `uc02_routine_owner`, `EXECUTE` for `app_runtime` only:
+
+- `save_event(actor, event, committee, revision, content, start, location, capacity, cover, phone,
+end, registration)` (12 arguments, new): `events.edit` for the event's committee (`events.create`
+  through `event_create` for a new one). The method, link and address are part of editing the event;
+  changing the form's opening or closing date also needs `forms.edit` for the committee
+  (`FORBIDDEN`, reason `forms_edit`). The settings are checked before anything is written, with the
+  same expressions as the table's constraints (`VALIDATION_ERROR` naming `registrationMethod`,
+  `registrationUrl`, `registrationEmail`, `registrationOpensAt` or `registrationClosesAt`).
+  Changing the method of an event with pending, confirmed or waitlisted registrations returns
+  `METHOD_CHANGE_UNCONFIRMED` with the counts until the caller sends `acknowledged`; the form, its
+  versions and its registrations are never changed by it. Audited `event.registration_changed`.
+  The 11-argument `save_event` of 0062 stays, as a wrapper that keeps the settings.
+- Replaced readers: `public_event_options` (created again with `registration`, the derived state
+  with the link or address only while open), `admin_event_options` (the settings, the form's dates
+  and status, and the counts a change of method keeps), `list_admin_events` (created again with
+  `registration_method`), `event_form_summary` (`NOT_FOUND` while the event registers elsewhere;
+  `custom` also for a form's own title, introduction, confirmation and member options) and
+  `public_event_availability` (follows `event_registration`; a full event without a waitlist is
+  `closed`, a full event whose form reviews each registration is `open`).
+- `form_register_core` refuses every registration while the event's method is not `internal`
+  (`REGISTRATION_CLOSED`); uploads and answer editing refuse through the form's closed state.
+  `event_add_participant` (0060) is unchanged: organizers still record people for a started event
+  whatever its method.
+- `form_structure_valid` accepts the boolean `teammate` on questions only.
+
+Internal (no grants): `event_registration(event)` and `event_registration_spec(spec, method, url,
+email)`.
+
 ### Google Forms import (0063, ADR 0052)
 
 Two `SECURITY DEFINER` routines owned by `uc02_routine_owner`, `EXECUTE` for `app_runtime` only:

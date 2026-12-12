@@ -1,10 +1,11 @@
 import { requireAnyPermission, isUuid } from "@/lib/administration/access";
+import { getAdminEvent } from "@/lib/admin-events/server";
 import { logServerError } from "@/lib/api/log";
 import { ownerOptions } from "@/lib/forms/owners";
 import { formGet } from "@/lib/forms/server";
 import { localized } from "@/lib/forms/structure";
 import { publicProjects } from "@/lib/projects/server";
-import { SettingsClient } from "./settings-client";
+import { SettingsClient, type EventTexts } from "./settings-client";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,26 @@ export default async function FormSettingsPage({
   const result = await formGet(actor.userId, id);
   if (!result.form) return null;
   let projects: { id: string; title: string }[] = [];
-  if (result.form.context.kind !== "event") {
+  // The event's own texts, so its form's settings can say when they repeat them.
+  let eventTexts: EventTexts | null = null;
+  if (result.form.context.kind === "event") {
+    try {
+      const event = await getAdminEvent(
+        actor.userId,
+        result.form.context.eventId
+      );
+      if (event)
+        eventTexts = {
+          titles: [event.title, event.titleEn ?? null, event.titleAr ?? null],
+          descriptions: [
+            event.descriptionEn ?? null,
+            event.descriptionAr ?? null,
+          ],
+        };
+    } catch (error) {
+      logServerError("form_settings_event_failed", error);
+    }
+  } else {
     try {
       const list = await publicProjects(null, 0);
       if (list.code === "SUCCESS")
@@ -35,6 +55,7 @@ export default async function FormSettingsPage({
   return (
     <SettingsClient
       form={result.form}
+      eventTexts={eventTexts}
       projects={projects}
       templateOwners={ownerOptions(actor, "forms.templates")}
     />

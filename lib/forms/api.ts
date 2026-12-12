@@ -32,6 +32,8 @@ import {
   type Result,
   type Submission,
 } from "./server";
+import type { PublicForm } from "./types";
+import { publicStructure, teammateQuestions } from "./teammates";
 import {
   checkFormFile,
   cleanFileName,
@@ -167,6 +169,16 @@ function badBody(
   return { ok: true, spec: v as Submission };
 }
 
+/**
+ * A form as the website reads it: which questions are collected from teammates (ADR 0053) is a list
+ * of its own, and the questions themselves keep the shape every website version knows.
+ */
+export const publicForm = (form: PublicForm): PublicForm => ({
+  ...form,
+  structure: publicStructure(form.structure),
+  teammateQuestions: teammateQuestions(form.structure, form.participation),
+});
+
 /** GET /v1/forms/{id}: a published form for the website (the website's API key). */
 export async function getForm(request: Request, id: string) {
   const requestId = requestIdFrom(request);
@@ -182,7 +194,7 @@ export async function getForm(request: Request, id: string) {
     if (result.code !== "SUCCESS" || !result.form)
       return problem("not-found", requestId, { headers: cors });
     return json(
-      { data: result.form },
+      { data: publicForm(result.form) },
       { requestId, cacheControl: READ_CACHE, headers: cors }
     );
   } catch (error) {
@@ -368,7 +380,7 @@ export async function ownRegistration(request: Request, id: string) {
         {
           data: {
             registration: result.registration,
-            structure: result.structure,
+            structure: result.structure && publicStructure(result.structure),
             canEdit: result.canEdit,
             canWithdraw: result.canWithdraw,
           },

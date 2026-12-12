@@ -12,7 +12,13 @@ import { DURATION, EASE_OUT } from "@/lib/motion/variants";
  * it first. The optimistic-revision contract is authoritative in Postgres;
  * this is purely the recovery explanation, not a workaround for it.
  */
-export function ConflictAlert({ onReload }: { onReload: () => void }) {
+export function ConflictAlert({
+  onReload,
+  what = "event",
+}: {
+  onReload: () => void;
+  what?: "event" | "form";
+}) {
   return (
     <AnimatePresence>
       <motion.div
@@ -23,7 +29,7 @@ export function ConflictAlert({ onReload }: { onReload: () => void }) {
       >
         <Alert>
           <RefreshCw aria-hidden="true" />
-          <AlertTitle>This event changed elsewhere</AlertTitle>
+          <AlertTitle>This {what} changed elsewhere</AlertTitle>
           <AlertDescription>
             <p>
               Another manager saved a newer revision while you were editing.

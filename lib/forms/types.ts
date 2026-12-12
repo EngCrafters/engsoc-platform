@@ -1,4 +1,5 @@
 // Registration forms (ADR 0046): the shapes Core's routines return. Client-safe.
+import type { RegistrationMethod } from "@/lib/events/registration";
 import type { Answers, Localized, Structure } from "./structure";
 
 export type FormStatus = "draft" | "published" | "closed" | "archived";
@@ -34,13 +35,18 @@ export type FormState = {
   opensAt: string | null;
   closesAt: string | null;
   open: boolean;
-  /** Why registration is not open: draft, closed, archived, event_unavailable, not_open, ended. */
+  /**
+   * Why registration is not open: draft, closed, archived, event_unavailable, method (the event
+   * registers elsewhere, ADR 0053), not_open, ended.
+   */
   reason: string | null;
   full: boolean;
   waitlistAvailable: boolean;
   confirmed: number;
   waitlisted: number;
   pending: number;
+  /** ADR 0053: an event's registration method; internal for every other form. */
+  method?: RegistrationMethod;
 };
 
 /** The settings a form owns (an event's form takes capacity and phone from its event). */
@@ -270,6 +276,8 @@ export type PublicForm = {
   /** ADR 0047: when and where, and whether it takes attendance. */
   activity?: FormActivity;
   attendance?: boolean;
+  /** ADR 0053: the questions a team leader collects from teammates (forms that accept teams). */
+  teammateQuestions?: string[];
 };
 
 export const STATUS_LABELS: Record<RegistrationStatus, string> = {

@@ -189,6 +189,8 @@ paths:
             full, registration closed, or registration is available instead of
             waitlist joining. The optional reason provides a stable public
             distinction; code remains conflict. Older deployments may omit reason.
+            An event that registers through a link, by email or not at all (ADR 0053)
+            answers registration-closed.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2440,7 +2442,7 @@ components:
             reason:
               {
                 type: [string, "null"],
-                description: "closed, archived, event_unavailable, not_open or ended",
+                description: "closed, archived, event_unavailable, not_open, ended, or method (ADR 0053: the form's event registers elsewhere or not at all)",
               }
             full: { type: boolean }
             waitlistAvailable: { type: boolean }
@@ -2456,7 +2458,11 @@ components:
         version: { type: integer }
         structure:
           type: object
-          description: "{ items: [...] } with questions (short_text, long_text, email, phone, number, date, dropdown, single_choice, multiple_choice, yes_no, consent, file) and layout items (section, description, page_break); see lib/forms/structure.ts."
+          description: "{ items: [...] } with questions (short_text, long_text, email, phone, number, date, dropdown, single_choice, multiple_choice, yes_no, consent, file) and layout items (section, description, page_break); see lib/forms/structure.ts. The dashboard's own teammate setting on a question is not included."
+        teammateQuestions:
+          type: array
+          items: { type: string }
+          description: "ADR 0053. The ids of the questions a team leader collects from teammates, in form order (each teammate's name and email are always collected); empty when only individuals register. The website lists them in the text that Copy required details gives. Absent from Core before 0064."
     ImageReport:
       type: object
       description: What an upload became (ADR 0044), in pixels and bytes.
@@ -2725,7 +2731,8 @@ components:
         availability:
           type: string
           enum: [open, waitlist, closed]
-          description: Derived by Core. Do not infer from anything else.
+          description: Derived by Core. Do not infer from anything else. Kept for older readers; `registration` (ADR 0053) says how people register.
+        registration: { $ref: "#/components/schemas/EventRegistration" }
         coverImageUrl:
           type: [string, "null"]
           description: Public image route relative to the Core origin, including its version query. Null without a cover.
@@ -2736,12 +2743,45 @@ components:
           type: object
           description: |
             Detail only (ADR 0046). The event's registration form; custom is true when it asks
-            more than name, email and phone, and then the website registers on the form's page.
-            Absent when the form can't be read.
+            more than name, email and phone, or has its own title, introduction, confirmation,
+            dates or member options (ADR 0053), and then the website shows the whole form.
+            Absent when the form can't be read, and while the event registers elsewhere or not at
+            all (ADR 0053).
           required: [id, custom]
           properties:
             id: { type: string, format: uuid }
             custom: { type: boolean }
+    EventRegistration:
+      type: object
+      additionalProperties: false
+      description: |
+        ADR 0053. How people register for the event, derived by Core. Every event created before
+        migration 0064 is `internal`. `url` and `email` are present only while `state` is `open`;
+        registrations made through a link or by email are not counted by Core.
+      required: [method, state, opensAt, closesAt, url, email]
+      properties:
+        method:
+          type: string
+          enum: [internal, external, email, none]
+          description: "internal: the event's ESSQU form. external: another platform, opened in a new tab. email: by email. none: no registration needed."
+        state:
+          type: string
+          enum: [open, waitlist, full, not_open, closed, none]
+          description: "none exactly when method is none, also after the event has started. For external and email: open, full (marked full by an organizer), not_open or closed, from the form's dates and status and the event's start."
+        opensAt:
+          type: [string, "null"]
+          format: date-time
+          description: When registration opens; null when it is open from publication.
+        closesAt:
+          type: [string, "null"]
+          format: date-time
+          description: When registration closes, never after the event starts; null without a closing date.
+        url:
+          type: [string, "null"]
+          description: "external and open only: an http or https address with a real host name, without a user name or password."
+        email:
+          type: [string, "null"]
+          description: "email and open only: one address that is safe in a mailto: link."
     EventList:
       type: object
       additionalProperties: false

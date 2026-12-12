@@ -4,6 +4,11 @@
 // every caller needing to know.
 
 export * from "./types";
+export type {
+  EventRegistration,
+  RegistrationMethod,
+  RegistrationState,
+} from "./registration";
 
 import { selectPublicEvent, selectPublicEvents } from "./db";
 import type { PublicEvent, PublicEventPage } from "./types";

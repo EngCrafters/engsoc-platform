@@ -1,20 +1,34 @@
 import Link from "next/link";
-import { plainDescription } from "@/lib/events/description";
+import {
+  lineOf,
+  parseDescription,
+  plainDescription,
+} from "@/lib/events/description";
+import { registrationNote } from "@/lib/events/registration-note";
 import { redirect } from "next/navigation";
 import { rootEmailLinkRedirect } from "@/lib/auth/callback";
-import { getPublicEventPage, type PublicEvent } from "@/lib/events";
+import { getPublicEventPage } from "@/lib/events";
 import { formatEventDate } from "@/lib/events/format";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatePanel } from "@/components/ui/state-panel";
 import { CalendarX2 } from "lucide-react";
+import { BidiText, TextLine } from "@/components/event-description";
 
 export const dynamic = "force-dynamic";
 
-function availabilityCopy(event: PublicEvent) {
-  if (event.availability === "waitlist") return "Full — join the waitlist";
-  if (event.availability === "closed") return "Registration closed";
-  return "Registration open";
+/** The first lines of a description, set in the direction it is written in. */
+function Summary({ text }: { text: string }) {
+  const { language, dir } = parseDescription(text, "en");
+  return (
+    <p
+      lang={language}
+      dir={dir}
+      className="mt-3 line-clamp-3 text-sm text-foreground/80"
+    >
+      <TextLine line={lineOf(text.replace(/\s+/g, " "), dir)} />
+    </p>
+  );
 }
 
 export default async function MarketingHomePage({
@@ -37,8 +51,8 @@ export default async function MarketingHomePage({
             {period === "past" ? "Past events" : "Upcoming events"}
           </h1>
           <p className="mt-3 max-w-2xl text-foreground/80">
-            Discover workshops and events. Registration uses your name and email
-            only; no member account is required.
+            Discover workshops and events. Each event says how to register, or
+            that no registration is needed.
           </p>
         </div>
         <Button asChild variant="outline">
@@ -76,18 +90,16 @@ export default async function MarketingHomePage({
                       href={`/events/${event.id}`}
                       className="underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                     >
-                      {event.title}
+                      <BidiText text={event.title} />
                     </Link>
                   </h2>
                   <p className="mt-2 text-sm text-foreground/80">
                     Organized by {event.committeeName}
                     {event.location ? ` · ${event.location}` : ""}
                   </p>
-                  <p className="mt-3 line-clamp-3 text-sm text-foreground/80">
-                    {plainDescription(event.description)}
-                  </p>
+                  <Summary text={plainDescription(event.description)} />
                   <p className="mt-4 text-sm font-medium text-foreground">
-                    {availabilityCopy(event)}
+                    {registrationNote(event)}
                   </p>
                   <Button asChild className="mt-4 w-fit">
                     <Link href={`/events/${event.id}`}>View event</Link>

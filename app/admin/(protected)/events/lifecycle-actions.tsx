@@ -22,6 +22,7 @@ import { ConflictAlert } from "@/components/admin/conflict-alert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { EventLifecycleStatus } from "@/lib/admin-events/status";
+import type { RegistrationMethod } from "@/lib/events/registration";
 import { DURATION, EASE_OUT } from "@/lib/motion/variants";
 import { adminErrorMessage } from "@/lib/admin-errors";
 
@@ -36,6 +37,8 @@ type Props = {
   isApproved: boolean;
   /** The event's start time has passed (whatever its status). */
   isPast: boolean;
+  /** How people register (ADR 0053): an event without registration has nothing to hold full. */
+  method: RegistrationMethod;
   lifecycleStatus: EventLifecycleStatus;
 };
 
@@ -224,11 +227,15 @@ export function LifecycleActions(props: Props) {
                   <Action
                     operation="hold_event_full"
                     icon={Ban}
-                    disabled={props.isPast}
+                    disabled={props.isPast || props.method === "none"}
                     hint={
                       props.isPast
                         ? "Registration closed when the event started; there is nothing to hold."
-                        : undefined
+                        : props.method === "none"
+                          ? "This event takes no registrations, so there is nothing to hold."
+                          : props.method === "internal"
+                            ? undefined
+                            : "Visitors see that registration is full, and the link or address is no longer shown."
                     }
                   >
                     Mark registration full

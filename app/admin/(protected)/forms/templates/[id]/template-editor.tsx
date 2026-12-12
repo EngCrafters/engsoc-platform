@@ -363,11 +363,15 @@ export function TemplateEditor({
             structure={structure}
             language={preview}
             title={name}
-            description={description}
+            description={{}}
+            confirmation={{ en: s.confirmationEn, ar: s.confirmationAr }}
             participation={participation}
             teamMin={s.teamMin ?? 2}
             teamMax={s.teamMax ?? 5}
+            teamMembers={s.teamMembers}
             phoneMode={s.phoneMode ?? "optional"}
+            acceptance={s.acceptance}
+            audience={s.audience}
           />
         </div>
       ) : (

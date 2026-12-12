@@ -11,8 +11,9 @@ import {
 import { requireAnyPermission, isUuid } from "@/lib/administration/access";
 import { publicWebsiteOrigin } from "@/lib/event-management/qr";
 import { formatEventDate } from "@/lib/events/format";
-import { REASON_LABELS } from "@/lib/forms/messages";
+import { METHOD_NOTICE } from "@/lib/admin-events/registration";
 import { formGet } from "@/lib/forms/server";
+import { formRegistrationStatus } from "@/lib/forms/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,8 @@ export default async function FormOverviewPage({
   const form = result.form;
   if (!form) return null;
   const s = form.state;
+  const status = formRegistrationStatus(form);
+  const elsewhere = METHOD_NOTICE[s.method ?? "internal"];
   let link: string | null = null;
   try {
     const origin = publicWebsiteOrigin();
@@ -79,7 +82,7 @@ export default async function FormOverviewPage({
                     ? "Full: new registrations join the waitlist."
                     : "Full: no waitlist."
                   : "Open."
-                : (REASON_LABELS[s.reason ?? ""] ?? "Not open.")}
+                : `${status.title}.${status.detail ? ` ${status.detail}` : ""}`}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-3 gap-2 text-center">
@@ -119,9 +122,11 @@ export default async function FormOverviewPage({
           <CardHeader>
             <CardTitle>Where people register</CardTitle>
             <CardDescription>
-              {form.context.kind === "event"
-                ? "On the event's page on the website."
-                : "On the form's own page on the website."}
+              {elsewhere
+                ? `${elsewhere.title}. The event's page says how.`
+                : form.context.kind === "event"
+                  ? "On the event's page on the website."
+                  : "On the form's own page on the website."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">

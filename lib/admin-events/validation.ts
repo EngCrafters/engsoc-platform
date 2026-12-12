@@ -5,6 +5,16 @@
  * English, Arabic or both, with at least one title (ADR 0050). Each message says what to correct.
  */
 
+import {
+  checkRegistrationEmail,
+  checkRegistrationUrl,
+  REGISTRATION_EMAIL_MAX,
+  REGISTRATION_METHODS,
+  REGISTRATION_URL_MAX,
+  type EmailProblem,
+  type UrlProblem,
+} from "@/lib/events/registration";
+
 /** Asia/Muscat wall-clock bounds, as the date input's min and max. They only catch mistyped years. */
 export const EVENT_DATE_RANGE = {
   min: "1980-01-01T00:00",
@@ -29,6 +39,11 @@ export type EventField =
   | "eventDate"
   | "endsAt"
   | "location"
+  | "registrationMethod"
+  | "registrationUrl"
+  | "registrationEmail"
+  | "registrationOpensAt"
+  | "registrationClosesAt"
   | "phoneRequired"
   | "capacity";
 
@@ -43,12 +58,17 @@ export const EVENT_FIELD_ORDER: readonly EventField[] = [
   "description",
   "descriptionEn",
   "descriptionAr",
-  "cover",
   "eventDate",
   "endsAt",
   "location",
+  "cover",
+  "registrationMethod",
+  "registrationUrl",
+  "registrationEmail",
   "phoneRequired",
   "capacity",
+  "registrationOpensAt",
+  "registrationClosesAt",
 ];
 
 export const EVENT_FIELD_LABELS: Record<EventField, string> = {
@@ -63,6 +83,11 @@ export const EVENT_FIELD_LABELS: Record<EventField, string> = {
   eventDate: "Start date and time",
   endsAt: "End date and time",
   location: "Location",
+  registrationMethod: "Registration method",
+  registrationUrl: "Registration link",
+  registrationEmail: "Registration email",
+  registrationOpensAt: "Registration opens",
+  registrationClosesAt: "Registration closes",
   phoneRequired: "Phone Number for Registration",
   capacity: "Capacity",
 };
@@ -101,6 +126,32 @@ const MESSAGES = {
   committeeRequired: "Choose the committee that organizes this event.",
   malformed:
     "The form was not complete. Reload the page and enter the details again.",
+  registrationMethod: "Choose how people register for this event.",
+  registrationUrl: {
+    required:
+      "Enter the address of the registration page, for example https://forms.gle/…",
+    scheme:
+      "Use a web address that starts with https:// (or http://). Other kinds of links are not allowed.",
+    credentials: "Remove the user name and password from the link.",
+    host: "Enter the whole web address, with the site's name, for example https://forms.gle/…",
+    invalid:
+      "This is not a valid web address. Copy it again from the registration page.",
+    too_long: `Use a link of ${REGISTRATION_URL_MAX.toLocaleString("en-US")} characters or fewer.`,
+  } satisfies Record<UrlProblem, string>,
+  registrationEmail: {
+    required: "Enter the email address people write to.",
+    invalid:
+      "Enter one complete email address, for example events@example.com.",
+    too_long: `Use an email address of ${REGISTRATION_EMAIL_MAX} characters or fewer.`,
+  } satisfies Record<EmailProblem, string>,
+  registrationDateInvalid:
+    "Enter a complete, real date and time, or leave it empty.",
+  registrationDateOutOfRange:
+    "Choose a date between 1 January 1980 and 31 December 2100.",
+  registrationClosesFirst:
+    "Registration must close after it opens. Choose a later closing date or an earlier opening date.",
+  registrationDatesDenied:
+    "Changing when registration opens and closes needs the Edit forms permission for this committee. Ask someone who has it, or put the dates back.",
 } as const;
 
 /** True for a real Asia/Muscat wall-clock time written as the date input writes it. */
@@ -136,7 +187,59 @@ export type EventDetailsInput = {
   needsDescription: boolean;
   /** Confirmed registrations: capacity may not go below them. */
   confirmed: number;
+  /** How people register (ADR 0053); absent keeps the current settings. */
+  registration?: RegistrationInput;
 };
+
+/** The registration fields as typed. Only what the chosen method uses is checked. */
+export type RegistrationInput = {
+  method: string;
+  url?: string | null;
+  email?: string | null;
+  /** Date inputs, `YYYY-MM-DDTHH:mm` in Asia/Muscat; empty for none, absent when unchanged. */
+  opensAt?: string | null;
+  closesAt?: string | null;
+};
+
+/** The registration settings' problems: a method, its link or address, and dates in order. */
+export function validateRegistration(input: RegistrationInput) {
+  const errors: EventFieldErrors = {};
+  if (!(REGISTRATION_METHODS as readonly string[]).includes(input.method)) {
+    errors.registrationMethod = MESSAGES.registrationMethod;
+    return errors;
+  }
+  if (input.method === "external") {
+    const checked = checkRegistrationUrl(input.url ?? "");
+    if ("problem" in checked)
+      errors.registrationUrl = MESSAGES.registrationUrl[checked.problem];
+  }
+  if (input.method === "email") {
+    const checked = checkRegistrationEmail(input.email ?? "");
+    if ("problem" in checked)
+      errors.registrationEmail = MESSAGES.registrationEmail[checked.problem];
+  }
+  const date = (value: string | null | undefined) => {
+    const text = value?.trim();
+    if (!text) return null;
+    if (!isEventDateValue(text)) return MESSAGES.registrationDateInvalid;
+    return text < EVENT_DATE_RANGE.min || text > EVENT_DATE_RANGE.max
+      ? MESSAGES.registrationDateOutOfRange
+      : null;
+  };
+  const opens = date(input.opensAt);
+  const closes = date(input.closesAt);
+  if (opens) errors.registrationOpensAt = opens;
+  if (closes) errors.registrationClosesAt = closes;
+  if (
+    !opens &&
+    !closes &&
+    input.opensAt?.trim() &&
+    input.closesAt?.trim() &&
+    input.opensAt.trim() >= input.closesAt.trim()
+  )
+    errors.registrationClosesAt = MESSAGES.registrationClosesFirst;
+  return errors;
+}
 
 /** Every problem with the details, one message per field; empty when they can be saved. */
 export function validateEventDetails(input: EventDetailsInput) {
@@ -190,12 +293,14 @@ export function validateEventDetails(input: EventDetailsInput) {
     else if (value < input.confirmed)
       errors.capacity = MESSAGES.capacityBelowConfirmed(input.confirmed);
   }
-  return errors;
+  return input.registration
+    ? { ...errors, ...validateRegistration(input.registration) }
+    : errors;
 }
 
 /**
- * The message for a refusal the database explains with a field and a reason (migrations 0060 and
- * 0061), or null when it names no field this form shows.
+ * The message for a refusal the database explains with a field and a reason (migrations 0060, 0061
+ * and 0064), or null when it names no field this form shows.
  */
 export function eventProblemMessage(problem: {
   code?: string;
@@ -208,8 +313,49 @@ export function eventProblemMessage(problem: {
       field: "capacity",
       message: MESSAGES.capacityBelowConfirmed(problem.confirmed ?? 0),
     };
+  // The method and its link belong to the event; the two dates to its form (ADR 0053).
+  if (problem.code === "FORBIDDEN" && problem.field === "registrationOpensAt")
+    return {
+      field: "registrationOpensAt",
+      message: MESSAGES.registrationDatesDenied,
+    };
   if (problem.code !== "VALIDATION_ERROR") return null;
   switch (problem.field) {
+    case "registration":
+    case "registrationMethod":
+      return {
+        field: "registrationMethod",
+        message: MESSAGES.registrationMethod,
+      };
+    case "registrationUrl":
+      return {
+        field: "registrationUrl",
+        message:
+          MESSAGES.registrationUrl[
+            problem.reason === "required" || problem.reason === "too_long"
+              ? problem.reason
+              : "invalid"
+          ],
+      };
+    case "registrationEmail":
+      return {
+        field: "registrationEmail",
+        message:
+          MESSAGES.registrationEmail[
+            problem.reason === "required" ? "required" : "invalid"
+          ],
+      };
+    case "registrationOpensAt":
+    case "registrationClosesAt":
+      return {
+        field: problem.field,
+        message:
+          problem.reason === "before_open"
+            ? MESSAGES.registrationClosesFirst
+            : problem.reason === "out_of_range"
+              ? MESSAGES.registrationDateOutOfRange
+              : MESSAGES.registrationDateInvalid,
+      };
     case "title":
       return { field: "title", message: MESSAGES.titleRequired };
     case "titleEn":

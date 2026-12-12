@@ -38,7 +38,14 @@ import type {
 
 export type ActionResult<T = unknown> =
   | ({ ok: true; message: string } & T)
-  | { ok: false; code: string; message: string; problems?: string[] };
+  | {
+      ok: false;
+      code: string;
+      message: string;
+      problems?: string[];
+      /** The setting the database refused, when it names one. */
+      field?: string;
+    };
 
 async function actor() {
   const manager = await getManagerContext();
@@ -116,6 +123,7 @@ export async function saveFormAction(
       return {
         ok: false,
         code: result.code,
+        field: "attendanceEnabled",
         message:
           "Attendance stays on while this form's certificates are issued on attendance. Change the certificate rule first.",
       };

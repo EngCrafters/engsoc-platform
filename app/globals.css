@@ -294,6 +294,12 @@ html {
   html {
     @apply font-sans;
   }
+  /* Geist has no Arabic letters, and its fallback face draws them small: use the system's own. */
+  :lang(ar) {
+    font-family:
+      "Segoe UI", "SF Arabic", "Noto Sans Arabic", "Geeza Pro", Tahoma, Arial,
+      sans-serif;
+  }
 }
 
 @keyframes shimmer {

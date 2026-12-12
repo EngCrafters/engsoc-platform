@@ -1,6 +1,11 @@
 import "server-only";
 
-import type { PublicEvent, PublicEventPage } from "@/lib/events";
+import type {
+  EventRegistration,
+  PublicEvent,
+  PublicEventPage,
+} from "@/lib/events";
+import { internalRegistration } from "@/lib/events/registration";
 import type { RegistrationConflictReason } from "@/lib/api/problems";
 import type {
   RegisterForEventError,
@@ -33,6 +38,11 @@ export type EventDto = {
   descriptionAr: string | null;
   /** ADR 0051: the optional end time (ISO 8601), null without one. */
   endsAt: string | null;
+  /**
+   * ADR 0053: how people register, the state and dates of that registration, and the link or
+   * address while it is open. `availability` stays about registration through ESSQU.
+   */
+  registration: EventRegistration;
 };
 
 export type EventListDto = {
@@ -64,6 +74,21 @@ export function toEventDto(event: PublicEvent): EventDto {
     descriptionEn: event.descriptionEn ?? null,
     descriptionAr: event.descriptionAr ?? null,
     endsAt: event.endsAt ? event.endsAt.toISOString() : null,
+    registration: toRegistrationSettingsDto(event),
+  };
+}
+
+/** Field by field, like the event; the link and address leave only while registration is open. */
+function toRegistrationSettingsDto(event: PublicEvent): EventRegistration {
+  const r = event.registration ?? internalRegistration(event.availability);
+  const open = r.state === "open";
+  return {
+    method: r.method,
+    state: r.state,
+    opensAt: r.opensAt,
+    closesAt: r.closesAt,
+    url: open && r.method === "external" ? r.url : null,
+    email: open && r.method === "email" ? r.email : null,
   };
 }
 

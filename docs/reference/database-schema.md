@@ -727,6 +727,24 @@ the event) and refuses any other value (`23514`).
 | Permissions                                                    | Area `attendance`: `attendance.view`, `.configure`, `.scan`, `.record`, `.export` (sort 160–164, scopable)                                                                                                                                                    |
 | Audit                                                          | `registration.completed`, `registration.uncompleted`; rows about a form carry `changes.formId` (index for attendance history)                                                                                                                                 |
 
+### Event registration methods (0064, ADR 0053)
+
+Not applied to any hosted database (rehearsed locally on 2026-12-12). How people register for an
+event, stored on the event; the event keeps its one registration form whatever the method.
+
+| Object                       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `public.events`              | `registration_method` (`text NOT NULL DEFAULT 'internal'`: `internal`, `external`, `email`, `none`); `registration_url` (≤ 2000, `http`/`https` with a real host name, no credentials, required for `external`); `registration_email` (≤ 254, one address safe in a `mailto:` link, required for `email`). Constraints `events_registration_method_check`, `_url_check`, `_email_check`, `_target_check`. The link and the address are kept when the method changes. Every existing event became `internal` |
+| `private.registration_forms` | No column change. Its `opens_at`, `closes_at` and `status` (`closed` by hand) now apply to the `external` and `email` methods too; `form_state` reports `method` (and `reason = 'method'`, not open) while the event registers elsewhere or not at all                                                                                                                                                                                                                                                      |
+| Form structure               | A question may carry `teammate` (`true` or `false`): whether team leaders collect it from teammates. Without it, the dashboard decides from the wording ([`lib/forms/teammates.ts`](../../lib/forms/teammates.ts)). Not on layout items                                                                                                                                                                                                                                                                     |
+| Audit                        | `event.registration_changed` (`before` and `after` method, link and address; `registrationsKept`); a save of the dates from the event editor writes `form.saved` with `via: 'event'`                                                                                                                                                                                                                                                                                                                        |
+
+The public state is derived by `event_registration` and never stored: `none` for the `none` method
+(also after the event has started); for `internal` the form's state (`open`, `waitlist`, `full`,
+`not_open`, `closed`); for `external` and `email` `not_open` before the form's opening date,
+`closed` after its closing date, when an organizer closed it or once the event has started, `full`
+when an organizer marked the event full, otherwise `open`.
+
 ### Google Forms import (0063, ADR 0052)
 
 Applied to staging on 2026-12-11; not applied to production. No table or column changes. Audit

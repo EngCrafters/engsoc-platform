@@ -44,12 +44,3 @@ export function publishProblem(problem: string): string {
       return "Something in the form is incomplete.";
   }
 }
-
-export const REASON_LABELS: Record<string, string> = {
-  draft: "Draft: not published yet",
-  closed: "Closed by the organizers",
-  archived: "Archived",
-  event_unavailable: "The event is not public",
-  not_open: "Not open yet",
-  ended: "Registration has ended",
-};

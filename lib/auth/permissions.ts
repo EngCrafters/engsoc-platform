@@ -194,7 +194,7 @@ export function parseAccess(
   return { access, committees };
 }
 
-type HasAccess = { access: DashboardAccess };
+export type HasAccess = { access: DashboardAccess };
 
 /**
  * Whether the person holds the permission: society-wide, or for `committeeId` when one is given.
