@@ -287,6 +287,16 @@ website's `/login` page renders: that depends only on the website's own `SUPABAS
     - deploy the website: it shows the time range and treats an event as past once it ends. A
       website deployed first shows events as before (no end arrives).
 
+12. **Event registration methods (ADR 0053, migration 0064)** are additive:
+    - apply 0064 (after 0063). Every existing event becomes `internal`; the running Core keeps
+      working (its 11-argument `save_event` keeps each event's method);
+    - deploy Core (the release gate requires 64): the method selector in the event editor,
+      `registration` on events, `teammateQuestions` on forms, the form settings' sections and
+      preview;
+    - deploy the website: the four methods on event pages, cards and lists, "Copy required details"
+      for teams, the right-to-left description renderer and the form layout. A website deployed
+      before Core receives no `registration` and shows every event as registering here, as before.
+
 ## Diagnosing integration failures
 
 | Symptom on the website                                                      | Where to look                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

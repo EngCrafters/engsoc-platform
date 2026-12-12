@@ -27,3 +27,9 @@ is the site's `/`.
 There is no API route in this folder and none should be added here. If a
 feature genuinely needs a public HTTP endpoint, that's a new conversation,
 not a default.
+
+Event pages show how each event registers (ADR 0053): the ESSQU form, a Register now link opening
+in a new tab, Register by email with the address to copy, or that no registration is needed, using
+`lib/events/registration-note.ts`. Descriptions render with `components/event-description.tsx`
+in the page's language, or the other one when it is the only one, with its own direction. The
+organizing committee is not shown on the public event page.

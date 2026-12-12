@@ -18,6 +18,8 @@ shell for one run; never commit it or write it to a file in the repository.
 | `flight-0059.mjs`      | Pre-flight and post-flight checks for 0059; counts only                                                               | Nothing (read-only transaction)       |
 | `flight-0060-0061.mjs` | Checks before 0060, between the two and after 0061; counts and checksums only                                         | Nothing (read-only transaction)       |
 | `flight-0062.mjs`      | Pre-flight and post-flight checks for 0062; counts and checksums only                                                 | Nothing (read-only transaction)       |
+| `flight-0063.mjs`      | Pre-flight and post-flight checks for 0063; counts and checksums only                                                 | Nothing (read-only transaction)       |
+| `flight-0064.mjs`      | Pre-flight and post-flight checks for 0064; counts and checksums only                                                 | Nothing (read-only transaction)       |
 | `apply-migration.mjs`  | One journaled migration in one transaction with its history row, checking the schema version before and after         | The target database, when not refused |
 
 Environments:
@@ -175,3 +177,30 @@ changes); deploy this release of Core after it (its schema check requires 63). T
 change. Connecting Google accounts also needs the OAuth client and its three variables
 ([Configuration](../../docs/reference/configuration.md#google-forms-import-adr-0052)). No down
 migration: the way back is the backup.
+
+## 0064 (event registration methods, ADR 0053)
+
+One transaction, after 0063. It adds `registration_method` (default `internal`, so every existing
+event keeps registering on its ESSQU form), `registration_url` and `registration_email` to
+`public.events` with their constraints, the audit action `event.registration_changed`, a new
+`save_event` signature (the previous one stays as a wrapper) and replaced readers; it changes no
+stored value. While it adds the columns it holds a brief exclusive lock on `events`. **Not applied
+anywhere hosted.** Rehearsed locally on 2026-12-12 (schema 63 with synthetic events and
+registrations: every check passed; the unchanged and availability lines were equal). With the
+owner's approval of 0064:
+
+```sh
+node scripts/rollout/backup.mjs --environment staging --expect-version 63 --out <a new, empty directory outside the repository>
+node scripts/rollout/flight-0064.mjs --environment staging --stage pre | tee <outside>/pre-0064.txt
+node scripts/rollout/apply-migration.mjs --environment staging --migration 0064_event_registration_methods --from 63 --to 64 --i-am-authorized
+node scripts/rollout/flight-0064.mjs --environment staging --stage post | tee <outside>/post-0064.txt
+```
+
+The "unchanged" INFO lines must be equal. The "availability" line may change only for a full event
+without a waitlist (now `closed`, as its form already said) or a full event whose form reviews each
+registration (now `open`). The running Core keeps working on 0064 (it saves through the earlier
+`save_event`, which keeps each event's method); deploy this release of Core after it (its schema
+check requires 64), then the website, which reads the new `registration` object and falls back to
+`availability` without it. No down migration: the way back is the backup. As recorded in
+[Known gaps](../../docs/known-gaps.md), the project called staging here serves the public sites, so
+this rollout reaches live data.

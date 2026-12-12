@@ -256,6 +256,14 @@ allowed one, and refuse any other.
       "location": "Engineering Building, Room 101",
       "committeeName": "Media Committee",
       "availability": "open",
+      "registration": {
+        "method": "external",
+        "state": "open",
+        "opensAt": null,
+        "closesAt": "2026-11-01T20:00:00.000Z",
+        "url": "https://forms.gle/ExampleForm1",
+        "email": null
+      },
       "coverImageUrl": "/v1/events/8d0f6f1e-3c6b-4a59-9d2a-5f6e7a8b9c0d/image?v=2b7c…e1.webp",
       "phoneRequired": false
     }
@@ -270,6 +278,24 @@ allowed one, and refuse any other.
 - `waitlist` when status is `full`, anyone is waitlisted, or confirmed registrations have reached
   capacity;
 - `open` otherwise.
+
+Since migration 0064 it follows `registration` (below): `closed` for an event that registers by link
+or email while that registration is not open, or that takes no registration; `closed` for a full
+event whose form has no waitlist; `open` for a full event whose form reviews each registration.
+
+`registration` (ADR 0053, migration 0064) says how people register:
+
+| Field      | Meaning                                                                                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `method`   | `internal` (the event's ESSQU form), `external` (another platform), `email`, `none` (no registration needed). Events created before 0064 are `internal`                                            |
+| `state`    | `open`, `waitlist`, `full`, `not_open`, `closed`, or `none` (exactly when the method is `none`, also after the event). For `external` and `email`: from the form's dates and status, and the event |
+| `opensAt`  | When registration opens, or `null`                                                                                                                                                                 |
+| `closesAt` | When it closes (never after the start), or `null`                                                                                                                                                  |
+| `url`      | The link, only for `external` while `state` is `open`; otherwise `null`. Always `http` or `https` with a real host name and no credentials                                                         |
+| `email`    | The address, only for `email` while `state` is `open`; otherwise `null`                                                                                                                            |
+
+Registrations made through a link or by email are never counted by Core. A website that predates
+this field keeps using `availability`.
 
 `coverImageUrl` is relative to Core's origin. The DTO field list is explicit in
 [`lib/api/dto.ts`](../../lib/api/dto.ts).
@@ -295,7 +321,10 @@ and an unknown ID all return the same 404. Source:
 The detail adds `registrationForm: { id, custom }` (ADR 0046): the event's registration form, and
 whether it asks more than name, email and phone. When `custom` is true the website registers on
 the form's page (`/forms/{id}`); the plain registration below answers 409 `form-required`. The
-field is left out when the form can't be read, and the event still loads.
+field is left out when the form can't be read, and the event still loads. Since 0064 `custom` is
+also true when the form has its own title, introduction, confirmation, dates or member options, and
+the field is left out while the event registers elsewhere or not at all (the plain registration
+then answers 409 `registration-closed`).
 
 ### `GET /v1/events/{eventId}/image`
 
@@ -999,8 +1028,12 @@ their reason; `RATE_LIMITED` 429 with `Retry-After: 600`; anything else 503.
   `projectId: null` and an empty title while the project is unpublished, or `{kind:"standalone"}`),
   `status` (`published` or `closed`), `acceptance`, `participation`, `teamMin`, `teamMax`,
   `teamMembers`, `audience`, `allowEdit`, `allowWithdraw`, `confirmation`, `state` (`open`,
-  `reason`, `full`, `waitlistAvailable`, `opensAt`, `closesAt`, `phoneMode`), `version` and the
-  published `structure`. Drafts, archived forms and forms of events that aren't public are 404.
+  `reason`, `full`, `waitlistAvailable`, `opensAt`, `closesAt`, `phoneMode`), `version`, the
+  published `structure` and, since 0064, `teammateQuestions`: the ids of the questions a team
+  leader collects from teammates (ADR 0053; empty when only individuals register). The structure
+  leaves out the dashboard's own `teammate` setting. `state.reason` is `method` while the form's
+  event registers elsewhere or not at all. Drafts, archived forms and forms of events that aren't
+  public are 404.
 - **Cache:** `public, s-maxage=15, stale-while-revalidate=60`.
 
 ### `GET /v1/projects/{id}/forms`

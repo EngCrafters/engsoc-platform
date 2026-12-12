@@ -57,7 +57,7 @@ export const EVENT_STATUS_META: Record<
   },
   published: {
     label: "Published",
-    description: "Visible on the public site and open for registration.",
+    description: "Visible on the public site.",
   },
   full: {
     label: "Full",

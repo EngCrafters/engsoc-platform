@@ -1,3 +1,8 @@
+import type {
+  RegistrationMethod,
+  RegistrationState,
+} from "@/lib/events/registration";
+
 export const ADMIN_EVENT_FILTERS = [
   "all",
   "draft",
@@ -10,6 +15,26 @@ export const ADMIN_EVENT_FILTERS = [
 export type AdminEventFilter = (typeof ADMIN_EVENT_FILTERS)[number];
 
 export type AdminEventCursor = { eventDate: string; id: string };
+
+/** How an event registers people, and where that stands (ADR 0053). */
+export type AdminEventRegistration = {
+  /** Whether its ESSQU form takes registrations now, and why not. */
+  open: boolean;
+  reason: string | null;
+  closesAt: string | null;
+  method: RegistrationMethod;
+  url: string | null;
+  email: string | null;
+  /** What visitors see, whatever the method. */
+  state: RegistrationState;
+  /** The form's own status and dates, which apply to every method but none. */
+  formStatus: "draft" | "published" | "closed" | "archived" | null;
+  formOpensAt: string | null;
+  formClosesAt: string | null;
+  confirmed: number;
+  waitlisted: number;
+  pending: number;
+};
 
 export type AdminEvent = {
   id: string;
@@ -40,11 +65,9 @@ export type AdminEvent = {
   attendedCount?: number;
   certificateCount?: number;
   formId?: string | null;
-  registration?: {
-    open: boolean;
-    reason: string | null;
-    closesAt: string | null;
-  } | null;
+  registration?: AdminEventRegistration | null;
+  /** In lists too (ADR 0053). */
+  registrationMethod?: RegistrationMethod;
 };
 
 export const ADMIN_EVENT_PAGE_SIZE = 20;

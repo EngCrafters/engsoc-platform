@@ -3,6 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import type { RegistrationMethod } from "@/lib/events/registration";
 import type { AttendanceScope } from "./attendance";
 
 export type EventOptions = {
@@ -184,7 +185,6 @@ export function coverImageUrl(
   return key ? `/v1/events/${eventId}/image?v=${key.split("/").at(-1)}` : null;
 }
 
-/** Creates or edits an event. `notices`: participants told of a new date (ADR 0035). */
 /** An event's English and Arabic title and description (ADR 0050); null where a language has none. */
 export type EventContent = {
   titleEn: string | null;
@@ -194,9 +194,23 @@ export type EventContent = {
 };
 
 /**
- * The dashboard's save (migrations 0061, 0062): actor, event (or null), committee (or null), revision
- * (or null), the content in both languages, start, location, capacity, cover key, phone requirement
- * and the optional end time (ADR 0051).
+ * The registration settings of a save (ADR 0053). A key left out keeps its current value; the two
+ * dates belong to the event's form and need `forms.edit`, so they are sent only when changed.
+ */
+export type RegistrationSettings = {
+  method?: RegistrationMethod;
+  url?: string | null;
+  email?: string | null;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  /** The organizer confirmed changing the method of an event people registered for. */
+  acknowledged?: boolean;
+};
+
+/**
+ * The dashboard's save (migrations 0061, 0062, 0064): actor, event (or null), committee (or null),
+ * revision (or null), the content in both languages, start, location, capacity, cover key, phone
+ * requirement, the optional end time (ADR 0051) and the registration settings (null keeps them).
  */
 export function saveEvent(
   values: [
@@ -211,10 +225,12 @@ export function saveEvent(
     cover: string | null,
     phoneRequired: boolean,
     endsAt: string | null,
+    registration: RegistrationSettings | null,
   ]
 ) {
   const [actor, event, committee, revision, content, date, location] = values;
-  const [, , , , , , , capacity, cover, phoneRequired, endsAt] = values;
+  const [, , , , , , , capacity, cover, phoneRequired, endsAt, registration] =
+    values;
   return result<{
     code: string;
     eventId?: string;
@@ -224,10 +240,18 @@ export function saveEvent(
     reason?: string;
     confirmed?: number;
     registrationKeptClosed?: boolean;
+    registrationMethodChanged?: boolean;
+    /** With METHOD_CHANGE_UNCONFIRMED: the change to confirm, and who registered here. */
+    from?: RegistrationMethod;
+    to?: RegistrationMethod;
+    registrations?: number;
+    waitlisted?: number;
+    pending?: number;
   }>(sql`SELECT private.save_event(
     ${actor}::uuid,${event}::uuid,${committee}::uuid,${revision}::integer,
     ${JSON.stringify(content)}::jsonb,${date}::timestamptz,${location}::text,
-    ${capacity}::integer,${cover}::text,${phoneRequired}::boolean,${endsAt}::timestamptz) AS result`);
+    ${capacity}::integer,${cover}::text,${phoneRequired}::boolean,${endsAt}::timestamptz,
+    ${registration ? JSON.stringify(registration) : null}::text::jsonb) AS result`);
 }
 
 export function memberProfile(actor: string) {

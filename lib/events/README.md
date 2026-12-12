@@ -31,6 +31,19 @@ Each event carries `titleEn`, `titleAr`, `descriptionEn` and `descriptionAr` (AD
 `private.public_event_options`), null where a language has none; `title` and `description` stay
 the display text (English, otherwise Arabic).
 
+How people register (ADR 0053, migration 0064) is `registration` on each event: the method
+(`internal`, `external`, `email`, `none`), the derived state, the dates, and the link or address
+only while registration is open. `registration.ts` holds the rules for links and addresses (the
+same as the migration's constraints), where a link leads, `mailto:` links and the subject;
+`registration-note.ts` words a card's line and the event page's registration section for Core's
+own public pages.
+
+Descriptions are read by `description.ts` (paragraphs, headings, numbered and bulleted lists,
+bold, links, each block's language and direction, phrases in the other language isolated) and
+rendered by `components/event-description.tsx`; `description-format.ts` is the editor's toolbar,
+writing the plain text the reader reads back. ESWebsite has a copy of the reader
+(`lib/event-description.ts`); both test `tests/fixtures/event-descriptions.json`.
+
 Import from `./index.ts` only. `./db.ts` (queries), `./types.ts` (shapes) and
 `./format.ts` (Asia/Muscat date formatting, D01) are implementation details
 and shouldn't be imported directly from outside `lib/events/`.

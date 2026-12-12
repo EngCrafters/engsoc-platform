@@ -30,7 +30,8 @@ test("public detail has safe metadata and appropriate admission controls", async
   await expect(
     page.getByRole("heading", { name: "Open E2E event" })
   ).toBeVisible();
-  await expect(page.getByText("E2E Committee")).toBeVisible();
+  // ADR 0053: the page no longer names the organizing committee.
+  await expect(page.getByText("E2E Committee")).toHaveCount(0);
   await expect(page.getByLabel("Name")).toBeVisible();
   await expect(page.getByRole("button", { name: "Register" })).toBeVisible();
   await page.goto(`/events/${E2E_EVENTS.full}`);

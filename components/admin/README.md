@@ -19,3 +19,8 @@ identity, active committee scope, permissions, password recovery, and sign-out. 
 explains missing committee access and offers sign-out. Neither exposes
 grant/revoke or other maintenance controls; the shell always labels the user
 "Committee manager", never "Owner".
+
+Long editors (an event, a form's settings) are built from `EditorSection` (a titled group of fields
+across the full width, `editor-section.tsx`) and `SaveBar` (the sticky bar with the saved or
+unsaved state and the save button, `save-bar.tsx`), on a page marked `data-page-width="wide"`.
+`ConflictAlert` offers to reload when someone else saved first; what was typed stays until then.

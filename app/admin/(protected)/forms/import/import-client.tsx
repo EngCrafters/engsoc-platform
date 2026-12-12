@@ -776,13 +776,12 @@ export function ImportClient({
                           : details.titleEn || details.titleAr
                     }
                     description={
-                      previewLang === "ar"
-                        ? target && !useDetails
-                          ? target.descriptionAr || target.descriptionEn
-                          : details.descriptionAr || details.descriptionEn
-                        : target && !useDetails
-                          ? target.descriptionEn || target.descriptionAr
-                          : details.descriptionEn || details.descriptionAr
+                      target && !useDetails
+                        ? { en: target.descriptionEn, ar: target.descriptionAr }
+                        : {
+                            en: details.descriptionEn,
+                            ar: details.descriptionAr,
+                          }
                     }
                     participation={target?.participation ?? "individual"}
                     teamMin={target?.teamMin ?? null}

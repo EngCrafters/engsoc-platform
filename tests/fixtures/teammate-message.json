@@ -1,0 +1,241 @@
+[
+  {
+    "name": "a team with its own questions: sections, choices, a file, an optional block and a conditional question",
+    "participation": "either",
+    "teamMembers": "anyone",
+    "teamMin": 3,
+    "teamMax": 5,
+    "title": {
+      "en": "Sumo Robot",
+      "ar": "سومو روبوت"
+    },
+    "structure": {
+      "items": [
+        {
+          "id": "q_idea000001",
+          "type": "short_text",
+          "label": {
+            "en": "Your robot's idea",
+            "ar": "فكرة الروبوت"
+          },
+          "required": true
+        },
+        {
+          "id": "q_count00001",
+          "type": "number",
+          "label": {
+            "en": "Number of team members",
+            "ar": "عدد أعضاء الفريق"
+          },
+          "required": true
+        },
+        {
+          "id": "q_team000001",
+          "type": "section",
+          "label": {
+            "en": "2nd member",
+            "ar": "العضو الثاني"
+          },
+          "condition": {
+            "question": "$participation",
+            "op": "equals",
+            "value": "team"
+          }
+        },
+        {
+          "id": "q_phone00002",
+          "type": "phone",
+          "label": {
+            "en": "Phone number:",
+            "ar": "رقم الهاتف:"
+          },
+          "required": true
+        },
+        {
+          "id": "q_squid00002",
+          "type": "short_text",
+          "label": {
+            "en": "University ID *",
+            "ar": "الرقم الجامعي *"
+          },
+          "help": {
+            "en": "8 digits, for example 136789",
+            "ar": "8 أرقام، مثل 136789"
+          },
+          "required": false
+        },
+        {
+          "id": "q_major00002",
+          "type": "dropdown",
+          "label": {
+            "en": "Discipline",
+            "ar": "التخصص"
+          },
+          "required": true,
+          "options": [
+            {
+              "id": "o_mech",
+              "label": {
+                "en": "Mechanical",
+                "ar": "ميكانيكية"
+              }
+            },
+            {
+              "id": "o_elec",
+              "label": {
+                "en": "Electrical",
+                "ar": "كهربائية"
+              }
+            }
+          ]
+        },
+        {
+          "id": "q_third00001",
+          "type": "description",
+          "help": {
+            "en": "3rd member (if any)",
+            "ar": "العضو الثالث (إن وجد)"
+          }
+        },
+        {
+          "id": "q_phone00003",
+          "type": "phone",
+          "label": {
+            "en": "Phone number",
+            "ar": "رقم الهاتف"
+          }
+        },
+        {
+          "id": "q_card000003",
+          "type": "file",
+          "label": {
+            "en": "Student card",
+            "ar": "البطاقة الجامعية"
+          },
+          "validation": {
+            "types": ["image", "pdf"]
+          }
+        },
+        {
+          "id": "q_final00001",
+          "type": "section",
+          "label": {
+            "en": "Before you send",
+            "ar": "قبل الإرسال"
+          }
+        },
+        {
+          "id": "q_bus0000001",
+          "type": "yes_no",
+          "label": {
+            "en": "Does the team need transport?",
+            "ar": "هل يحتاج الفريق إلى نقل؟"
+          },
+          "required": true
+        },
+        {
+          "id": "q_pickup0001",
+          "type": "short_text",
+          "label": {
+            "en": "Each member's pick-up point",
+            "ar": "نقطة الانطلاق لكل عضو"
+          },
+          "required": true,
+          "condition": {
+            "question": "q_bus0000001",
+            "op": "equals",
+            "value": true
+          }
+        },
+        {
+          "id": "q_terms00001",
+          "type": "consent",
+          "label": {
+            "en": "All team members accept the rules",
+            "ar": "يوافق جميع أعضاء الفريق على الشروط"
+          },
+          "required": true
+        }
+      ]
+    },
+    "questions": [
+      "q_phone00002",
+      "q_squid00002",
+      "q_major00002",
+      "q_phone00003",
+      "q_card000003",
+      "q_pickup0001"
+    ],
+    "text": {
+      "en": "Sumo Robot: team registration details\n\nPlease send me these details so I can register our team.\nTeam size: 3 to 5 people, including me.\n\nEvery teammate\n• Full name:\n• Email address:\n\n2nd member\n• Phone number:\n• University ID (8 digits, for example 136789; optional):\n• Discipline (choose: Mechanical, Electrical):\n\n3rd member (if any) (optional)\n• Phone number:\n• Student card (file):\n\nBefore you send\n• Each member's pick-up point (only if the form asks for it):",
+      "ar": "سومو روبوت: بيانات تسجيل الفريق\n\nيرجى إرسال البيانات التالية لأتمكن من تسجيل فريقنا.\nعدد أعضاء الفريق: من 3 إلى 5، وأنا منهم.\n\nكل عضو في الفريق\n• الاسم الكامل:\n• البريد الإلكتروني:\n\nالعضو الثاني\n• رقم الهاتف:\n• الرقم الجامعي (8 أرقام، مثل 136789؛ اختياري):\n• التخصص (اختر: ميكانيكية، كهربائية):\n\nالعضو الثالث (إن وجد) (اختياري)\n• رقم الهاتف:\n• البطاقة الجامعية (ملف):\n\nقبل الإرسال\n• نقطة الانطلاق لكل عضو (فقط إذا طلبه النموذج):"
+    }
+  },
+  {
+    "name": "members only, a fixed team size, and a question written in one language",
+    "participation": "team",
+    "teamMembers": "members",
+    "teamMin": 4,
+    "teamMax": 4,
+    "title": {
+      "en": "Bridge Contest",
+      "ar": "Bridge Contest"
+    },
+    "structure": {
+      "items": [
+        {
+          "id": "q_sizes00001",
+          "type": "short_text",
+          "label": {
+            "en": "T-shirt size of each member",
+            "ar": ""
+          },
+          "required": true
+        }
+      ]
+    },
+    "questions": ["q_sizes00001"],
+    "text": {
+      "en": "Bridge Contest: team registration details\n\nPlease send me these details so I can register our team.\nTeam size: 4 people, including me.\n\nEvery teammate\n• Full name:\n• Email address of your Society account:\n\nOther details\n• T-shirt size of each member:",
+      "ar": "Bridge Contest: بيانات تسجيل الفريق\n\nيرجى إرسال البيانات التالية لأتمكن من تسجيل فريقنا.\nعدد أعضاء الفريق: 4، وأنا منهم.\n\nكل عضو في الفريق\n• الاسم الكامل:\n• البريد الإلكتروني لحسابك في الجماعة:\n\nبيانات أخرى\n• T-shirt size of each member:"
+    }
+  },
+  {
+    "name": "nothing beyond what every team gives",
+    "participation": "team",
+    "teamMembers": "anyone",
+    "teamMin": 2,
+    "teamMax": 3,
+    "title": {
+      "en": "Quiz Night",
+      "ar": "ليلة المسابقات"
+    },
+    "structure": {
+      "items": [
+        {
+          "id": "q_topic00001",
+          "type": "short_text",
+          "label": {
+            "en": "Favourite topic",
+            "ar": "الموضوع المفضل"
+          },
+          "required": true
+        },
+        {
+          "id": "q_lead000001",
+          "type": "phone",
+          "label": {
+            "en": "Team leader's phone",
+            "ar": "هاتف قائد الفريق"
+          },
+          "required": true
+        }
+      ]
+    },
+    "questions": [],
+    "text": {
+      "en": "Quiz Night: team registration details\n\nPlease send me these details so I can register our team.\nTeam size: 2 to 3 people, including me.\n\nEvery teammate\n• Full name:\n• Email address:",
+      "ar": "ليلة المسابقات: بيانات تسجيل الفريق\n\nيرجى إرسال البيانات التالية لأتمكن من تسجيل فريقنا.\nعدد أعضاء الفريق: من 2 إلى 3، وأنا منهم.\n\nكل عضو في الفريق\n• الاسم الكامل:\n• البريد الإلكتروني:"
+    }
+  }
+]

@@ -59,7 +59,9 @@ Use `tabular-nums` for counts, capacity, and any figure in a column.
   structure. `SidebarProvider` with `--sidebar-width` 18rem and
   `--header-height` 3rem, an inset `AdminSidebar`, `SidebarInset`, and
   `AdminHeader` (sidebar trigger, breadcrumb, theme toggle). Content sits in a
-  `max-w-7xl` column with 16px gutters on mobile and 24px on large screens.
+  `max-w-7xl` column with 16px gutters on mobile and 24px on large screens. A
+  page that edits long text (the event editor, a form's settings) marks an
+  element `data-page-width="wide"` and gets up to 104rem.
   On mobile the sidebar is the shadcn `Sheet` and closes after navigation.
 - **Page header** (`AdminPageHeader`): title, one-line description, optional
   context row (status, committee) and the page's primary action on the right.
@@ -70,9 +72,12 @@ Use `tabular-nums` for counts, capacity, and any figure in a column.
 - **Lists** are shadcn `Table` inside a bordered, rounded container, with
   secondary columns hidden on small screens and their content folded under the
   title.
-- **Forms** use `EventFormSection`: a title and description beside a group of
-  fields, sections separated by rules; a bordered Status panel with the primary
-  save action beside them on wide screens.
+- **Forms** use `EditorSection` (`components/admin/editor-section.tsx`): a title,
+  a description and optional controls (a language switch) above a group of
+  fields across the full width, sections separated by rules, not cards. Long
+  forms put a `SaveBar` (`components/admin/save-bar.tsx`) first: it stays in view,
+  says what is edited and whether it is saved, and holds the primary save
+  action.
 - **Settings** (`components/settings-dialog.tsx`): shadcn sidebar-13 pattern in
   a `Dialog` (full screen on mobile). Rows are `SettingRow` (title and help on
   the left, control on the right, stacking by container width).
@@ -94,6 +99,17 @@ Use `tabular-nums` for counts, capacity, and any figure in a column.
 - **Feedback:** `Alert` for callouts, `StatePanel` (via `EmptyState` /
   `ErrorState`) for empty and error pages, `MessageBanner` for form results,
   `sonner` toasts for saves. `Spinner` and `Skeleton` for loading.
+- **Choices:** `SegmentedControl` (`components/ui/segmented-control.tsx`) for a
+  short row where exactly one is on: a language, a view, a screen size.
+- **Copying:** `CopyButton` (`components/ui/copy-button.tsx`) copies text and
+  says "Copied" briefly, falling back to selecting the text where the browser
+  refuses.
+- **Arabic text:** anything in Arabic sits in an element with `lang="ar"`
+  (and `dir="rtl"`); `:lang(ar)` in `app/globals.css` gives it the Arabic font
+  and line height. Event descriptions render through
+  `components/event-description.tsx`, which sets the language and direction per
+  block and isolates phrases in the other language; never `dir="auto"` on nested
+  elements.
 - **Brand mark:** `BrandMark` renders `public/brand/engineering-society-logo.png`,
   the only colored asset.
 

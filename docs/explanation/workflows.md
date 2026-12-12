@@ -398,6 +398,34 @@ returns `APPROVAL_REQUIRED`.
   bounded (10,000 rows or 10 MiB) and refused if counts change mid-export. It is audited as
   `registrations.exported` with a bounded snapshot.
 
+### How people register (0064, ADR 0053)
+
+Each event chooses one of four methods in its editor; the event keeps its registration form
+whatever it chooses.
+
+| Method     | The event page shows                                                                                                      | Counted by ESSQU |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `internal` | The event's ESSQU form, as above and below: individuals and teams, custom and conditional questions, members and guests   | Yes              |
+| `external` | Register now, opening the organizer's link (Google Forms or another platform) in a new tab, and where it leads            | No               |
+| `email`    | Register by email, opening the visitor's email application with the event's title as the subject, and the address to copy | No               |
+| `none`     | That no registration is needed                                                                                            | Nothing to count |
+
+- **Dates and the manual switch.** The form's opening and closing dates and its closed status
+  apply to `internal`, `external` and `email` alike; the link or address is shown only while
+  registration is open, and never after the event starts. An organizer can mark the event full,
+  which hides the link or address too.
+- **Changing the method** never deletes or changes the form, its versions or its responses; the
+  form takes no new registration while another method is chosen. When the event has pending,
+  confirmed or waitlisted registrations, the editor names how many and asks before saving; the
+  database refuses without that confirmation. Switching back to `internal` finds everything as it
+  was. Audited `event.registration_changed`.
+- **After the event** organizers add the people who came (`event_add_participant`) whatever the
+  method, so attendance and certificates still work for events that registered elsewhere.
+- **Teams.** A team leader can copy a message listing what to collect from each teammate: name and
+  email, then the form's questions about teammates (decided from their wording, or set per
+  question in the builder), grouped under their sections, with choices, optional and conditional
+  questions marked. It contains labels only, in the page's language.
+
 ### Registration forms (0056, 0057, ADR 0046)
 
 Every registration belongs to a registration form. Each event has exactly one, created and

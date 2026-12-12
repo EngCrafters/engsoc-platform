@@ -10,6 +10,7 @@ import {
   writeLifecycleEvent,
   type LifecycleOperation,
 } from "@/lib/admin-events/server";
+import { instantFor } from "@/lib/admin-events/draft";
 import { isUuid } from "@/lib/admin-events/types";
 import {
   eventProblemMessage,
@@ -23,7 +24,15 @@ import {
   removeCover,
 } from "@/lib/event-management/images";
 import { ImageError } from "@/lib/images/optimize";
-import type { EventContent } from "@/lib/event-management/server";
+import type {
+  EventContent,
+  RegistrationSettings,
+} from "@/lib/event-management/server";
+import {
+  checkRegistrationEmail,
+  checkRegistrationUrl,
+  type RegistrationMethod,
+} from "@/lib/events/registration";
 import { encodeReport, type OptimizationReport } from "@/lib/images/profiles";
 
 function one(form: FormData, key: string) {
@@ -44,7 +53,48 @@ export type SaveEventResult = {
   notification?: ChangeNotification | null;
   /** ADR 0051: a started event moved to a future start kept its registration closed. */
   registrationKeptClosed?: boolean;
+  /** ADR 0053: the event page shows another way to register from now on. */
+  registrationMethodChanged?: boolean;
+  /** ADR 0053: with METHOD_CHANGE_UNCONFIRMED, the change to confirm and who registered here. */
+  from?: RegistrationMethod;
+  to?: RegistrationMethod;
+  registrations?: number;
+  confirmed?: number;
+  waitlisted?: number;
+  pending?: number;
 };
+
+/** An Asia/Muscat wall-clock value as an instant; empty is none. */
+const instant = (value: string) =>
+  value.trim() ? `${value.trim()}:00+04:00` : null;
+
+/**
+ * The registration settings the form sent (ADR 0053), or null for an older form, which keeps them.
+ * Only the chosen method's own link or address is sent, so the others stay as they were; the dates
+ * arrive only when they were changed.
+ */
+function registrationSettings(form: FormData): RegistrationSettings | null {
+  const method = one(form, "registrationMethod");
+  if (method === null) return null;
+  const url = checkRegistrationUrl(one(form, "registrationUrl") ?? "");
+  const email = checkRegistrationEmail(one(form, "registrationEmail") ?? "");
+  const opensAt = one(form, "registrationOpensAt");
+  const closesAt = one(form, "registrationClosesAt");
+  return {
+    method: method as RegistrationMethod,
+    ...(method === "external" && "url" in url ? { url: url.url } : {}),
+    ...(method === "email" && "email" in email ? { email: email.email } : {}),
+    ...(method !== "none" && opensAt !== null
+      ? { opensAt: instant(opensAt) }
+      : {}),
+    ...(method !== "none" && closesAt !== null
+      ? { closesAt: instant(closesAt) }
+      : {}),
+    ...(one(form, "registrationAcknowledged") === "yes"
+      ? { acknowledged: true }
+      : {}),
+  };
+}
 
 export async function saveEventAction(
   form: FormData
@@ -68,6 +118,12 @@ export async function saveEventAction(
       "cover",
       "removeCover",
       "notify",
+      "registrationMethod",
+      "registrationUrl",
+      "registrationEmail",
+      "registrationOpensAt",
+      "registrationClosesAt",
+      "registrationAcknowledged",
     ].some((key) => form.getAll(key).length > 1)
   )
     return { code: "VALIDATION_ERROR" };
@@ -140,11 +196,25 @@ export async function saveEventAction(
     capacity: capacityValue,
     needsDescription: Boolean(previous && previous.status !== "draft"),
     confirmed: previous?.confirmedCount ?? 0,
+    ...(form.has("registrationMethod")
+      ? {
+          registration: {
+            method: one(form, "registrationMethod") ?? "",
+            url: one(form, "registrationUrl"),
+            email: one(form, "registrationEmail"),
+            opensAt: one(form, "registrationOpensAt"),
+            closesAt: one(form, "registrationClosesAt"),
+          },
+        }
+      : {}),
   });
   if (Object.keys(fields).length) return { code: "VALIDATION_ERROR", fields };
   // The form writes Asia/Muscat wall-clock time; the database stores the instant.
-  const eventDate = `${localDate}:00+04:00`;
-  const endsAt = localEnd ? `${localEnd}:00+04:00` : null;
+  const eventDate = instantFor(localDate, previous?.eventDate);
+  const endsAt = localEnd.trim()
+    ? instantFor(localEnd.trim(), previous?.endsAt)
+    : null;
+  const registration = registrationSettings(form);
   const capacity = capacityValue === null ? null : Number(capacityValue);
   const content: EventContent = {
     titleEn: titleEn.trim() || null,
@@ -189,6 +259,7 @@ export async function saveEventAction(
         key,
         phoneRequired,
         endsAt,
+        registration,
       ]
     : [
         manager.userId,
@@ -200,6 +271,7 @@ export async function saveEventAction(
         key,
         phoneRequired,
         endsAt,
+        registration,
       ];
   let result;
   try {

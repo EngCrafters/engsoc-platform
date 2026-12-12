@@ -39,6 +39,8 @@ export const ADMIN_ERROR_MESSAGES: Record<string, string> = {
     "A different Board Administration or Technical Team user must review this revision.",
   GLOBAL_ACCESS_REQUIRED:
     "This action requires Board Administration or Technical Team access.",
+  METHOD_CHANGE_UNCONFIRMED:
+    "People have already registered for this event. Save again and confirm the new registration method.",
   REGISTRATION_CLOSED:
     "Registration is closed for this event, so this operation cannot continue.",
   EVENT_FULL:

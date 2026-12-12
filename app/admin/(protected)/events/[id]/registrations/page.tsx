@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { getManagerContext } from "@/lib/auth/manager";
 import { can } from "@/lib/auth/permissions";
+import { METHOD_NOTICE } from "@/lib/admin-events/registration";
 import { isEventPast } from "@/lib/admin-events/status";
 import { getAdminEvent } from "@/lib/admin-events/server";
 import {
@@ -63,6 +64,8 @@ export default async function RegistrationsPage({
     !event.archivedAt &&
     event.status !== "draft" &&
     can(manager, "registrations.manage", event.committeeId);
+  // ADR 0053: an event that registers people elsewhere, or not at all, says so above its list.
+  const method = METHOD_NOTICE[event.registrationMethod ?? "internal"];
   const nextHref = result.nextCursor
     ? `/admin/events/${id}/registrations?status=${status}&cursor=${encodeRegistrationCursor(result.nextCursor, id, status)}`
     : null;
@@ -111,6 +114,15 @@ export default async function RegistrationsPage({
             Publish it from the event&apos;s Lifecycle tab to list it under Past
             Events; you can then add participants, record attendance and issue
             certificates.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {method ? (
+        <Alert>
+          <AlertTitle>{method.title}</AlertTitle>
+          <AlertDescription>
+            {method.text} This list has the people who registered here before,
+            and anyone organizers add after the event starts.
           </AlertDescription>
         </Alert>
       ) : null}

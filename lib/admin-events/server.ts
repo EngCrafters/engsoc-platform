@@ -3,10 +3,12 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { saveEvent } from "@/lib/event-management/server";
+import type { RegistrationMethod } from "@/lib/events/registration";
 import {
   type AdminEvent,
   type AdminEventCursor,
   type AdminEventFilter,
+  type AdminEventRegistration,
   ADMIN_EVENT_PAGE_SIZE,
 } from "./types";
 
@@ -23,6 +25,8 @@ type AdminEventRow = Omit<
   | "approvedBy"
   | "confirmedCount"
   | "waitlistedCount"
+  | "registration"
+  | "registrationMethod"
 > & {
   event_date: string;
   committee_id: string;
@@ -33,6 +37,7 @@ type AdminEventRow = Omit<
   approved_by: string | null;
   confirmed_count: number;
   waitlisted_count: number;
+  registration_method?: RegistrationMethod;
   options?: {
     coverImageKey: string | null;
     phoneRequired: boolean;
@@ -44,11 +49,7 @@ type AdminEventRow = Omit<
     attendedCount?: number;
     certificateCount?: number;
     formId?: string | null;
-    registration?: {
-      open: boolean;
-      reason: string | null;
-      closesAt: string | null;
-    } | null;
+    registration?: AdminEventRegistration | null;
   };
 };
 
@@ -72,6 +73,10 @@ function map(row: AdminEventRow): AdminEvent {
     waitlistedCount: row.waitlisted_count,
     coverImageKey: row.options?.coverImageKey ?? null,
     phoneRequired: row.options?.phoneRequired ?? false,
+    registrationMethod:
+      row.registration_method ??
+      row.options?.registration?.method ??
+      "internal",
     ...(row.options
       ? {
           titleEn: row.options.titleEn ?? null,
@@ -188,9 +193,10 @@ export async function getAdminEvent(
 }
 
 /**
- * Creates or edits an event through the dashboard's routine (`save_event`, ADR 0050, 0051). Create
- * values are [actor, committee, content, start, location, capacity, cover, phone, end]; edit values
- * are [actor, event, revision, content, start, location, capacity, cover, phone, end].
+ * Creates or edits an event through the dashboard's routine (`save_event`, ADR 0050, 0051, 0053).
+ * Create values are [actor, committee, content, start, location, capacity, cover, phone, end,
+ * registration]; edit values are [actor, event, revision, content, start, location, capacity, cover,
+ * phone, end, registration].
  */
 export async function writeAdminEvent(
   routine: "create_event" | "edit_event",
@@ -212,6 +218,7 @@ export async function writeAdminEvent(
           v[7],
           v[8],
           v[9] ?? null,
+          v[10] ?? null,
         ]
       : [
           v[0],
@@ -225,6 +232,7 @@ export async function writeAdminEvent(
           v[6],
           v[7],
           v[8] ?? null,
+          v[9] ?? null,
         ]) as Values
   );
 }

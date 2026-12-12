@@ -49,6 +49,7 @@ import {
   type Structure,
   type Validation,
 } from "@/lib/forms/structure";
+import { teammateOverview, teammateQuestions } from "@/lib/forms/teammates";
 import type { ParticipationMode } from "@/lib/forms/types";
 
 // The form builder (ADR 0046): a palette of question types (click or drag onto the canvas), the
@@ -138,6 +139,7 @@ export function FormBuilder({
   const index = items.findIndex((i) => i.id === selected);
   const item = index >= 0 ? items[index] : null;
   const flagged = new Set(problems.map((p) => p.split(":")[1]).filter(Boolean));
+  const fromTeammates = new Set(teammateQuestions(structure, participation));
 
   /** Applies a change, repairing conditions it broke. */
   function commit(next: Item[]) {
@@ -302,6 +304,9 @@ export function FormBuilder({
                     ) : null}
                     {it.condition ? (
                       <Badge variant="outline">Conditional</Badge>
+                    ) : null}
+                    {fromTeammates.has(it.id) ? (
+                      <Badge variant="outline">From teammates</Badge>
                     ) : null}
                     {flagged.has(it.id) ? (
                       <Badge variant="destructive">Incomplete</Badge>
@@ -469,6 +474,11 @@ function Properties({
     onChange({ validation: Object.keys(next).length ? next : undefined });
   };
   const id = `prop-${item.id}`;
+  // ADR 0053: a question a team answers, and whether its wording says it is about teammates.
+  const asked =
+    participation === "individual"
+      ? undefined
+      : teammateOverview(structure).find((q) => q.item.id === item.id);
 
   if (item.type === "page_break")
     return (
@@ -499,6 +509,8 @@ function Properties({
                 : undefined,
               validation: undefined,
               required: isQuestion(type) ? (item.required ?? false) : undefined,
+              // Only a question can be about teammates.
+              teammate: isQuestion(type) ? item.teammate : undefined,
               help: type === "page_break" ? undefined : item.help,
               label: type === "page_break" ? undefined : item.label,
               condition: type === "page_break" ? undefined : item.condition,
@@ -555,6 +567,37 @@ function Properties({
             onCheckedChange={(c) => onChange({ required: c })}
           />
         </label>
+      ) : null}
+      {asked ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-teammate`}>About teammates</Label>
+          <select
+            id={`${id}-teammate`}
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+            disabled={readOnly}
+            value={item.teammate === undefined ? "" : String(item.teammate)}
+            onChange={(e) =>
+              onChange({
+                teammate:
+                  e.target.value === "" ? undefined : e.target.value === "true",
+              })
+            }
+            aria-describedby={`${id}-teammate-hint`}
+          >
+            <option value="">
+              Automatic: {asked.automatic ? "yes" : "no"}, from its wording
+            </option>
+            <option value="true">Yes: the leader asks teammates</option>
+            <option value="false">No: the leader answers it</option>
+          </select>
+          <p
+            id={`${id}-teammate-hint`}
+            className="text-xs text-muted-foreground"
+          >
+            Questions about teammates are in the message that “Copy required
+            details” gives a team leader.
+          </p>
+        </div>
       ) : null}
       {hasOptions(item.type) ? (
         <OptionsEditor

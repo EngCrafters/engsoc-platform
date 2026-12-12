@@ -232,6 +232,8 @@ describe("event media, member registration and attendance (real restricted roles
       "ends_at",
       "id",
       "phone_required",
+      // ADR 0053: how people register; no personal data.
+      "registration",
       "title_ar",
       "title_en",
     ]);

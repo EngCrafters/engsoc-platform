@@ -1,8 +1,11 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { ErrorState } from "@/components/admin/error-state";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { FormTabs } from "@/components/forms/form-tabs";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { METHOD_NOTICE } from "@/lib/admin-events/registration";
 import { requireAnyPermission, isUuid } from "@/lib/administration/access";
 import { logServerError } from "@/lib/api/log";
 import { localized } from "@/lib/forms/structure";
@@ -93,6 +96,8 @@ export default async function FormLayout({
   if (form.abilities.certificates)
     tabs.push({ href: `${base}/certificates`, label: "Certificates" });
   tabs.push({ href: `${base}/settings`, label: "Settings" });
+  // ADR 0053: an event may register people elsewhere, or not at all.
+  const notice = event ? METHOD_NOTICE[form.state.method ?? "internal"] : null;
   return (
     <section aria-labelledby="form-title" className="flex flex-col gap-5">
       <AdminPageHeader
@@ -122,6 +127,16 @@ export default async function FormLayout({
           </div>
         }
       />
+      {notice ? (
+        <Alert>
+          <AlertTitle>{notice.title}</AlertTitle>
+          <AlertDescription>
+            {notice.text} This form takes no new registrations; its questions,
+            responses and settings are kept.{" "}
+            <Link href={event!}>Change it on the event</Link>.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <FormTabs tabs={tabs} />
       {children}
     </section>

@@ -1,6 +1,37 @@
 # Current work - handoff state
 
-**CURRENT — Google Forms import (December 11, 2026, Muscat):** ADR 0052, migration
+**CURRENT — Event registration methods, teammate details and event text (December 12, 2026,
+Muscat):** ADR 0053, migration `0064_event_registration_methods` (after 0063). Each event registers
+people in one of four ways, chosen in the event editor: its ESSQU form (unchanged: individuals,
+teams, custom and conditional questions, members and guests), an external link (Google Forms or any
+`http`/`https` site, opened in a new tab), email (a `mailto:` link with the event's title as the
+subject, and the address to copy) or no registration. Stored on `events` (`registration_method`,
+`registration_url`, `registration_email`); every existing event is `internal`. The form's dates and
+manual close apply to every method; the link or address is public only while registration is open;
+registrations made elsewhere are never counted. Changing the method keeps the form and every
+response and asks first when people are registered (`METHOD_CHANGE_UNCONFIRMED`, audited
+`event.registration_changed`); organizers still add attendees to started events. Team forms offer
+"Copy required details": a message in the page's language with name, email and the form's teammate
+questions (from their wording, or set per question in the builder; Core sends
+`teammateQuestions`). Event descriptions are read into paragraphs, headings and lists with each
+block's language and direction (`lib/events/description.ts`, ESWebsite's copy, one shared
+fixture); the public event page no longer shows the organizing committee. The event editor is a
+wide page with English and Arabic in tabs or side by side, a formatting toolbar, a live preview
+and a sticky save bar; a form's settings are in sections, each field saying where it appears, with
+a live preview; a form's own title, introduction and confirmation now show for every event form.
+A saved time with seconds no longer counts as a date change. Tested locally: the full Core suite
+(1,261 passed, 3 skipped), 14 database tests for 0064, about 60 new unit tests; the browser specs
+for past and bilingual events, the event flow, rescheduling, registration forms, form engines, the
+Google Forms import and the public pages (desktop and mobile, on a production build); scripted
+browser checks of the editor, settings, builder and both sites in English, Arabic and on phones;
+ESWebsite's suite (274 of 277; the 3 failures predate this work) and its production build; a
+rollout rehearsal at schema 63 (`scripts/rollout/flight-0064.mjs`: every check passed, unchanged
+and availability lines equal). **Not applied to any hosted database, not committed, not deployed.** Deployment order: 0064, Core,
+then the website. **Established 2026-12-12:** the Supabase project these documents call staging
+serves essqu.com, admin.essqu.com and api.essqu.com, so applying 0064 there changes the live site
+([Known gaps](known-gaps.md#unverified-infrastructure-settings), item 1).
+
+**Google Forms import (December 11, 2026, Muscat):** ADR 0052, migration
 `0063_form_import` (after 0062). "Import from Google Forms" on the forms list, the new-form card and
 the builder opens `/admin/forms/import`. A form is read from an edit link through a connected Google
 account (OAuth with PKCE, the read-only `forms.body.readonly` scope, online access, the token in an

@@ -22,6 +22,7 @@ import { EventDetailTabs } from "@/components/admin/event-detail-tabs";
 import { EventStatusBadge } from "@/components/admin/event-status-badge";
 import { Button } from "@/components/ui/button";
 import { EventForm } from "../event-form";
+import { formAccess } from "../form-access";
 import { decodeReport } from "@/lib/images/profiles";
 import { CoverNotice } from "./cover-notice";
 import { LifecycleActions } from "../lifecycle-actions";
@@ -81,12 +82,15 @@ export default async function EventPage({
   // Waiting and due event emails are sent after this page renders, as well as by the email worker.
   if (comms && sending.on && hasDueEmail(comms)) scheduleEmailDispatch();
   return (
-    <section aria-labelledby="edit-event-title" className="flex flex-col gap-6">
+    <section
+      aria-labelledby="edit-event-title"
+      data-page-width="wide"
+      className="flex flex-col gap-6"
+    >
       {coverReport && <CoverNotice report={coverReport} />}
       <AdminPageHeader
         headingId="edit-event-title"
         title={event.title}
-        description={`Edit details for this ${event.committeeName} event. Lifecycle controls use the saved revision.`}
         context={
           <>
             <EventStatusBadge status={status} />
@@ -126,6 +130,7 @@ export default async function EventPage({
             event={event}
             eventStatus={status}
             committees={manager.committees}
+            formAccess={formAccess(manager, [{ id: event.committeeId }])}
             notify={
               comms
                 ? {
@@ -168,6 +173,7 @@ export default async function EventPage({
               canReview={can(manager, "events.approve", event.committeeId)}
               isApproved={event.approvedBy !== null}
               isPast={isEventPast(event)}
+              method={event.registrationMethod ?? "internal"}
               lifecycleStatus={status}
             />
             {can(manager, "events.delete", event.committeeId) ? (

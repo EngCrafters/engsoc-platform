@@ -212,6 +212,8 @@ describe("event DTO", () => {
         "descriptionAr",
         // ADR 0051.
         "endsAt",
+        // ADR 0053.
+        "registration",
       ].sort()
     );
     expect(dto.eventDate).toBe("2026-11-01T14:00:00.000Z");
@@ -222,6 +224,42 @@ describe("event DTO", () => {
       descriptionEn: null,
       descriptionAr: null,
       endsAt: null,
+      // An event read from before 0064 registers here, as `availability` says.
+      registration: {
+        method: "internal",
+        state: "open",
+        opensAt: null,
+        closesAt: null,
+        url: null,
+        email: null,
+      },
+    });
+  });
+
+  it("hands out a registration link or address only while registration is open (ADR 0053)", () => {
+    const url = "https://forms.gle/Synthetic1";
+    const email = "events@example.test";
+    const dto = (registration: PublicEvent["registration"]) =>
+      toEventDto({ ...domainEvent, registration }).registration;
+    const base = { opensAt: null, closesAt: null, url, email };
+    expect(dto({ ...base, method: "external", state: "open" })).toMatchObject({
+      url,
+      email: null,
+    });
+    expect(dto({ ...base, method: "email", state: "open" })).toMatchObject({
+      url: null,
+      email,
+    });
+    for (const state of ["not_open", "closed"] as const)
+      for (const method of ["external", "email"] as const)
+        expect(dto({ ...base, method, state })).toMatchObject({
+          url: null,
+          email: null,
+        });
+    expect(dto({ ...base, method: "none", state: "none" })).toMatchObject({
+      method: "none",
+      url: null,
+      email: null,
     });
   });
 

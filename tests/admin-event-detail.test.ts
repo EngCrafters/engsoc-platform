@@ -53,6 +53,8 @@ describe("getAdminEvent", () => {
       waitlistedCount: 1,
       coverImageKey: null,
       phoneRequired: false,
+      // ADR 0053: a row from before 0064 registers here.
+      registrationMethod: "internal",
     });
     expect(state.execute).toHaveBeenCalledTimes(1);
   });

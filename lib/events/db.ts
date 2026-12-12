@@ -5,6 +5,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { PublicEvent, PublicEventAvailability } from "./types";
+import type { EventRegistration } from "./registration";
 import { coverImageUrl } from "@/lib/event-management/server";
 
 type PublicEventRow = {
@@ -22,7 +23,11 @@ type PublicEventRow = {
   description_en?: string | null;
   description_ar?: string | null;
   ends_at?: string | null;
+  registration?: EventRegistration | null;
 };
+
+const isoOrNull = (value: string | null | undefined) =>
+  value ? new Date(value).toISOString() : null;
 
 function mapPublicEvent(row: PublicEventRow): PublicEvent {
   return {
@@ -40,6 +45,18 @@ function mapPublicEvent(row: PublicEventRow): PublicEvent {
     descriptionEn: row.description_en ?? null,
     descriptionAr: row.description_ar ?? null,
     endsAt: row.ends_at ? new Date(row.ends_at) : null,
+    ...(row.registration
+      ? {
+          registration: {
+            method: row.registration.method,
+            state: row.registration.state,
+            opensAt: isoOrNull(row.registration.opensAt),
+            closesAt: isoOrNull(row.registration.closesAt),
+            url: row.registration.url ?? null,
+            email: row.registration.email ?? null,
+          },
+        }
+      : {}),
   };
 }
 
@@ -54,7 +71,8 @@ export async function selectPublicEvents(input: {
   const rows = await db.execute<PublicEventRow>(sql`
     select id, title, description, event_date::text as event_date,
       location, committee_name, availability, o.cover_image_key, o.phone_required,
-      o.title_en, o.title_ar, o.description_en, o.description_ar, o.ends_at::text AS ends_at
+      o.title_en, o.title_ar, o.description_en, o.description_ar, o.ends_at::text AS ends_at,
+      o.registration
     from private.list_public_events(
       ${input.period},
       ${input.cursor?.eventDate ?? null}::text::timestamptz,
@@ -72,7 +90,8 @@ export async function selectPublicEvent(
 ): Promise<PublicEvent | null> {
   const rows = await db.execute<PublicEventRow>(sql`
     select p.*, o.cover_image_key, o.phone_required, o.title_en, o.title_ar, o.description_en,
-      o.description_ar, o.ends_at::text AS ends_at from private.get_public_event(${eventId}::uuid) p
+      o.description_ar, o.ends_at::text AS ends_at, o.registration
+    from private.get_public_event(${eventId}::uuid) p
     LEFT JOIN LATERAL private.public_event_options(ARRAY[p.id]) o USING(id)
   `);
   return rows[0] ? mapPublicEvent(rows[0]) : null;

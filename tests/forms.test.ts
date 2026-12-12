@@ -371,10 +371,46 @@ describe("the public form API", () => {
         headers: { authorization: "Bearer synthetic-key" },
       });
     state.authenticate.mockResolvedValue({ ok: true, client: { id: "c1" } });
-    state.formPublic.mockResolvedValue({ code: "SUCCESS", form: { id: FORM } });
+    const asked = {
+      id: "q_phone00002",
+      type: "phone",
+      label: { en: "2nd member's phone" },
+    };
+    const own = {
+      id: "q_shirt00001",
+      type: "short_text",
+      label: { en: "T-shirt size" },
+      teammate: true,
+    };
+    const leader = {
+      id: "q_phone00001",
+      type: "phone",
+      label: { en: "Your phone" },
+    };
+    state.formPublic.mockResolvedValue({
+      code: "SUCCESS",
+      form: {
+        id: FORM,
+        participation: "team",
+        structure: { items: [leader, asked, own] },
+      },
+    });
     const read = await api.getForm(get(`/forms/${FORM}`), FORM);
     expect(read.status).toBe(200);
-    expect(await read.json()).toEqual({ data: { id: FORM } });
+    // ADR 0053: which questions are collected from teammates is a list of its own; the dashboard's
+    // own setting stays in the dashboard, so every website version reads the questions as before.
+    expect(await read.json()).toEqual({
+      data: {
+        id: FORM,
+        participation: "team",
+        structure: {
+          items: [leader, asked, { ...own, teammate: undefined }].map((i) =>
+            JSON.parse(JSON.stringify(i))
+          ),
+        },
+        teammateQuestions: ["q_phone00002", "q_shirt00001"],
+      },
+    });
     state.formPublic.mockResolvedValue({ code: "NOT_FOUND" });
     expect((await api.getForm(get(`/forms/${FORM}`), FORM)).status).toBe(404);
 

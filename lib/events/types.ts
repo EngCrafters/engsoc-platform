@@ -1,4 +1,5 @@
 // Shared types for the events domain. Re-exported from index.ts.
+import type { EventRegistration } from "./registration";
 
 /**
  * The public-facing shape of an event — what a visitor is allowed to see.
@@ -29,6 +30,11 @@ export type PublicEvent = {
   descriptionAr?: string | null;
   /** ADR 0051: the optional end time, after `eventDate`. */
   endsAt?: Date | null;
+  /**
+   * ADR 0053: how people register, its state and dates, and (while open) where. `availability` is
+   * registration through ESSQU only, and `closed` for the other methods.
+   */
+  registration?: EventRegistration;
 };
 
 export type PublicEventPage = {

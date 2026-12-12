@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEventDate } from "@/lib/events/format";
+import { METHOD_INFO } from "@/lib/admin-events/registration";
 import { getEventLifecycleStatus } from "@/lib/admin-events/status";
 import type { AdminEvent } from "@/lib/admin-events/server";
 
@@ -19,7 +20,11 @@ const cell = "group-data-[density=compact]/admin:py-1.5";
 function EventRow({ event }: { event: AdminEvent }) {
   const status = getEventLifecycleStatus(event);
   const date = formatEventDate(new Date(event.eventDate));
-  const capacity = event.capacity === null ? "Unlimited" : event.capacity;
+  // ADR 0053: registrations made elsewhere are never counted here, and take no seats.
+  const method = event.registrationMethod ?? "internal";
+  const registered = event.confirmedCount + event.waitlistedCount > 0;
+  const capacity =
+    method !== "internal" ? "—" : (event.capacity ?? "Unlimited");
 
   return (
     <TableRow>
@@ -60,16 +65,23 @@ function EventRow({ event }: { event: AdminEvent }) {
         </div>
       </TableCell>
       <TableCell className={`${cell} hidden lg:table-cell`}>
-        <p
-          aria-label={`${event.confirmedCount} confirmed, ${event.waitlistedCount} waitlisted`}
-          className="tabular-nums"
-        >
-          {event.confirmedCount} confirmed
-          <span className="text-muted-foreground">
-            {" "}
-            · {event.waitlistedCount} waitlisted
-          </span>
-        </p>
+        {method === "internal" || registered ? (
+          <p
+            aria-label={`${event.confirmedCount} confirmed, ${event.waitlistedCount} waitlisted`}
+            className="tabular-nums"
+          >
+            {event.confirmedCount} confirmed
+            <span className="text-muted-foreground">
+              {" "}
+              · {event.waitlistedCount} waitlisted
+            </span>
+          </p>
+        ) : null}
+        {method !== "internal" ? (
+          <p className="text-xs text-muted-foreground">
+            {METHOD_INFO[method].label}
+          </p>
+        ) : null}
       </TableCell>
       <TableCell
         className={`${cell} hidden text-muted-foreground tabular-nums xl:table-cell`}

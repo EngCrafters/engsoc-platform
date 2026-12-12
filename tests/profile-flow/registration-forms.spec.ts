@@ -194,7 +194,7 @@ test("a team competition from a template: build, publish, register in English an
     ).toBeVisible();
     await guest.getByLabel("Full name").fill("Synthetic Guest Entrant");
     await guest
-      .getByLabel("Email", { exact: true })
+      .getByRole("textbox", { name: "Email (required)", exact: true })
       .fill("guest.entrant@example.test");
     await guest.getByLabel("Phone number").fill("+968 9123 4567");
     await guest.getByRole("radio", { name: "On my own" }).check();
@@ -257,20 +257,19 @@ test("a team competition from a template: build, publish, register in English an
     await open(arabic, `${WEB}/forms/${form}`);
     await expect(arabic.locator("html")).toHaveAttribute("dir", "rtl");
     await arabic.getByLabel("الاسم الكامل").fill("قائد الفريق التجريبي");
-    await arabic
-      .getByLabel("البريد الإلكتروني", { exact: true })
-      .first()
-      .fill("team.lead@example.test");
+    // Required fields are named with their mark for assistive technology: "(مطلوب)".
+    const arabicEmail = arabic.getByRole("textbox", {
+      name: "البريد الإلكتروني (مطلوب)",
+      exact: true,
+    });
+    await arabicEmail.first().fill("team.lead@example.test");
     await arabic.getByLabel("رقم الهاتف").fill("+96892345678");
     await arabic.getByRole("radio", { name: "ضمن فريق" }).check();
     await arabic.getByLabel(/اسم الفريق/).fill("Synthetic Builders");
     await arabic
-      .getByLabel("الاسم", { exact: true })
+      .getByRole("textbox", { name: "الاسم (مطلوب)", exact: true })
       .fill("Synthetic Teammate");
-    await arabic
-      .getByLabel("البريد الإلكتروني", { exact: true })
-      .nth(1)
-      .fill("teammate@example.test");
+    await arabicEmail.nth(1).fill("teammate@example.test");
     await arabic.getByLabel(/عنوان المشروع أو الفكرة/).fill("Desert drone");
     await arabic.getByLabel(/صف فكرتكم/).fill("A drone that maps dunes.");
     await arabic.getByLabel(/يوافق فريقنا على قواعد المسابقة/).check();
@@ -399,7 +398,7 @@ test("event, project and members-only forms on the website; a plain event still 
     const embedded = guest.locator("#registration-form");
     await embedded.getByLabel("Full name").fill("Synthetic Clinic Guest");
     await embedded
-      .getByLabel("Email", { exact: true })
+      .getByRole("textbox", { name: "Email (required)", exact: true })
       .fill("clinic.guest@example.test");
     await embedded.getByLabel(/Your level/).selectOption({ label: "Advanced" });
     await embedded.getByRole("button", { name: "Submit registration" }).click();
