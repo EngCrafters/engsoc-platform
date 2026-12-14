@@ -37,7 +37,7 @@ export async function GET(request: Request): Promise<Response> {
 
   const token = bearerToken(request);
   if (!token) return problem("unauthorized", requestId, { headers: cors });
-  const identity = await verifyMemberAccessToken(token);
+  const identity = await verifyMemberAccessToken(token, requestId);
   if (!identity.ok) {
     return problem(
       identity.reason === "unauthorized"
@@ -48,7 +48,7 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
-  const result = await getOwnMembership(identity.userId);
+  const result = await getOwnMembership(identity.userId, requestId);
   if (!result.ok) {
     return problem("service-unavailable", requestId, { headers: cors });
   }

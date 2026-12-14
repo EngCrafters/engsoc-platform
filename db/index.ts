@@ -66,10 +66,14 @@ function createRuntimeDb() {
   // One query at a time per connection: postgres.js would otherwise pipeline
   // concurrent queries, and through the transaction pooler a pipelined query
   // can lose its reply and hang the process (see one-query-per-connection.ts).
+  //
+  // connect_timeout: a pooler that doesn't answer fails the request in 10 seconds (postgres.js
+  // waits 30 by default), so the caller can answer 503 and the website can ask again.
   const client = postgres(runtimeDatabaseUrl, {
     max: RUNTIME_CONNECTIONS,
     prepare: false,
     ssl: isLocalTestDatabase ? false : "require",
+    connect_timeout: 10,
   });
 
   return drizzle(oneQueryPerConnection(client, RUNTIME_CONNECTIONS), {
