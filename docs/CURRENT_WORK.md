@@ -26,9 +26,13 @@ Google Forms import and the public pages (desktop and mobile, on a production bu
 browser checks of the editor, settings, builder and both sites in English, Arabic and on phones;
 ESWebsite's suite (274 of 277; the 3 failures predate this work) and its production build; a
 rollout rehearsal at schema 63 (`scripts/rollout/flight-0064.mjs`: every check passed, unchanged
-and availability lines equal). **Not applied to any hosted database, not committed, not deployed.** Deployment order: 0064, Core,
-then the website. **Established 2026-12-12:** the Supabase project these documents call staging
-serves essqu.com, admin.essqu.com and api.essqu.com, so applying 0064 there changes the live site
+and availability lines equal). Committed and pushed to `salim` (Core `0b9342e`, website `3886dd7`). **0064 applied to staging on
+2026-12-12** with the owner's authorization (backup `staging-pre-0064-20261212-145342`, 77 tables, 1,368 rows,
+checksums verified; every pre-flight and post-flight check passed, unchanged and availability lines
+equal; a read-only smoke test passed and the live sites answered, still on the previous Core). Not
+deployed; the next steps are deploying Core (its schema check requires 64), then the website.
+**Established 2026-12-12:** the Supabase project these documents call staging serves essqu.com,
+admin.essqu.com and api.essqu.com, so 0064 is in the live database
 ([Known gaps](known-gaps.md#unverified-infrastructure-settings), item 1).
 
 **Google Forms import (December 11, 2026, Muscat):** ADR 0052, migration

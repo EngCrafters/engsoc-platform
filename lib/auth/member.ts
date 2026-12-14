@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
+import { logServerError } from "@/lib/api/log";
 
 /**
  * The person behind a Supabase access token that the public website sends as a
@@ -15,6 +16,24 @@ import { createClient } from "@supabase/supabase-js";
 const JWT_SHAPE =
   /^[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}$/;
 
+/**
+ * How long Supabase Auth gets to verify a token. Without a limit a slow Auth call holds the request
+ * until the function's own limit, long after the website has given up; with it, Core answers 503
+ * quickly and the website asks again (ESWebsite lib/member-auth/membership.ts).
+ */
+export const AUTH_CHECK_TIMEOUT_MS = 5_000;
+
+/** `fetch` with a deadline, keeping any signal the caller passed. Uses the global fetch at call time. */
+export function fetchWithTimeout(timeoutMs: number): typeof fetch {
+  return (input, init = {}) => {
+    const deadline = AbortSignal.timeout(timeoutMs);
+    const signal = init.signal
+      ? AbortSignal.any([init.signal, deadline])
+      : deadline;
+    return globalThis.fetch(input, { ...init, signal });
+  };
+}
+
 export type MemberTokenResult =
   | { ok: true; userId: string }
   | { ok: false; reason: "unauthorized" | "unavailable" };
@@ -27,7 +46,8 @@ export function bearerToken(request: Request): string | null {
 }
 
 export async function verifyMemberAccessToken(
-  token: string
+  token: string,
+  requestId?: string
 ): Promise<MemberTokenResult> {
   if (token.length > 4096 || !JWT_SHAPE.test(token)) {
     return { ok: false, reason: "unauthorized" };
@@ -42,17 +62,19 @@ export async function verifyMemberAccessToken(
         autoRefreshToken: false,
         detectSessionInUrl: false,
       },
+      global: { fetch: fetchWithTimeout(AUTH_CHECK_TIMEOUT_MS) },
     });
     const { data, error } = await client.auth.getUser(token);
     if (data.user) return { ok: true, userId: data.user.id };
     // Supabase answers a bad, expired or revoked token with 4xx; anything else
     // is Supabase being unreachable, which must not look like "signed out".
     const status = (error as { status?: number } | null)?.status ?? 0;
-    return {
-      ok: false,
-      reason: status >= 400 && status < 500 ? "unauthorized" : "unavailable",
-    };
-  } catch {
+    if (status >= 400 && status < 500)
+      return { ok: false, reason: "unauthorized" };
+    logServerError("member_auth_unavailable", error, requestId);
+    return { ok: false, reason: "unavailable" };
+  } catch (error) {
+    logServerError("member_auth_unavailable", error, requestId);
     return { ok: false, reason: "unavailable" };
   }
 }

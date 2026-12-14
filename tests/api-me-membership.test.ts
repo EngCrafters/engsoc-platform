@@ -6,17 +6,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * identity only. Database behaviour is in tests/db/membership-accounts.test.ts.
  */
 
-const state = vi.hoisted(() => ({ getUser: vi.fn(), own: vi.fn() }));
+const state = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  own: vi.fn(),
+  created: [] as unknown[][],
+}));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: () => ({ auth: { getUser: state.getUser } }),
+  createClient: (...args: unknown[]) => {
+    state.created.push(args);
+    return { auth: { getUser: state.getUser } };
+  },
 }));
 vi.mock("@/lib/membership/db", () => ({
   ownMembershipThroughRoutine: state.own,
 }));
 
 const { GET, OPTIONS } = await import("@/app/v1/me/membership/route");
+const { fetchWithTimeout, AUTH_CHECK_TIMEOUT_MS } =
+  await import("@/lib/auth/member");
 
 const ORIGIN = "https://essqu.com";
 const USER = "33333333-3333-4333-8333-333333333333";
@@ -135,5 +144,71 @@ describe("GET /v1/me/membership", () => {
     expect(preflight.headers.get("access-control-allow-headers")).toBe(
       "Authorization, X-Request-Id"
     );
+  });
+
+  it("gives Supabase Auth a time limit, and logs an outage with the website's request id", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      state.created.length = 0;
+      state.getUser.mockResolvedValue({
+        data: { user: null },
+        error: { name: "AuthRetryableFetchError", status: 0 },
+      });
+      const response = await GET(
+        request({ "x-request-id": "web-ref0123456-1" })
+      );
+      expect(response.status).toBe(503);
+      expect(response.headers.get("x-request-id")).toBe("web-ref0123456-1");
+      const options = state.created.at(-1)?.[2] as {
+        global?: { fetch?: unknown };
+      };
+      expect(typeof options.global?.fetch).toBe("function");
+      expect(AUTH_CHECK_TIMEOUT_MS).toBeLessThan(8_000);
+      expect(errors).toHaveBeenCalledWith("member_auth_unavailable", {
+        requestId: "web-ref0123456-1",
+        name: "AuthRetryableFetchError",
+      });
+      // The token never reaches the log.
+      expect(JSON.stringify(errors.mock.calls)).not.toContain(JWT);
+      state.getUser.mockResolvedValue({
+        data: { user: { id: USER } },
+        error: null,
+      });
+      state.own.mockResolvedValue({ code: "SERVER_ERROR" });
+      await GET(request({ "x-request-id": "web-ref0123456-2" }));
+      expect(errors).toHaveBeenCalledWith("own_membership_failed", {
+        requestId: "web-ref0123456-2",
+        name: "routine:SERVER_ERROR",
+      });
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("aborts a request that outlives its deadline, keeping the caller's own signal", async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise((_, reject) =>
+        init?.signal?.addEventListener("abort", () =>
+          reject(init.signal?.reason)
+        )
+      )) as typeof fetch;
+    try {
+      const started = Date.now();
+      await expect(
+        fetchWithTimeout(30)("https://auth.example/user")
+      ).rejects.toMatchObject({
+        name: "TimeoutError",
+      });
+      expect(Date.now() - started).toBeLessThan(2_000);
+      const caller = new AbortController();
+      const pending = fetchWithTimeout(60_000)("https://auth.example/user", {
+        signal: caller.signal,
+      });
+      caller.abort(new Error("caller gave up"));
+      await expect(pending).rejects.toThrow("caller gave up");
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });

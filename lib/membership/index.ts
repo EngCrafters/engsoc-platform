@@ -447,13 +447,23 @@ const iso = (value: string) => new Date(value).toISOString();
  * database links an application only to a confirmed email and completes an
  * activation reviewers already approved; it never approves anything itself.
  */
-export async function getOwnMembership(userId: string): Promise<OwnMembership> {
+export async function getOwnMembership(
+  userId: string,
+  requestId?: string
+): Promise<OwnMembership> {
   try {
     const result = await ownMembershipThroughRoutine(userId);
     if (result.code === "EMAIL_UNCONFIRMED") {
       return { ok: true, emailConfirmed: false };
     }
-    if (result.code !== "SUCCESS") return { ok: false };
+    if (result.code !== "SUCCESS") {
+      logServerError(
+        "own_membership_failed",
+        { name: `routine:${result.code}` },
+        requestId
+      );
+      return { ok: false };
+    }
     const app = result.application;
     return {
       ok: true,
@@ -475,7 +485,7 @@ export async function getOwnMembership(userId: string): Promise<OwnMembership> {
     };
   } catch (error) {
     // Without 0027 the routine is missing: logged as a schema mismatch.
-    logServerError("own_membership_failed", error);
+    logServerError("own_membership_failed", error, requestId);
     return { ok: false };
   }
 }

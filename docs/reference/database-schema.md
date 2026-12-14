@@ -729,7 +729,7 @@ the event) and refuses any other value (`23514`).
 
 ### Event registration methods (0064, ADR 0053)
 
-Not applied to any hosted database (rehearsed locally on 2026-12-12). How people register for an
+Applied to staging, the database the public sites use, on 2026-12-12. How people register for an
 event, stored on the event; the event keeps its one registration form whatever the method.
 
 | Object                       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
