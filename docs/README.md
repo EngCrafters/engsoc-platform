@@ -94,7 +94,7 @@ Versions are the resolved versions in `package-lock.json`.
 | How-to      | [Development guide](how-to/development-guide.md), [Migrations](how-to/migrations.md), [Operations](how-to/operations.md)                                                                                                                                                                                      |
 | Reference   | [API](reference/api.md), [Dashboard](reference/dashboard.md), [Roles and permissions](reference/roles-and-permissions.md), [Database schema](reference/database-schema.md), [Database security](reference/database-security.md), [Storage](reference/storage.md), [Configuration](reference/configuration.md) |
 | Explanation | [Architecture](explanation/architecture.md), [Business workflows](explanation/workflows.md), [System integration](integration/system-integration.md)                                                                                                                                                          |
-| Status      | [Known gaps](known-gaps.md), [Documentation maintenance](maintenance.md)                                                                                                                                                                                                                                      |
+| Status      | [Known gaps](known-gaps.md), [Documentation maintenance](maintenance.md), [Connectivity investigation 2026-12-14](investigations/2026-12-14-connectivity-and-membership.md)                                                                                                                                   |
 
 ## Evidence labels
 

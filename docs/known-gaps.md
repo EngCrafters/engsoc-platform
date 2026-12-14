@@ -264,6 +264,16 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   from the event show it twice until it is cleared (the settings page says so). Several live events
   have Arabic text saved in their English fields: the website now shows it right to left in either
   language, and the editor offers to move it.
+- **Custom domains on campus, functions far from the database: investigation of 2026-12-14**
+  ([report](investigations/2026-12-14-connectivity-and-membership.md)).
+  - **Campus failures:** they don't reach Vercel. No failed request exists in the logs, and the
+    same deployment loads on campus as `engsoc-platform.vercel.app`. Whether DNS of the CNAME to
+    `vercel-dns-017.com` or hostname filtering is to blame waits on
+    `scripts/diagnostics/network-check.ps1` run on campus.
+  - **Region:** functions move from `iad1` to Tokyo `hnd1` with `b653fb0` (on `salim`).
+  - **Timeouts:** `app_runtime` still has no `statement_timeout` (server default 120 s).
+  - **Hobby limits:** request logs cover only a short recent period, and function logs and metrics
+    30 minutes; the hourly uptime check is the long-term record.
 - **The browser harness runs `next dev`.** First visits to a route compile it and can reload the
   page under a test; specs retry such aborted navigations once. Production builds do not do this.
 

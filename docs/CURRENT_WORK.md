@@ -1,6 +1,22 @@
 # Current work - handoff state
 
-**CURRENT — Event registration methods, teammate details and event text (December 12, 2026,
+**CURRENT — Connectivity and membership-status investigation (December 14, 2026, Muscat):**
+
+- **Report:** [`docs/investigations/2026-12-14-connectivity-and-membership.md`](investigations/2026-12-14-connectivity-and-membership.md).
+- **Vercel logs for the window:** every request that reached Core succeeded (969, no 5xx; the
+  firewall blocked nothing). Campus failures of `api.`/`admin.` happen before Vercel; DNS of the
+  CNAME or hostname filtering is still to be decided by the campus test.
+- **On `salim`:**
+  - website `819f73d`: membership retries, request IDs, reference, Try again, one shared request;
+  - Core `51780d6`: a 5 s Auth check limit, logs with request IDs, a 10 s connect timeout;
+  - functions in Tokyo `hnd1` (Core `b653fb0`, website `5833b2f`): measured 9–17× faster server
+    time for database routes;
+  - the hourly uptime check and campus diagnostic (`1a30237`).
+- **Not deployed:** merge Core then the website to `main`, minutes apart.
+- **Awaiting approval:** credential rotation, the DNS change after the campus test, and
+  `statement_timeout` for `app_runtime`.
+
+**Event registration methods, teammate details and event text (December 12, 2026,
 Muscat):** ADR 0053, migration `0064_event_registration_methods` (after 0063). Each event registers
 people in one of four ways, chosen in the event editor: its ESSQU form (unchanged: individuals,
 teams, custom and conditional questions, members and guests), an external link (Google Forms or any
