@@ -214,6 +214,8 @@ describe("event DTO", () => {
         "endsAt",
         // ADR 0053.
         "registration",
+        // ADR 0054.
+        "committeeNameAr",
       ].sort()
     );
     expect(dto.eventDate).toBe("2026-11-01T14:00:00.000Z");
@@ -224,6 +226,8 @@ describe("event DTO", () => {
       descriptionEn: null,
       descriptionAr: null,
       endsAt: null,
+      // ADR 0054: a committee without an Arabic name.
+      committeeNameAr: null,
       // An event read from before 0064 registers here, as `availability` says.
       registration: {
         method: "internal",
@@ -234,6 +238,16 @@ describe("event DTO", () => {
         email: null,
       },
     });
+  });
+
+  it("carries the committee's Arabic name from the database beside the English one (ADR 0054)", () => {
+    const dto = toEventDto({
+      ...domainEvent,
+      committeeName: "Support and Assistance Committee",
+      committeeNameAr: "لجنة الدعم والاسناد",
+    });
+    expect(dto.committeeName).toBe("Support and Assistance Committee");
+    expect(dto.committeeNameAr).toBe("لجنة الدعم والاسناد");
   });
 
   it("hands out a registration link or address only while registration is open (ADR 0053)", () => {

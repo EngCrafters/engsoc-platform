@@ -35,7 +35,7 @@ sibling checkout they are under `../ESWebsite/docs/`.
 | Member profiles, photos, corrections                   | Core                                               | Website edits through `/v1/me/*`                                                               |
 | Projects (drafts, review, publication)                 | Core                                               | Website submits and displays                                                                   |
 | Identity (accounts, passwords, emails)                 | Supabase Auth, **one project shared** by both apps | Website: browser sign-in for members. Core: dashboard sessions, token verification, Admin API. |
-| Administrative access, committees, deletion            | Core                                               | Dashboard only                                                                                 |
+| Administrative access, committees, deletion            | Core                                               | Dashboard only; committee and team names in both languages come only from Core (ADR 0054)      |
 | Data and files                                         | Core (Supabase PostgreSQL and Storage)             | The website has no database or Storage access                                                  |
 
 ## How requests flow
@@ -296,6 +296,14 @@ website's `/login` page renders: that depends only on the website's own `SUPABAS
     - deploy the website: the four methods on event pages, cards and lists, "Copy required details"
       for teams, the right-to-left description renderer and the form layout. A website deployed
       before Core receives no `registration` and shows every event as registering here, as before.
+
+13. **Committee names from the database (ADR 0054, migration 0065)** reverse the usual order, like
+    0055:
+    - deploy the website first: it reads `nameAr` and `committeeNameAr` when they arrive and keeps
+      no committee names of its own (until 0065, Arabic pages show the English names);
+    - apply 0065: the leadership tree and a member's roles gain `nameAr` at once. A website from
+      before ADR 0054 would refuse the tree (its parser rejects unknown keys);
+    - deploy Core (the release gate requires 65): events gain `committeeNameAr`.
 
 ## Diagnosing integration failures
 

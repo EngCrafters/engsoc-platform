@@ -19,7 +19,10 @@ export type PublicLeadership = {
   committees: {
     id: string;
     slug: string;
+    /** The English name. */
     name: string;
+    /** ADR 0054: the Arabic name from the database, null when the committee has none. */
+    nameAr: string | null;
     board: boolean;
     leaders: PublicLeader[];
     teams: {

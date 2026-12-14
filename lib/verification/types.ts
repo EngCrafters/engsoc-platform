@@ -51,7 +51,13 @@ export type OwnLeadership = {
     appointedAt: string;
     endedAt: string | null;
     endReason: string | null;
-    committee: { id: string; name: string; archived: boolean };
+    /** ADR 0054: nameAr is the Arabic name, null when the committee has none. */
+    committee: {
+      id: string;
+      name: string;
+      nameAr: string | null;
+      archived: boolean;
+    };
     team: TeamSummary | null;
     level: LeadershipLevel;
     position: PositionSummary;
@@ -70,7 +76,13 @@ export type OwnLeadership = {
       | "team_archived"
       | "committee_archived"
       | null;
-    committee: { id: string; name: string; archived: boolean };
+    /** ADR 0054: nameAr is the Arabic name, null when the committee has none. */
+    committee: {
+      id: string;
+      name: string;
+      nameAr: string | null;
+      archived: boolean;
+    };
     team: TeamSummary | null;
     level: LeadershipLevel;
     position: PositionSummary;
@@ -90,7 +102,13 @@ export type OwnLeadership = {
 export type LeadershipOptions = {
   code: "SUCCESS";
   requestsOpen: boolean;
-  committees: { id: string; name: string; teams: TeamSummary[] }[];
+  /** ADR 0054: nameAr is each committee's Arabic name, null when it has none. */
+  committees: {
+    id: string;
+    name: string;
+    nameAr: string | null;
+    teams: TeamSummary[];
+  }[];
   positions: PositionSummary[];
 };
 

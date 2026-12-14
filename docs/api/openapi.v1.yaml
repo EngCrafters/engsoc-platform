@@ -1084,7 +1084,14 @@ paths:
                           type: object
                           properties:
                             id: { type: string, format: uuid }
-                            name: { type: string }
+                            name:
+                              {
+                                type: string,
+                                description: The committee's English name.,
+                              }
+                            nameAr:
+                              type: [string, "null"]
+                              description: ADR 0054. The committee's Arabic name from the database; null when it has none.
                             teams:
                               type: array
                               items:
@@ -1702,7 +1709,14 @@ paths:
                           properties:
                             id: { type: string, format: uuid }
                             slug: { type: string }
-                            name: { type: string }
+                            name:
+                              {
+                                type: string,
+                                description: The committee's English name.,
+                              }
+                            nameAr:
+                              type: [string, "null"]
+                              description: ADR 0054. The committee's Arabic name from the database; null when it has none.
                             board: { type: boolean }
                             leaders:
                               {
@@ -2502,7 +2516,10 @@ components:
           type: object
           properties:
             id: { type: string, format: uuid }
-            name: { type: string }
+            name: { type: string, description: The committee's English name. }
+            nameAr:
+              type: [string, "null"]
+              description: ADR 0054. The committee's Arabic name from the database; null when it has none.
             archived: { type: boolean }
         level:
           type: string
@@ -2727,7 +2744,12 @@ components:
           description: ADR 0051. The optional end (ISO 8601 with offset), after eventDate; null without one.
         location:
           type: [string, "null"]
-        committeeName: { type: string }
+        committeeName:
+          type: string
+          description: The organising committee's English name, from the database.
+        committeeNameAr:
+          type: [string, "null"]
+          description: ADR 0054. The organising committee's Arabic name from the database; null when it has none.
         availability:
           type: string
           enum: [open, waitlist, closed]

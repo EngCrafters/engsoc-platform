@@ -670,6 +670,18 @@ describe("past dates and bilingual event content (0060, 0061, real restricted ro
       },
     ]);
 
+    // ADR 0054: the organising committee's Arabic name comes from the database, null without one,
+    // and a rename in the dashboard reads at once.
+    const committeeAr = async () =>
+      (
+        await runtime`SELECT committee_name_ar FROM private.public_event_options(${[published]}::uuid[])`
+      )[0].committee_name_ar;
+    expect(await committeeAr()).toBeNull();
+    await admin`UPDATE public.committees SET name_ar = 'لجنة الدعم والخدمات اللوجستية' WHERE id = ${c}`;
+    expect(await committeeAr()).toBe("لجنة الدعم والخدمات اللوجستية");
+    await admin`UPDATE public.committees SET name_ar = 'لجنة الدعم والاسناد' WHERE id = ${c}`;
+    expect(await committeeAr()).toBe("لجنة الدعم والاسناد");
+
     // anon reads the language columns of published events only, like title and description.
     const anonRows = await admin.begin(async (tx) => {
       await tx.unsafe("SET LOCAL ROLE anon");

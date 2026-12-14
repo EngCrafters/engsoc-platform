@@ -255,6 +255,7 @@ allowed one, and refuse any other.
       "endsAt": "2026-11-05T16:00:00.000Z",
       "location": "Engineering Building, Room 101",
       "committeeName": "Media Committee",
+      "committeeNameAr": "اللجنة الإعلامية",
       "availability": "open",
       "registration": {
         "method": "external",
@@ -296,6 +297,10 @@ event whose form has no waitlist; `open` for a full event whose form reviews eac
 
 Registrations made through a link or by email are never counted by Core. A website that predates
 this field keeps using `availability`.
+
+`committeeName` is the organising committee's English name and `committeeNameAr` (ADR 0054,
+migration 0065) its Arabic name, `null` when the committee has none. Both are read from
+`public.committees` on every request, so a name changed in the dashboard reads at once.
 
 `coverImageUrl` is relative to Core's origin. The DTO field list is explicit in
 [`lib/api/dto.ts`](../../lib/api/dto.ts).
@@ -627,7 +632,8 @@ them as two cards, and either can fail without hiding the other.
   - `requestsOpen`: whether new requests are accepted (ADR 0026). Appointments and requests are
     listed either way;
   - `appointments`: each with `id`, `active`, `appointedAt`, `endedAt`, `endReason`,
-    `committee: {id, name, archived}`, `level` (`committee` or `team`), `team` (`null` for
+    `committee: {id, name, nameAr, archived}` (`nameAr`, the Arabic name or `null`, since 0065,
+    ADR 0054), `level` (`committee` or `team`), `team` (`null` for
     committee leadership, otherwise `{id, name: {en, ar}, description, status}`),
     `position: {id, label: {en, ar}}` and, since 0035, `grantsAccess` (the appointment is active
     and its committee's or team's configuration grants dashboard permissions, ADR 0027). Active
@@ -796,9 +802,10 @@ default-src 'none'`.
 - **Location:** [`app/v1/me/leadership/options/route.ts`](../../app/v1/me/leadership/options/route.ts)
   → `private.get_leadership_options`.
 - **Response 200:**
-  `{"data":{"code":"SUCCESS","requestsOpen":true,"committees":[{"id","name","teams":[{"id","name":{"en","ar"},"description":{"en","ar"}}]}],"positions":[{"id","label":{"en","ar"}}]}}`.
+  `{"data":{"code":"SUCCESS","requestsOpen":true,"committees":[{"id","name","nameAr","teams":[{"id","name":{"en","ar"},"description":{"en","ar"}}]}],"positions":[{"id","label":{"en","ar"}}]}}`.
   Every active, unarchived committee, with its active teams (often none: committee leadership
-  needs no team), and the requestable positions (ADR 0026).
+  needs no team), and the requestable positions (ADR 0026). `nameAr` (since 0065, ADR 0054) is the
+  committee's Arabic name, `null` when it has none.
 
 ### `POST /v1/me/leadership/requests`
 
@@ -956,8 +963,10 @@ The Society's current leaders, from the appointments the dashboard manages (ADR 
 ### `GET /v1/leadership`
 
 - **Auth:** none.
-- **200:** `{"data":{"code":"SUCCESS","positions":[{id,label:{en,ar}}],"committees":[{id,slug,name,board,leaders:[{memberId,name,position,photo}],teams:[{id,name:{en,ar},leaders:[…]}]}]}}`.
-  Live committees only (a slug, not archived), the Board Administration committee
+- **200:** `{"data":{"code":"SUCCESS","positions":[{id,label:{en,ar}}],"committees":[{id,slug,name,nameAr,board,leaders:[{memberId,name,position,photo}],teams:[{id,name:{en,ar},leaders:[…]}]}]}}`.
+  `name` is the committee's English name and `nameAr` (since 0065, ADR 0054) its Arabic name or
+  `null`; team names are `{en, ar}`. All are read from the database on every request: a client
+  keeps no list of its own. Live committees only (a slug, not archived), the Board Administration committee
   (`board: true`, slug `board-administration`) first, then by name; active teams only; current
   appointments only, by position rank. `photo` is the version of the leader's photo (a UUID) or
   null. Never an email, a note or who appointed them.

@@ -99,9 +99,12 @@ describe("committee leadership (0034, real restricted roles)", () => {
   it("lets a member request committee-level leadership in a committee with no teams", async () => {
     const c = await committee();
     const m = await member();
+    // ADR 0054: the committee's Arabic name from the database, beside the English one.
+    await admin`UPDATE public.committees SET name_ar = 'لجنة الاختبار' WHERE id = ${c}`;
     const options = await call("get_leadership_options", [m]);
     expect(options.requestsOpen).toBe(true);
     expect(options.committees.find((x: Result) => x.id === c)).toMatchObject({
+      nameAr: "لجنة الاختبار",
       teams: [],
     });
     const sent = await request(m, c, null);
@@ -110,7 +113,7 @@ describe("committee leadership (0034, real restricted roles)", () => {
       status: "pending",
       level: "committee",
       team: null,
-      committee: { id: c },
+      committee: { id: c, nameAr: "لجنة الاختبار" },
       position: { id: "chief" },
     });
     expect((await request(m, c, null, "assistant_chief")).code).toBe(
@@ -124,7 +127,7 @@ describe("committee leadership (0034, real restricted roles)", () => {
       active: true,
       level: "committee",
       team: null,
-      committee: { id: c },
+      committee: { id: c, nameAr: "لجنة الاختبار" },
     });
     // A title, not dashboard access.
     expect(mine.dashboardAccess).toBe(false);

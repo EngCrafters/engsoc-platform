@@ -504,6 +504,16 @@ Internal: `form_activity`, `form_attendance_live`, `form_link_member`, `form_rec
 event routines of 0041, 0042 and 0052 keep their names, signatures and grants and call the form
 engines for the event's form; their attendance checks use the `attendance.*` keys.
 
+### Committee names from the database (0065, ADR 0054)
+
+Not applied to any hosted database yet. No table, policy or grant changes. `public_leadership`,
+`get_leadership_options` and the internal `leadership_scope_json` are replaced with their previous
+bodies plus each committee's Arabic name; `public_event_options` is created again with
+`committee_name_ar`, owned by `uc02_routine_owner`, `SECURITY DEFINER`,
+`search_path = public, pg_temp`, `EXECUTE` for `app_runtime` only. The migration's self-check
+verifies these, that `leadership_scope_json` stays internal, and that every live committee's names
+reach the leadership tree as stored.
+
 ### Event registration methods (0064, ADR 0053)
 
 `anon` has no grant on `registration_method`, `registration_url` or `registration_email`; the public

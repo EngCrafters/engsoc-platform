@@ -40,6 +40,7 @@ describe("GET /v1/leadership", () => {
           id: "c",
           slug: "media",
           name: "Media",
+          nameAr: "اللجنة الإعلامية",
           board: false,
           leaders: [],
           teams: [],

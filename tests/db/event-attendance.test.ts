@@ -226,6 +226,8 @@ describe("event media, member registration and attendance (real restricted roles
     const options =
       await runtime`SELECT * FROM private.public_event_options(ARRAY[${f.eventId}::uuid])`;
     expect(Object.keys(options[0]).sort()).toEqual([
+      // ADR 0054: the organising committee's Arabic name.
+      "committee_name_ar",
       "cover_image_key",
       "description_ar",
       "description_en",

@@ -20,6 +20,7 @@ shell for one run; never commit it or write it to a file in the repository.
 | `flight-0062.mjs`      | Pre-flight and post-flight checks for 0062; counts and checksums only                                                 | Nothing (read-only transaction)       |
 | `flight-0063.mjs`      | Pre-flight and post-flight checks for 0063; counts and checksums only                                                 | Nothing (read-only transaction)       |
 | `flight-0064.mjs`      | Pre-flight and post-flight checks for 0064; counts and checksums only                                                 | Nothing (read-only transaction)       |
+| `flight-0065.mjs`      | Pre-flight and post-flight checks for 0065; counts and checksums only                                                 | Nothing (read-only transaction)       |
 | `apply-migration.mjs`  | One journaled migration in one transaction with its history row, checking the schema version before and after         | The target database, when not refused |
 
 Environments:
@@ -207,3 +208,26 @@ check requires 64), then the website, which reads the new `registration` object 
 `availability` without it. No down migration: the way back is the backup. As recorded in
 [Known gaps](../../docs/known-gaps.md), the project called staging here serves the public sites, so
 this rollout reaches live data.
+
+## 0065 (committee names from the database, ADR 0054)
+
+One transaction, after 0064. It replaces four readers so that each also returns a committee's Arabic
+name (`public_leadership`, `public_event_options`, `leadership_scope_json`, `get_leadership_options`);
+it changes no table, column, row or grant. Rehearsed locally on 2026-12-14 (schema 64 with synthetic
+events: every check passed; the unchanged lines were equal). Not applied to any hosted database yet.
+The commands, with the owner's authorization:
+
+```sh
+node scripts/rollout/backup.mjs --environment staging --expect-version 64 --out <a new, empty directory outside the repository>
+node scripts/rollout/flight-0065.mjs --environment staging --stage pre | tee <outside>/pre-0065.txt
+node scripts/rollout/apply-migration.mjs --environment staging --migration 0065_committee_names_from_database --from 64 --to 65 --i-am-authorized
+node scripts/rollout/flight-0065.mjs --environment staging --stage post | tee <outside>/post-0065.txt
+```
+
+The "unchanged" INFO lines must be equal. **Order:** the website first: its `/v1/leadership`
+parser refuses unknown keys, so a website from before ADR 0054 would show the leadership tree as
+unavailable once 0065 adds `nameAr`. Then 0065 (the readers change at once; the running Core keeps
+working, it ignores the new column), then this release of Core (its schema check requires 65; it
+adds `committeeNameAr` to events). No down migration: the way back is the backup, or re-creating
+the four readers from 0064's definitions. As recorded in [Known gaps](../../docs/known-gaps.md), the
+project called staging here serves the public sites, so this rollout reaches live data.

@@ -244,6 +244,13 @@ Every member, event, and project is a permanent record. Full explanation:
   **Note (2026-12-12):** the Supabase project called staging in this file
   serves the public sites (`docs/known-gaps.md`), so applying a migration
   there changes live data.
+- **Committee and team names from the database** (owner request, 2026-12-14):
+  ADR 0054, migration 0065 (after 0064). The leadership tree, events and a
+  member's leadership roles also send each committee's Arabic name from
+  `public.committees.name_ar`; the website keeps no committee names of its
+  own. No table, column, row or grant changes. Implemented and tested
+  locally; not applied or deployed. Release order: the website, then 0065
+  (owner approval), then Core.
 
 ## Current build decision: event registration without member accounts
 

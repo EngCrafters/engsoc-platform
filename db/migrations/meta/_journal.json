@@ -456,6 +456,13 @@
       "when": 1796976000000,
       "tag": "0064_event_registration_methods",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797062400000,
+      "tag": "0065_committee_names_from_database",
+      "breakpoints": true
     }
   ]
 }
