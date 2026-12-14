@@ -264,13 +264,20 @@ Nothing was fixed as part of the documentation task. Each item says how it was e
   from the event show it twice until it is cleared (the settings page says so). Several live events
   have Arabic text saved in their English fields: the website now shows it right to left in either
   language, and the editor offers to move it.
+- **Committee names from the database (ADR 0054), migration 0065 not applied to any hosted
+  database yet** (rehearsed locally on 2026-12-14). Until it is, the leadership tree, events and a
+  member's leadership roles send committee names in English only, and the website (once it no
+  longer keeps names of its own) shows them in English on Arabic pages. The website must be
+  deployed before 0065: its leadership parser refuses unknown keys. A committee or team without an
+  Arabic name in the database shows its English name in Arabic. Issued certificates keep the
+  committee name they were issued with.
 - **Custom domains on campus, functions far from the database: investigation of 2026-12-14**
   ([report](investigations/2026-12-14-connectivity-and-membership.md)).
   - **Campus failures:** they don't reach Vercel. No failed request exists in the logs, and the
     same deployment loads on campus as `engsoc-platform.vercel.app`. Whether DNS of the CNAME to
     `vercel-dns-017.com` or hostname filtering is to blame waits on
     `scripts/diagnostics/network-check.ps1` run on campus.
-  - **Region:** functions move from `iad1` to Tokyo `hnd1` with `b653fb0` (on `salim`).
+  - **Region:** functions run in Tokyo `hnd1` (`b653fb0`, in production since 2026-12-14 13:15 UTC).
   - **Timeouts:** `app_runtime` still has no `statement_timeout` (server default 120 s).
   - **Hobby limits:** request logs cover only a short recent period, and function logs and metrics
     30 minutes; the hourly uptime check is the long-term record.

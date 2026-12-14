@@ -1,5 +1,15 @@
 # Current work - handoff state
 
+**CURRENT — Committee and team names from the database (December 14, 2026, Muscat):** ADR 0054,
+migration `0065_committee_names_from_database` (after 0064). The public leadership tree showed the
+website's own Arabic committee names, not the dashboard's (a renamed committee kept its old name),
+and events matched organisers against a static list. Now four readers also send each committee's
+Arabic name from `public.committees.name_ar` (`nameAr` in `/v1/leadership`, `/v1/me/leadership`
+and its options; `committeeNameAr` in events), and the website keeps no names of its own. No table,
+column, row or grant changes. Tested locally: the full Core suite (1,264 passed, 3 skipped), the
+0065 self-check and a rehearsal with `flight-0065.mjs`. **Not applied or deployed.** Release order:
+the website, then 0065 (owner approval), then Core (`scripts/rollout/README.md`).
+
 **CURRENT — Connectivity and membership-status investigation (December 14, 2026, Muscat):**
 
 - **Report:** [`docs/investigations/2026-12-14-connectivity-and-membership.md`](investigations/2026-12-14-connectivity-and-membership.md).
@@ -12,7 +22,8 @@
   - functions in Tokyo `hnd1` (Core `b653fb0`, website `5833b2f`): measured 9–17× faster server
     time for database routes;
   - the hourly uptime check and campus diagnostic (`1a30237`).
-- **Not deployed:** merge Core then the website to `main`, minutes apart.
+- **Deployed:** Core (PR #30) on 2026-12-14 at 13:15 UTC, the website (PR #20) at 13:17 UTC; both
+  run in `hnd1`. The uptime check and these documents are on `salim`.
 - **Awaiting approval:** credential rotation, the DNS change after the campus test, and
   `statement_timeout` for `app_runtime`.
 

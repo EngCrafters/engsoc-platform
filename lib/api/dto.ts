@@ -28,6 +28,8 @@ export type EventDto = {
   eventDate: string;
   location: string | null;
   committeeName: string;
+  /** ADR 0054: the committee's Arabic name, null without one. `committeeName` stays the English. */
+  committeeNameAr: string | null;
   availability: PublicEvent["availability"];
   coverImageUrl: string | null;
   phoneRequired: boolean;
@@ -65,6 +67,7 @@ export function toEventDto(event: PublicEvent): EventDto {
     eventDate: event.eventDate.toISOString(),
     location: event.location,
     committeeName: event.committeeName,
+    committeeNameAr: event.committeeNameAr ?? null,
     availability: event.availability,
     coverImageUrl: event.coverImageUrl ?? null,
     phoneRequired: event.phoneRequired ?? false,

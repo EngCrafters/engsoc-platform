@@ -727,6 +727,19 @@ the event) and refuses any other value (`23514`).
 | Permissions                                                    | Area `attendance`: `attendance.view`, `.configure`, `.scan`, `.record`, `.export` (sort 160–164, scopable)                                                                                                                                                    |
 | Audit                                                          | `registration.completed`, `registration.uncompleted`; rows about a form carry `changes.formId` (index for attendance history)                                                                                                                                 |
 
+### Committee names from the database (0065, ADR 0054)
+
+Not applied to any hosted database yet. No table, column or row changes: four readers also return a
+committee's Arabic name (`public.committees.name_ar`, `null` without one) beside the English
+`name`, read on every call.
+
+| Routine                                | Change                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `private.public_leadership()`          | `nameAr` on each committee                                                            |
+| `private.public_event_options(uuid[])` | New column `committee_name_ar` (created again: a new return type)                     |
+| `private.leadership_scope_json`        | `nameAr` on `committee`, so `get_own_leadership`'s appointments and requests carry it |
+| `private.get_leadership_options(uuid)` | `nameAr` on each committee                                                            |
+
 ### Event registration methods (0064, ADR 0053)
 
 Applied to staging, the database the public sites use, on 2026-12-12. How people register for an

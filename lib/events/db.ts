@@ -24,6 +24,7 @@ type PublicEventRow = {
   description_ar?: string | null;
   ends_at?: string | null;
   registration?: EventRegistration | null;
+  committee_name_ar?: string | null;
 };
 
 const isoOrNull = (value: string | null | undefined) =>
@@ -37,6 +38,7 @@ function mapPublicEvent(row: PublicEventRow): PublicEvent {
     eventDate: new Date(row.event_date),
     location: row.location,
     committeeName: row.committee_name,
+    committeeNameAr: row.committee_name_ar ?? null,
     availability: row.availability,
     coverImageUrl: coverImageUrl(row.id, row.cover_image_key ?? null),
     phoneRequired: row.phone_required ?? false,
@@ -72,7 +74,7 @@ export async function selectPublicEvents(input: {
     select id, title, description, event_date::text as event_date,
       location, committee_name, availability, o.cover_image_key, o.phone_required,
       o.title_en, o.title_ar, o.description_en, o.description_ar, o.ends_at::text AS ends_at,
-      o.registration
+      o.registration, o.committee_name_ar
     from private.list_public_events(
       ${input.period},
       ${input.cursor?.eventDate ?? null}::text::timestamptz,
@@ -90,7 +92,7 @@ export async function selectPublicEvent(
 ): Promise<PublicEvent | null> {
   const rows = await db.execute<PublicEventRow>(sql`
     select p.*, o.cover_image_key, o.phone_required, o.title_en, o.title_ar, o.description_en,
-      o.description_ar, o.ends_at::text AS ends_at, o.registration
+      o.description_ar, o.ends_at::text AS ends_at, o.registration, o.committee_name_ar
     from private.get_public_event(${eventId}::uuid) p
     LEFT JOIN LATERAL private.public_event_options(ARRAY[p.id]) o USING(id)
   `);

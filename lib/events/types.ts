@@ -17,6 +17,8 @@ export type PublicEvent = {
   eventDate: Date;
   location: string | null;
   committeeName: string;
+  /** ADR 0054: the committee's Arabic name from the database, null when it has none. */
+  committeeNameAr?: string | null;
   availability: PublicEventAvailability;
   coverImageUrl?: string | null;
   phoneRequired?: boolean;

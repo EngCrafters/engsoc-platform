@@ -242,7 +242,7 @@ describe("member audience and public leadership (0043, real restricted roles)", 
       [board] =
         await admin`INSERT INTO public.committees(name, slug) VALUES ('Board Administration', 'board-administration') RETURNING id`;
     const [committee] =
-      await admin`INSERT INTO public.committees(name, slug) VALUES (${`Zeta ${t} Committee`}, ${`zeta-${t}`}) RETURNING id`;
+      await admin`INSERT INTO public.committees(name, slug, name_ar) VALUES (${`Zeta ${t} Committee`}, ${`zeta-${t}`}, 'لجنة زيتا') RETURNING id`;
     const [archived] =
       await admin`INSERT INTO public.committees(name, slug) VALUES (${`Archived ${t}`}, ${`archived-${t}`}) RETURNING id`;
     const [team] =
@@ -337,6 +337,7 @@ describe("member audience and public leadership (0043, real restricted roles)", 
     expect(mine).toMatchObject({
       slug: `zeta-${t}`,
       name: `Zeta ${t} Committee`,
+      nameAr: "لجنة زيتا",
       board: false,
     });
     expect(mine.leaders).toEqual([
@@ -357,6 +358,27 @@ describe("member audience and public leadership (0043, real restricted roles)", 
       },
     ]);
     expect(tree.committees.some((c: R) => c.id === archived.id)).toBe(false);
+    // ADR 0054: the names are the database's, so a rename in the dashboard shows at once, and a
+    // committee without an Arabic name says so (null) instead of borrowing one.
+    await admin`UPDATE public.committees SET name = ${`Zeta ${t} Renamed`}, name_ar = 'لجنة زيتا الجديدة' WHERE id = ${committee.id}`;
+    await admin`UPDATE private.committee_teams SET name_ar = 'فريق التصميم الجديد' WHERE id = ${team.id}`;
+    const renamed = (await call("public_leadership", [])).committees.find(
+      (c: R) => c.id === committee.id
+    );
+    expect(renamed).toMatchObject({
+      name: `Zeta ${t} Renamed`,
+      nameAr: "لجنة زيتا الجديدة",
+    });
+    expect(renamed.teams[0].name).toEqual({
+      en: `Design ${t} Team`,
+      ar: "فريق التصميم الجديد",
+    });
+    await admin`UPDATE public.committees SET name_ar = NULL WHERE id = ${committee.id}`;
+    expect(
+      (await call("public_leadership", [])).committees.find(
+        (c: R) => c.id === committee.id
+      ).nameAr
+    ).toBeNull();
     const text = JSON.stringify(tree);
     for (const hidden of [
       former.name,
